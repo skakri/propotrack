@@ -11,7 +11,10 @@ import {
   solarSeries,
 } from "./feeds.ts";
 
-type Snapshot = { body: string; time: number };
+// `time` is when the server collected the data, `fetched` when this browser downloaded it.
+type Snapshot = { body: string; time: number; fetched?: number };
+// Slightly shorter than the live refresh interval, so that a refresh always asks again.
+const reuse = 4 * minute;
 async function read<T>(
   key: string,
   time: number,
@@ -32,7 +35,7 @@ async function read<T>(
   }
 
   const local = decode(stored);
-  if (local && stored && (slot || Date.now() - stored.time < 5 * minute)) return local;
+  if (local && stored && (slot || Date.now() - (stored.fetched ?? 0) < reuse)) return local;
   // Keep the timeout and cancellation working on browsers without AbortSignal.any.
   const controller = new AbortController();
   const cancel = () => controller.abort();
@@ -49,6 +52,7 @@ async function read<T>(
       const item = {
         body: await response.text(),
         time: Number(response.headers.get("X-Collected")),
+        fetched: Date.now(),
       };
 
       const result = decode(item);

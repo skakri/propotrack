@@ -115,6 +115,38 @@ try {
     true,
   );
   await esPage.close();
+  // Scrubbing reuses the two series, however long ago the server collected them.
+  const scrub = await browser.newPage();
+  const fetched = [];
+  const collected = String(Date.now() - 12 * 3600000);
+  const kp = Array.from({ length: 24 }, (_, i) => ({
+    time_tag: new Date((Math.floor(Date.now() / 10800000) - 12 + i) * 10800000)
+      .toISOString()
+      .slice(0, 19),
+    kp: 2,
+    observed: "observed",
+  }));
+  const solar = [-1, 0, 1].map((i) => {
+    const now = new Date();
+    const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i));
+    return { "time-tag": month.toISOString().slice(0, 7), "predicted_f10.7": 135 };
+  });
+  for (const [name, json] of Object.entries({ kp, solar }))
+    await scrub.route(`**/api/${name}`, (route) => {
+      fetched.push(name);
+      return route.fulfill({ headers: { "X-Collected": collected }, json });
+    });
+  await scrub.goto(`${url}#grid=KO26&band=40m`);
+  const settled = () =>
+    scrub.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
+  await settled();
+  for (const minutes of ["-600", "-300", "240", "900"]) {
+    await scrub.locator("#offset").fill(minutes);
+    await settled();
+    assert.equal(await scrub.innerText("#kp"), "2.00");
+  }
+  assert.deepEqual(fetched.sort(), ["kp", "solar"]);
+  await scrub.close();
   await page.goto(url);
   await page.waitForFunction(() =>
     document.querySelector("#locator").textContent.startsWith("KO26"),

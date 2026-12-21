@@ -35,15 +35,18 @@ test("ionosphere snapshots expire and drop malformed flux", () => {
 });
 
 // Same layout as the upstream file: metadata first, then cells west to east and south to north.
-function upstream(change = (_: number) => ({})) {
-  return JSON.stringify({
+function upstream(change = (_: number) => ({}), shift = (_: number) => 0) {
+  const text = JSON.stringify({
     type: "FeatureCollection",
     metadata: { variables: { NmF2: { units: "el/m^3" } } },
     features: Array.from({ length: 72 * 72 }, (_, i) => ({
-      geometry: { coordinates: [-177.5 + 5 * (i % 72), -88.75 + 2.5 * Math.floor(i / 72)] },
+      geometry: {
+        coordinates: [-177.5 + 5 * (i % 72) + shift(i), -88.75 + 2.5 * Math.floor(i / 72)],
+      },
       properties: { NmF2: 1e12, quality_flag: i < 36 * 72 ? 0 : 5, ...change(i) },
     })),
   }).replaceAll('":', '": ');
+  return new TextEncoder().encode(text);
 }
 test("GloTEC is resampled to the model grid with its coverage", () => {
   const f2 = glotec(upstream(), time);
@@ -57,6 +60,15 @@ test("GloTEC is resampled to the model grid with its coverage", () => {
     time,
   );
   assert.deepEqual([seam.fo[720], seam.fo[721], seam.fo[720 + 71]], [1347, 898, 1347]);
+});
+test("GloTEC rejects a grid that starts or ends elsewhere", () => {
+  const moved = (cell: number) =>
+    upstream(
+      (i) => (i === cell ? { NmF2: 1e12 } : {}),
+      (i) => (i === cell ? 1 : 0),
+    );
+  assert.throws(() => glotec(moved(0), time), /Invalid glotec/);
+  assert.throws(() => glotec(moved(72 * 72 - 1), time), /Invalid glotec/);
 });
 test("GloTEC rejects truncated or implausible grids", () => {
   assert.throws(() => glotec(upstream().slice(0, -5000), time), /Invalid glotec/);

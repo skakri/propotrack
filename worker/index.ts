@@ -66,7 +66,7 @@ async function newestGlotec(now: number) {
   if (!entry || !(Math.abs(now - time) <= 90 * minute)) throw Error("Stale glotec");
   const response = await fetch(base + entry[1], { signal });
   if (!response.ok) throw Error(`glotec ${response.status}`);
-  return glotec(await response.text(), time);
+  return glotec(new Uint8Array(await response.arrayBuffer()), time);
 }
 
 // Throw one error naming every failure, after all the work has settled.

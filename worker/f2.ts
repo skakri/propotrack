@@ -28,46 +28,69 @@ function corner(bytes: Uint8Array, end: number, lon: number, lat: number) {
 // Resample to the 5-degree model nodes. foF2 is in units of 10 kHz, coverage runs from 0 to 20.
 //
 // The file is 2.5 MB and the invocation has 10 ms of CPU time, usually on a cold start where
-// JavaScript runs unoptimised. So search natively for one rare letter per value, and skip half
-// of each cell because all cells have nearly the same length. Measure cold before changing this.
-export function glotec(bytes: Uint8Array, time: number): F2 {
+// JavaScript runs unoptimised. Receiving it whole costs more than parsing it, so reuse one small
+// buffer. Search natively for one rare letter per value and skip the start of each 480-byte cell.
+// Measure in workerd before changing this. Node timings are misleading.
+export async function glotec(
+  body: ReadableStream<Uint8Array>,
+  time: number,
+  chunk = 65536,
+): Promise<F2> {
+  const reader = body.getReader({ mode: "byob" });
   const plasma = new Float64Array(cells);
   const quality = new Uint8Array(cells);
-  const skip = Math.floor((bytes.length / cells) * 0.5);
+  let buffer = new ArrayBuffer(chunk);
+  // The buffer starts with `kept` bytes from the previous read. The search resumes at `i`.
+  let kept = 0;
   let i = 0;
-  for (let n = 0; n < cells; ) {
-    i = bytes.indexOf(78, i); // N of NmF2
-    if (i < 0) throw Error("Invalid glotec");
-    if (bytes[i + 1] !== 109) {
-      i++;
-      continue;
+  let n = 0;
+  while (n < cells) {
+    const wanted = chunk - kept;
+    const { value } = await reader.readAtLeast(wanted, new Uint8Array(buffer, kept, wanted));
+    if (!value) throw Error("Invalid glotec");
+    const last = value.length < wanted;
+    buffer = value.buffer as ArrayBuffer;
+    const bytes = new Uint8Array(buffer, 0, kept + value.length);
+    while (n < cells) {
+      const key = bytes.indexOf(78, i); // N of NmF2
+      // Wait for more when the density and flag might be cut off.
+      if (key < 0 || (!last && key + 130 > bytes.length)) {
+        i = key < 0 ? Math.max(i, bytes.length) : key;
+        break;
+      }
+      i = key + 1;
+      if (bytes[i] !== 109) continue;
+      i += 5;
+      if (bytes[i] === 32) i++;
+      let density = 0;
+      let digit = bytes[i];
+      while (digit >= 48 && digit <= 57) {
+        density = density * 10 + digit - 48;
+        digit = bytes[++i];
+      }
+      const start = i;
+      i = bytes.indexOf(113, i) + 14; // q of quality_flag
+      if (bytes[i] === 32) i++;
+      const flag = bytes[i] - 48;
+      // An exponent or a missing value leaves the density out of range.
+      if (
+        !(density > 1e9 && density < 1e14 && flag >= 0 && flag <= 5 && i - start < 100) ||
+        (n === 0 && !corner(bytes, i, -177.5, -88.75)) ||
+        (n === cells - 1 && !corner(bytes, i, 177.5, 88.75))
+      )
+        throw Error("Invalid glotec");
+      plasma[n] = 8.98e-6 * Math.sqrt(density);
+      quality[n++] = flag;
+      i += 230;
     }
-    i += 6;
-    if (bytes[i] === 32) i++;
-    // The metadata block describes each variable with an object under the same name.
-    if (bytes[i] === 123) continue;
-    let density = 0;
-    let digit = bytes[i];
-    while (digit >= 48 && digit <= 57) {
-      density = density * 10 + digit - 48;
-      digit = bytes[++i];
-    }
-    const start = i;
-    i = bytes.indexOf(113, i) + 14; // q of quality_flag
-    if (bytes[i] === 32) i++;
-    const flag = bytes[i] - 48;
-    // An exponent or a missing value leaves the density out of range.
-    if (!(density > 1e9 && density < 1e14 && flag >= 0 && flag <= 5 && i - start < 100))
-      throw Error("Invalid glotec");
-    if (
-      (n === 0 && !corner(bytes, i, -177.5, -88.75)) ||
-      (n === cells - 1 && !corner(bytes, i, 177.5, 88.75))
-    )
-      throw Error("Invalid glotec");
-    plasma[n] = 8.98e-6 * Math.sqrt(density);
-    quality[n++] = flag;
-    i += skip;
+    if (n < cells && last) throw Error("Invalid glotec");
+    // Keep enough before the next value for its coordinates.
+    const from = Math.max(0, Math.min(i, bytes.length) - 700);
+    bytes.copyWithin(0, from);
+    kept = bytes.length - from;
+    i -= from;
   }
+  await reader.cancel();
   const fo: number[] = [];
   const cover: number[] = [];
   for (let row = 0; row < 37; row++) {

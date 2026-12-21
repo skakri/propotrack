@@ -34,52 +34,82 @@ test("ionosphere snapshots expire and drop malformed flux", () => {
   assert.equal(ionosphere(text.replace("90]", "null]"), time)?.flux, undefined);
 });
 
-// Same layout as the upstream file: metadata first, then cells west to east and south to north.
+// Same layout as the upstream file: indented, cells west to east and south to north, metadata last.
 function upstream(change = (_: number) => ({}), shift = (_: number) => 0) {
-  const text = JSON.stringify({
+  const document = {
     type: "FeatureCollection",
-    metadata: { variables: { NmF2: { units: "el/m^3" } } },
     features: Array.from({ length: 72 * 72 }, (_, i) => ({
+      type: "Feature",
       geometry: {
+        type: "Point",
         coordinates: [-177.5 + 5 * (i % 72) + shift(i), -88.75 + 2.5 * Math.floor(i / 72)],
       },
-      properties: { NmF2: 1e12, quality_flag: i < 36 * 72 ? 0 : 5, ...change(i) },
+      properties: {
+        tec: 8.757724541492374,
+        anomaly: -0.2043843005965602,
+        hmF2: 299.384261518944,
+        NmF2: 1e12 + 0.25,
+        quality_flag: i < 36 * 72 ? 0 : 5,
+        ...change(i),
+      },
     })),
-  }).replaceAll('":', '": ');
-  return new TextEncoder().encode(text);
+    metadata: { variables: { NmF2: { units: "el/m^3" } } },
+  };
+  return new TextEncoder().encode(JSON.stringify(document, null, 4));
 }
-test("GloTEC is resampled to the model grid with its coverage", () => {
-  const f2 = glotec(upstream(), time);
+// Workers fill the caller's buffer and hand back a view of it, short only at the end.
+function download(bytes: Uint8Array) {
+  let at = 0;
+  const reader = {
+    async readAtLeast(_: number, view: Uint8Array) {
+      const part = bytes.subarray(at, at + view.length);
+      at += part.length;
+      const { byteOffset } = view; // zero once the buffer is transferred
+      const value = new Uint8Array(view.buffer.transfer(), byteOffset, part.length);
+      value.set(part);
+      return { value, done: part.length === 0 };
+    },
+    async cancel() {},
+  };
+  return { getReader: () => reader } as unknown as ReadableStream<Uint8Array>;
+}
+const parse = (bytes: Uint8Array, chunk?: number) => glotec(download(bytes), time, chunk);
+
+test("GloTEC is resampled to the model grid with its coverage", async () => {
+  const f2 = await parse(upstream());
   assert.equal(f2.fo.length, 37 * 72);
   assert.ok(f2.fo.every((fo) => fo === 898));
   // Rows are 5 degrees apart. The equator straddles both halves.
   assert.deepEqual([f2.cover[0], f2.cover[18 * 72], f2.cover[36 * 72]], [0, 10, 20]);
   // The antimeridian averages the first and last columns.
-  const seam = glotec(
-    upstream((i) => (i % 72 === 71 ? { NmF2: 4e12 } : {})),
-    time,
-  );
+  const seam = await parse(upstream((i) => (i % 72 === 71 ? { NmF2: 4e12 } : {})));
   assert.deepEqual([seam.fo[720], seam.fo[721], seam.fo[720 + 71]], [1347, 898, 1347]);
 });
-test("GloTEC rejects a grid that starts or ends elsewhere", () => {
-  const moved = (cell: number) =>
-    upstream(
-      (i) => (i === cell ? { NmF2: 1e12 } : {}),
-      (i) => (i === cell ? 1 : 0),
-    );
-  assert.throws(() => glotec(moved(0), time), /Invalid glotec/);
-  assert.throws(() => glotec(moved(72 * 72 - 1), time), /Invalid glotec/);
+test("GloTEC does not depend on where the download is split", async () => {
+  // Every cell differs, so a lost, repeated or cut value changes the result.
+  const bytes = upstream((i) => ({ NmF2: 1e11 + i * 123456789, quality_flag: i % 6 }));
+  const whole = await parse(bytes, bytes.length + 1);
+  for (const chunk of [1500, 1999, 4096, 65536])
+    assert.deepEqual(await parse(bytes, chunk), whole, String(chunk));
 });
-test("GloTEC rejects truncated or implausible grids", () => {
-  assert.throws(() => glotec(upstream().slice(0, -5000), time), /Invalid glotec/);
-  assert.throws(
-    () =>
-      glotec(
-        upstream((i) => (i === 9 ? { NmF2: null } : {})),
-        time,
+test("GloTEC rejects a grid that starts or ends elsewhere", async () => {
+  for (const cell of [0, 72 * 72 - 1])
+    await assert.rejects(
+      parse(
+        upstream(
+          () => ({}),
+          (i) => (i === cell ? 1 : 0),
+        ),
       ),
-    /Invalid/,
-  );
+      /Invalid glotec/,
+    );
+});
+test("GloTEC rejects truncated or implausible grids", async () => {
+  await assert.rejects(parse(upstream().slice(0, -5000)), /Invalid glotec/);
+  await assert.rejects(parse(new Uint8Array()), /Invalid glotec/);
+  for (const NmF2 of [null, 1, 1e22])
+    await assert.rejects(parse(upstream((i) => (i === 9 ? { NmF2 } : {}))), /Invalid glotec/);
+  await assert.rejects(parse(upstream((i) => (i === 9 ? { quality_flag: 7 } : {}))), /Invalid/);
 });
 test("F2 grids are decoded only when complete", () => {
   const f2 = { time, fo: Array(37 * 72).fill(898), cover: Array(37 * 72).fill(10) };

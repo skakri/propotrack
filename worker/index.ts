@@ -8,7 +8,7 @@ const minute = 60000;
 const retention = 30 * 3600;
 // A download that outlives its tick could overwrite newer data.
 const patience = 20000;
-// Parsing GloTEC takes several milliseconds of CPU. A separate invocation gives the
+// Receiving and parsing GloTEC takes most of the CPU limit. A separate invocation gives the
 // ionosphere snapshot its own limit and protects the other feeds.
 const ionCron = "1-56/5 * * * *";
 const feeds = [
@@ -67,8 +67,8 @@ async function newestGlotec(now: number) {
   // The product normally trails real time by about half an hour.
   if (!entry || !(Math.abs(now - time) <= 90 * minute)) throw Error("Stale glotec");
   const response = await fetch(base + entry[1], { signal });
-  if (!response.ok) throw Error(`glotec ${response.status}`);
-  return glotec(new Uint8Array(await response.arrayBuffer()), time);
+  if (!response.ok || !response.body) throw Error(`glotec ${response.status}`);
+  return glotec(response.body, time);
 }
 
 // Throw one error naming every failure, after all the work has settled.

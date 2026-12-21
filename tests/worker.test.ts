@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import worker from "../worker/index.ts";
+
+test("cold start fills all feeds and later ticks respect the KV budget", async (t) => {
+  const store = new Map();
+  const env = {
+    WEATHER: {
+      async put(key: string, body: ArrayBuffer, options: { expirationTtl?: number }) {
+        if (key.includes("/")) assert.equal(options.expirationTtl, 108000);
+        store.set(key, { ...options, value: null, body });
+      },
+      async getWithMetadata(key: string) {
+        return store.get(key) ?? { metadata: null, value: null };
+      },
+    },
+  };
+  const fetch = t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url.includes("prop.kc2g.com"))
+      return Response.json([
+        {
+          source: "giro",
+          time: "2026-12-20T05:55:00",
+          cs: 90,
+          foes: 4,
+          station: { latitude: "50", longitude: "350" },
+        },
+      ]);
+    const sample = 'Valid At : "Forecast Time" "predicted" "predicted_f10.7"';
+    const length = url.includes("ovation") ? 800000 : 40000;
+    return new Response(sample.padEnd(length));
+  });
+  const start = Date.UTC(2026, 11, 20, 6, 5);
+  const run = (offset: number) => worker.scheduled({ scheduledTime: start + offset * 60000 }, env);
+  await run(0);
+  assert.equal(fetch.mock.callCount(), 5);
+  assert.ok(store.has("kp") && store.has("solar") && store.has("drap"));
+  assert.ok(store.has(`drap/${start}`));
+  await run(5);
+  assert.equal(fetch.mock.callCount(), 8);
+  await run(10);
+  assert.equal(fetch.mock.callCount(), 10);
+  const slot = start - 5 * 60000;
+  assert.deepEqual(JSON.parse(store.get(`es/${slot}`).body), {
+    time: slot,
+    cells: [{ lat: 50, lon: -10, muf: 22 }],
+  });
+});
+
+test("live feeds bypass browser caching on both edge misses and hits", async () => {
+  const original = globalThis.caches;
+  const store = new Map();
+  globalThis.caches = {
+    default: {
+      async match(request: Request) {
+        return store.get(request.url)?.clone();
+      },
+      async put(request: Request, response: Response) {
+        store.set(request.url, response);
+      },
+    },
+  };
+  const env = {
+    WEATHER: {
+      async getWithMetadata() {
+        return { value: "valid", metadata: { time: Date.now() } };
+      },
+    },
+  };
+  const ctx = { waitUntil() {} };
+  try {
+    for (const name of ["drap", "kp", "solar"]) {
+      const request = new Request(`https://example.test/api/${name}`);
+      for (let i = 0; i < 2; i++) {
+        const response = await worker.fetch(request, env, ctx);
+        assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+        assert.equal(await response.text(), "valid");
+        assert.equal(store.get(request.url).headers.get("Cache-Control"), "public, max-age=60");
+      }
+    }
+  } finally {
+    globalThis.caches = original;
+  }
+});

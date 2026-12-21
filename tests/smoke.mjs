@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { preview } from "vite";
+
+const server = process.env.MAP_URL
+  ? null
+  : await preview({ preview: { host: "127.0.0.1", port: 4173, strictPort: true } });
+const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || undefined });
+try {
+  const page = await browser.newPage({
+    permissions: ["geolocation"],
+    geolocation: { latitude: 56.95, longitude: 24.1 },
+  });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const ready = () =>
+    page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
+  const url = process.env.MAP_URL ?? "http://127.0.0.1:4173";
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await mobile.addInitScript(() => {
+    navigator.geolocation.getCurrentPosition = (success, failure) => {
+      window.resolveLocation = (latitude = 51.5) =>
+        success({ coords: { latitude, longitude: -0.1 } });
+      window.denyLocation = failure;
+    };
+    window.jobs = [];
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (job, ...args) {
+      if (job.mhz) window.jobs.push(job.lat);
+      return send.call(this, job, ...args);
+    };
+  });
+  await mobile.goto(url);
+  await mobile.click("#b15");
+  await mobile.waitForTimeout(300);
+  assert.deepEqual(await mobile.evaluate(() => window.jobs), []);
+  await mobile.evaluate(() => window.resolveLocation());
+  await mobile.waitForFunction(() =>
+    document.querySelector("#status").textContent.startsWith("CCIR"),
+  );
+  assert.deepEqual(await mobile.evaluate(() => window.jobs), [51.5]);
+  assert.equal(await mobile.inputValue("#frequency"), "21.074");
+  const grid = await mobile.innerText("#locator");
+  assert.equal(await mobile.evaluate(() => localStorage.lastGpsGrid), grid);
+  await mobile.reload();
+  await mobile.waitForFunction(() =>
+    document.querySelector("#status").textContent.startsWith("CCIR"),
+  );
+  assert.equal(await mobile.innerText("#locator"), `${grid} · Last`);
+  await mobile.evaluate(() => window.resolveLocation(51.501));
+  await mobile.waitForTimeout(300);
+  assert.equal(await mobile.innerText("#locator"), grid);
+  assert.equal(await mobile.evaluate(() => window.jobs.length), 1);
+  await mobile.reload();
+  await mobile.evaluate(() => window.denyLocation());
+  assert.equal(await mobile.innerText("#locator"), `${grid} · Last`);
+  await mobile.reload();
+  await mobile.waitForFunction(() => window.jobs.length > 0);
+  await mobile.evaluate(() => window.resolveLocation(52.5));
+  await mobile.waitForFunction(() => window.jobs.includes(52.5));
+  assert.notEqual(await mobile.innerText("#locator"), grid);
+  await mobile.evaluate(() => localStorage.removeItem("lastGpsGrid"));
+  await mobile.reload();
+  await mobile.evaluate(() => window.denyLocation());
+  await mobile.waitForFunction(() => window.jobs.length > 0);
+  assert.equal(await mobile.innerText("#locator"), "Riga · Demo");
+  await mobile.close();
+  const esPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await esPage.route("**/api/es/*", (route) => {
+    const time = Number(route.request().url().split("/").at(-1));
+    return route.fulfill({
+      headers: { "X-Collected": String(time) },
+      json: {
+        time,
+        cells: [
+          { lat: 0, lon: 10, muf: 22 },
+          { lat: 8, lon: 0, muf: 16 },
+        ],
+      },
+    });
+  });
+  await esPage.goto(`${url}#grid=JJ00&to=JJ90&band=40m`);
+  await esPage.check("#es");
+  await esPage.waitForFunction(() =>
+    document.querySelector("#path").textContent.includes("Es MUF"),
+  );
+  assert.match(await esPage.innerText("#path"), /possible/);
+  const mapBox = await esPage.locator("#map").boundingBox();
+  const tap = async (x, y) => {
+    await esPage.click("#map", { position: { x: mapBox.width / 2 + x, y: mapBox.height / 2 + y } });
+    await esPage.waitForSelector("#path:visible");
+    return esPage.innerText("#path");
+  };
+  // Beyond one hop or outside midpoint coverage, only the F2 readout remains.
+  for (const x of [60, -12]) {
+    const path = await tap(x, 0);
+    assert.match(path, /F2 MUF/);
+    assert.equal(path.split("\n").length, 3);
+  }
+  // From JJ00 the 0° N, 10° E reflection point is about 8 px east at this scale.
+  assert.match(await tap(8, 0), /Es MUF ≈ 22 MHz/);
+  await esPage.click("#esPath");
+  await esPage.waitForSelector("#path:visible");
+  assert.match(await esPage.innerText("#path"), /Es MUF ≈ 1[45] MHz/);
+  await esPage.click("#b10");
+  await esPage.waitForSelector("#path:visible");
+  assert.match(await esPage.innerText("#path"), /below dial/);
+  await esPage.locator("#offset").press("End");
+  await esPage.waitForFunction(
+    () => document.querySelector("#esStatus").textContent === "No forecast",
+  );
+  assert.equal(await esPage.isVisible("#esPath"), false);
+  assert.equal(
+    await esPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    true,
+  );
+  await esPage.close();
+  await page.goto(url);
+  await page.waitForFunction(() =>
+    document.querySelector("#locator").textContent.startsWith("KO26"),
+  );
+  await ready();
+  console.log(await page.locator(".metrics").innerText());
+  const layers = (tab) =>
+    tab
+      .locator("aside input[type=checkbox]")
+      .evaluateAll((controls) =>
+        Object.fromEntries(controls.map((control) => [control.id, control.checked])),
+      );
+  const defaults = { support: true, night: true, aurora: false, es: false, rings: true };
+  const changed = { support: false, night: false, aurora: true, es: true, rings: false };
+  assert.deepEqual(await layers(page), defaults);
+  await page.click("#b15");
+  await ready();
+  assert.equal(await page.inputValue("#frequency"), "21.074");
+  await page.click("#map", { position: { x: 350, y: 260 } });
+  await page.waitForSelector("#path:visible");
+  assert.match(await page.innerText("#path"), /MUF/);
+  await page.waitForFunction(
+    () => document.querySelectorAll("#matrix button:enabled").length === 490,
+  );
+  const cell = page.locator('#matrix button[data-band="40"][data-hour="6"]');
+  await cell.click();
+  await ready();
+  assert.equal(await page.inputValue("#frequency"), "7.074");
+  assert.equal(await page.inputValue("#offset"), "360");
+  assert.equal(await cell.getAttribute("aria-current"), "true");
+  const score = (await cell.getAttribute("title")).match(/Support [0-9.]+/)[0];
+  assert.ok((await page.innerText("#path")).includes(score));
+  await page.click("#plus");
+  await ready();
+  assert.equal(await page.getAttribute("#map", "data-resolution"), "detail");
+  const box = await page.locator("#map").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 - 40, { steps: 5 });
+  await page.mouse.up();
+  await ready();
+  assert.equal(await page.getAttribute("#map", "data-resolution"), "detail");
+  await page.click("#home");
+  await ready();
+  assert.equal(await page.getAttribute("#map", "data-resolution"), "global");
+  await page.locator("#offset").press("End");
+  await ready();
+  assert.equal(await page.textContent("#mode"), "Forecast");
+  assert.equal(await page.innerText("#drap"), "—");
+  await page.locator("#offset").press("Home");
+  await ready();
+  assert.equal(await page.textContent("#mode"), "History");
+  await page.click("#now");
+  for (const id of ["night", "support", "rings"]) await page.uncheck(`#${id}`);
+  await page.check("#aurora");
+  await page.check("#es");
+  await ready();
+  console.log("OVATION", await page.innerText("#oval"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => {
+    const cell = document.querySelector('[data-hour="0"]').getBoundingClientRect();
+    return cell.left > 42 && cell.right < innerWidth;
+  });
+  const mobileCell = page.locator('#matrix button[data-band="30"][data-hour="3"]');
+  const bounds = await mobileCell.boundingBox();
+  assert.ok(bounds.width <= 14 && bounds.height <= 16);
+  await mobileCell.click();
+  await ready();
+  assert.equal(await page.inputValue("#frequency"), "10.136");
+  assert.equal(await page.inputValue("#offset"), "180");
+  await page.click("#dismiss");
+  assert.equal(await page.isVisible("#path"), false);
+  await page.click("#station");
+  await page.fill("#coords", "FN31PR");
+  await page.check("#remember");
+  await page.click("#settings .primary");
+  await ready();
+  await page.reload();
+  await ready();
+  assert.deepEqual(await layers(page), changed);
+  assert.notEqual(await page.innerText("#oval"), "");
+  assert.equal(await page.innerText("#locator"), "FN31PR");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const site = page.url();
+  const saved = await page.evaluate(() => [localStorage.station, localStorage.frequency]);
+  const pathLink = "#grid=KO26&to=FN31PR&freq=7.123&time=2026-01-02T03:04:00Z";
+  await page.goto(site + pathLink);
+  await page.waitForFunction(() => document.querySelector("#mode").textContent === "Pinned");
+  await ready();
+  assert.equal(await page.innerText("#locator"), "KO26");
+  assert.equal(await page.inputValue("#frequency"), "7.123");
+  assert.match(await page.innerText("#moment"), /2 Jan 2026.*03:04 UTC/);
+  assert.match(await page.innerText("#path"), /FN31PR/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.click("#share");
+  assert.equal(await page.inputValue("#permalink"), site + pathLink);
+  await page.fill("#linkTime", "2026-03-04T05:06:07");
+  assert.match(await page.inputValue("#permalink"), /time=2026-03-04T05:06:07Z$/);
+  await page.check("#liveLink");
+  assert.equal(await page.inputValue("#permalink"), `${site}#grid=KO26&to=FN31PR&freq=7.123`);
+  await page.keyboard.press("Escape");
+  await page.click("#now");
+  await ready();
+  assert.equal(await page.textContent("#mode"), "Live");
+  await page.goto(`${site}?grid=IO91wm&band=30m`);
+  await ready();
+  assert.equal(await page.innerText("#locator"), "IO91WM");
+  assert.equal(await page.inputValue("#frequency"), "10.136");
+  assert.deepEqual(
+    await page.evaluate(() => [localStorage.station, localStorage.frequency]),
+    saved,
+  );
+  assert.deepEqual(await layers(page), changed);
+  for (const [id, checked] of Object.entries(defaults)) {
+    await page.setChecked(`#${id}`, checked);
+  }
+  await page.goto(site);
+  await ready();
+  assert.equal(await page.innerText("#locator"), "FN31PR");
+  assert.deepEqual(await layers(page), defaults);
+  assert.equal(await page.innerText("#oval"), "");
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+  server?.httpServer.close();
+}

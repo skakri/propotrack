@@ -1,0 +1,307 @@
+import { outlines, project, rad, rim } from "./geo";
+import type { Frame, Point } from "./types";
+import { viewport } from "./viewport";
+
+const data = fetch("/map_outlines.bin").then((r) => r.arrayBuffer());
+function context(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw Error("Canvas unavailable");
+  return ctx;
+}
+
+export function chart(
+  canvas: HTMLCanvasElement,
+  select: (pick?: number[]) => void,
+  refine: () => void,
+) {
+  const ctx = context(canvas);
+  const raster = document.createElement("canvas");
+  const detail = document.createElement("canvas");
+  let patch: Frame["view"];
+  function visible() {
+    return viewport(canvas.clientWidth, canvas.clientHeight, dx, dy, radius);
+  }
+  let paths: Path2D[] = [];
+  let zoom = 1,
+    dx = 0,
+    dy = 0,
+    radius = 1;
+  let rings = true;
+  let home: Point;
+  let markers: { x: number; y: number; muf: number; active: boolean; endpoint?: number[] }[] = [];
+  function reachable() {
+    return markers.filter((marker) => marker.endpoint);
+  }
+  let selected: number[] | undefined;
+  function draw() {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight;
+    const scale = devicePixelRatio;
+    canvas.width = w * scale;
+    canvas.height = h * scale;
+    ctx.scale(scale, scale);
+    const nextRadius = Math.max(1, Math.min(w, h) / 2 - 36) * zoom;
+    dx *= nextRadius / radius;
+    dy *= nextRadius / radius;
+    radius = nextRadius;
+    ctx.translate(w / 2 + dx, h / 2 + dy);
+    const r = radius;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = "#202a2d";
+    ctx.fillRect(-r, -r, 2 * r, 2 * r);
+    if (raster.width) ctx.drawImage(raster, -r, -r, 2 * r, 2 * r);
+    if (patch)
+      ctx.drawImage(detail, r * patch.left, r * patch.top, r * patch.width, r * patch.height);
+    ctx.save();
+    ctx.scale(r, r);
+    paths.forEach((path, i) => {
+      ctx.strokeStyle = i ? "#e8e8d44d" : "#fff7ddae";
+      ctx.lineWidth = (i ? 0.65 : 1.05) / r;
+      ctx.stroke(path);
+    });
+    ctx.restore();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "11px monospace";
+    if (rings) {
+      ctx.strokeStyle = "#f1f5ee32";
+      ctx.beginPath();
+      for (let a = 0; a < 360; a += 30) {
+        ctx.moveTo(0, 0);
+        ctx.lineTo(r * Math.sin(a * rad), r * Math.cos(a * rad));
+      }
+
+      for (let i = 1; i <= 3; i++) {
+        const d = ((5000 * i) / rim) * r;
+        ctx.moveTo(d, 0);
+        ctx.arc(0, 0, d, 0, Math.PI * 2);
+      }
+      ctx.stroke();
+      for (let i = 1; i <= 3; i++) {
+        const d = ((5000 * i) / rim) * r;
+        ctx.fillStyle = "#101416b5";
+        ctx.fillRect(-23, d - 7, 46, 14);
+        ctx.fillStyle = "#dedfdb";
+        ctx.fillText(`${i * 5}k km`, 0, d);
+      }
+    }
+    const size = Math.max(3, (200 * r) / rim);
+    const occupied = markers.map(({ x, y }) => ({ x: x * r, y: y * r, w: size, h: size }));
+    occupied.push({ x: 0, y: 0, w: 8, h: 8 });
+    if (selected)
+      occupied.push({ x: (selected[0] * r) / rim, y: (-selected[1] * r) / rim, w: 6, h: 6 });
+    for (const { x, y, muf, active, endpoint } of markers) {
+      ctx.save();
+      ctx.translate(x * r, y * r);
+      const color = active ? "#50f1ff" : "#b9a2ff";
+      ctx.beginPath();
+      ctx.arc(0, 0, size, 0, Math.PI * 2);
+      ctx.fillStyle = active ? "#0cbbda88" : "#482b7580";
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = active ? 2 : 1;
+      ctx.stroke();
+      if (endpoint) {
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (zoom >= 2) {
+        const label = `${muf} MHz`;
+        const width = Math.ceil(ctx.measureText(label).width) + 8;
+        // Try each side, leaving room for the station, markers and previous labels.
+        const side = size + width / 2 + 3;
+        for (const [lx, ly] of [
+          [0, -size - 10],
+          [0, size + 10],
+          [-side, 0],
+          [side, 0],
+        ]) {
+          const cx = x * r + lx;
+          const cy = y * r + ly;
+          if (
+            occupied.some(
+              (box) =>
+                Math.abs(cx - box.x) < width / 2 + box.w + 1 && Math.abs(cy - box.y) < 8 + box.h,
+            )
+          )
+            continue;
+          occupied.push({ x: cx, y: cy, w: width / 2, h: 7 });
+          ctx.fillStyle = "#101416ed";
+          ctx.fillRect(lx - width / 2, ly - 7, width, 14);
+          ctx.fillStyle = color;
+          ctx.fillText(label, lx, ly);
+          break;
+        }
+      }
+      ctx.restore();
+    }
+    if (selected) {
+      const x = (selected[0] * r) / rim,
+        y = (-selected[1] * r) / rim;
+      ctx.strokeStyle = "#fff";
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(x, y, 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.strokeStyle = "#758081";
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let a = 0; a < 360; a += 5) {
+      const x = Math.sin(a * rad),
+        y = -Math.cos(a * rad);
+      const major = a % 30 === 0;
+      ctx.strokeStyle = major ? "#babeb8" : "#677072";
+      ctx.beginPath();
+      ctx.moveTo(x * (r + 3), y * (r + 3));
+      ctx.lineTo(x * (r + (major ? 10 : 6)), y * (r + (major ? 10 : 6)));
+      ctx.stroke();
+      if (major) {
+        const cardinal = ["N", "E", "S", "W"][a / 90];
+        ctx.font = cardinal ? "bold 14px monospace" : "11px monospace";
+        ctx.fillStyle = cardinal ? "#ffba69" : "#b3bbbd";
+        ctx.fillText(cardinal ?? `${a}°`, x * (r + 22), y * (r + 22));
+      }
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffba69";
+    ctx.fill();
+    ctx.strokeStyle = "#161718";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  function paint(frame: Frame, support: boolean, night: boolean, showRings: boolean) {
+    rings = showRings;
+    markers =
+      frame.es?.cells.map((cell) => {
+        const [x, y] = project(home, cell);
+        // The map is azimuthal equidistant. Continue along this bearing for the second half.
+        const hop = 2 * Math.hypot(x, y);
+        const endpoint = hop > 0 && hop <= frame.esMaxHop ? [2 * x, 2 * y] : undefined;
+        return { x: x / rim, y: -y / rim, muf: cell.muf, active: cell.muf >= frame.mhz, endpoint };
+      }) ?? [];
+    const { size, pixels } = frame;
+    patch = frame.view;
+    const target = patch ? detail : raster;
+    target.width = size;
+    target.height = pixels.length / (size * 4);
+    const bitmap = context(target);
+    const image = bitmap.createImageData(size, target.height);
+    for (let i = 0; i < pixels.length; i += 4) {
+      const value = support ? pixels[i] / 255 : 0;
+      const strength = Math.sqrt(value) * 0.85;
+      const t = Math.max(0, Math.min(1, (value - 0.28) / 0.58));
+      const shade = night ? 1 - (pixels[i + 1] / 255) * 0.4 : 1;
+      const aurora = Math.min(1, pixels[i + 2] / 65);
+      const channel = (base: number, weak: number, strong: number, pink: number) =>
+        ((1 - strength) * base + strength * (weak + (strong - weak) * t)) * shade * (1 - aurora) +
+        pink * aurora;
+      image.data[i] = channel(49, 240, 40, 208);
+      image.data[i + 1] = channel(62, 157, 204, 99);
+      image.data[i + 2] = channel(68, 45, 144, 243);
+      image.data[i + 3] = pixels[i + 3];
+    }
+    bitmap.putImageData(image, 0, 0);
+    draw();
+    return reachable().length;
+  }
+
+  function magnify(factor: number) {
+    const next = Math.max(1, Math.min(10, zoom * factor));
+    zoom = next;
+    if (zoom === 1) {
+      dx = 0;
+      dy = 0;
+    }
+    draw();
+    refine();
+  }
+
+  let drag: { x: number; y: number; dx: number; dy: number } | undefined;
+  canvas.onpointerdown = (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, y: e.clientY, dx, dy };
+  };
+  canvas.onpointermove = (e) => {
+    if (!drag || zoom === 1) return;
+    dx = Math.max(-radius, Math.min(radius, drag.dx + e.clientX - drag.x));
+    dy = Math.max(-radius, Math.min(radius, drag.dy + e.clientY - drag.y));
+    draw();
+    refine();
+  };
+  canvas.onpointercancel = () => {
+    drag = undefined;
+  };
+  canvas.onpointerup = (e) => {
+    if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) {
+      const x = (e.offsetX - canvas.clientWidth / 2 - dx) / radius;
+      const y = (canvas.clientHeight / 2 - e.offsetY + dy) / radius;
+      let nearest = Math.max(5, (200 * radius) / rim);
+      selected = Math.hypot(x, y) <= 1 ? [x * rim, y * rim] : undefined;
+      for (const marker of reachable()) {
+        const distance = radius * Math.hypot(x - marker.x, y + marker.y);
+        if (distance < nearest) {
+          nearest = distance;
+          selected = marker.endpoint;
+        }
+      }
+      select(selected);
+      draw();
+    }
+    drag = undefined;
+  };
+  canvas.onwheel = (e) => {
+    e.preventDefault();
+    magnify(e.deltaY < 0 ? 1.2 : 1 / 1.2);
+  };
+  new ResizeObserver(() => {
+    draw();
+    refine();
+  }).observe(canvas);
+  return {
+    visible,
+    nextEsPath() {
+      const paths = reachable();
+      if (!paths.length) return;
+      const current = paths.findIndex(
+        ({ endpoint }) => endpoint?.[0] === selected?.[0] && endpoint?.[1] === selected?.[1],
+      );
+      selected = paths[(current + 1) % paths.length].endpoint;
+      select(selected);
+      dx = dy = 0;
+      zoom = Math.max(zoom, 6);
+      draw();
+    },
+    clear() {
+      selected = undefined;
+      draw();
+    },
+    magnify,
+    paint,
+    async center(p: Point, destination?: number[]) {
+      home = p;
+      markers = [];
+      selected = destination;
+      raster.width = 0;
+      patch = undefined;
+      paths = outlines(await data, p);
+      magnify(0);
+    },
+  };
+}

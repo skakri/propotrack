@@ -1,0 +1,23 @@
+{
+  "html": { "formatter": { "enabled": true } },
+  "files": {
+    "includes": [
+      "**",
+      "!!pkg",
+      "!!dist",
+      "!!target",
+      "!!.wrangler",
+      "!!public",
+      "!!package-lock.json"
+    ]
+  },
+  "formatter": { "enabled": true, "indentStyle": "space", "lineWidth": 100 },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "suspicious": { "noExplicitAny": "error" },
+      "correctness": { "noUnusedImports": "error", "noUnusedVariables": "error" }
+    }
+  }
+}

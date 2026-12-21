@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { absorption, minute, oval, planetary, solar } from "../web/feeds.ts";
+import { locator, station } from "../web/geo.ts";
+import { dimensions, viewport } from "../web/viewport.ts";
+
+const time = Date.UTC(2026, 11, 20, 6);
+test("Kp intervals use UTC and end at the next three-hour boundary", () => {
+  const series = JSON.stringify([
+    { time_tag: "2026-12-20T06:00:00", kp: 0, observed: "estimated" },
+    { time_tag: "2026-12-20T09:00:00", kp: 5, observed: "predicted" },
+  ]);
+  assert.equal(planetary(series, time - 1), undefined);
+  assert.equal(planetary(series, time)?.kp, 0);
+  assert.equal(planetary(series, time + 180 * minute)?.observed, "predicted");
+  assert.equal(planetary(series, time + 360 * minute), undefined);
+});
+test("monthly flux never borrows a different month", () => {
+  const series = '[{"time-tag":"2026-12","predicted_f10.7":128.1}]';
+  assert.equal(solar(series, time), 128.1);
+  assert.equal(solar(series, Date.UTC(2027, 0)), undefined);
+});
+test("D-RAP requires complete rows and a valid time within the previous hour", () => {
+  const rows = Array.from({ length: 90 }, (_, i) => `${89 - 2 * i} | ${"1 ".repeat(90)}`);
+  const body = `# Product Valid At : 2026-12-20 06:00 UTC\n${rows.join("\n")}`;
+  assert.equal(absorption(body, time)?.grid.length, 8100);
+  assert.equal(absorption(body, time - 1), undefined);
+  assert.equal(absorption(body, time + 60 * minute), undefined);
+  assert.equal(absorption(body.slice(0, -5), time), undefined);
+});
+test("OVATION expires after forecast or observation limits", () => {
+  const body = JSON.stringify({
+    "Observation Time": new Date(time),
+    "Forecast Time": new Date(time + 30 * minute),
+    coordinates: Array.from({ length: 360 * 181 }, (_, i) => [
+      Math.floor(i / 181),
+      (i % 181) - 90,
+      23,
+    ]),
+  });
+  assert.equal(oval(body, time)?.grid[10], 23);
+  assert.equal(oval(body, time + 46 * minute), undefined);
+  assert.equal(oval(body, time - 1), undefined);
+});
+test("station validation and Maidenhead centres", () => {
+  for (const grid of ["KO26AA", "AA00AA", "RR99XX", "FN31PR"]) {
+    const point = station(grid);
+    assert.ok(point);
+    assert.equal(locator(point), grid);
+  }
+  assert.deepEqual(station("KO26"), { lat: 56.5, lon: 25 });
+  assert.equal(station("-91,0"), undefined);
+  assert.equal(station("ZZ99"), undefined);
+});
+
+test("viewport clips the rim, compensates for drag and refines only when zoomed", () => {
+  assert.equal(viewport(900, 600, 0, 0, 270), undefined);
+  const view = viewport(600, 400, 300, -100, 500);
+  assert.deepEqual(view, { left: -1, top: -0.2, width: 1, height: 0.8 });
+  assert.deepEqual(dimensions(view), [420, 336]);
+});

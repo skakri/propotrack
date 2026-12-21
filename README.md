@@ -1,0 +1,116 @@
+# propotrack
+
+[Propotrack](https://propo.yl3ask.radio) is a browser-based HF propagation map. The map estimates short-path support from a station at a selected frequency and UTC time. Colours represent relative model support. They cannot predict a successful decode.
+
+## Development
+
+Use Node 22.20 or newer, stable Rust with rustfmt and Clippy, and the matching wasm-bindgen CLI.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.121 --locked
+npm ci
+npm run check
+npm run preview
+```
+
+Open [the local Worker](http://localhost:8787). To populate local KV, trigger the collector in another terminal. Wrangler emulates the scheduled handler locally. NOAA and KC2G downloads are real.
+
+```sh
+curl -fsS 'http://localhost:8787/__scheduled?cron=*/5+*+*+*+*'
+```
+
+Reload the map after collection. For frontend development alone, `npm run dev` starts Vite with the fallback ionosphere. No Cloudflare credentials are needed for either local workflow.
+
+- `npm run format` runs rustfmt and Biome with safe fixes.
+- `npm run check` enforces formatting, Clippy and Biome with warnings treated as errors, runs native tests, builds Wasm, checks both TypeScript projects in strict mode, bundles the site and runs the Node tests.
+- `npx playwright install chromium` then `npm run smoke` exercises the production bundle. Set `MAP_URL=http://localhost:8787` to include local KV. Set `CHROME_CHANNEL=chrome` to use installed Chrome.
+- GitHub Actions runs checks, browser tests and a Wrangler deployment dry run for pushes and pull requests.
+
+## Opening the map
+
+Open at **Now** and the last selected frequency. Centre on a saved station or request browser location on first use. The browser caches only the last six-character GPS grid for automatic startup. When no saved or linked station takes priority, the map opens at the grid centre marked Last while GPS updates. A fix in the same grid keeps that centre and preserves the view. If GPS fails, the last grid stays visible or the map opens in Riga demo mode when no grid is cached. Select the station button to enter a Maidenhead locator or coordinates. Keep coordinates in the browser. Only remember a station when the user chooses to save it.
+
+Use an azimuthal equidistant view with distance rings, bearings, coastlines and day/night shading. Show the selected frequency in MHz with band presets, a slider and precise numeric entry. A second slider spans −24 h to +24 h with a **Now** button, explicit UTC date and time, and source freshness. Selecting a destination shows bearing, range, limiting MUF, loss and hop count for the selected mode.
+
+The browser remembers short-path support, day and night, aurora, Sporadic E and range ring settings across visits. Shared links keep the viewer’s layer preferences.
+
+### Sharing a view
+
+Use **Share** in the header to copy a link. Leave **Follow live time** on for a live map or turn it off and choose a UTC date and time. A fixed link centres the timeline and chart on that instant. **Now** restores the rolling timeline. Outside the archive, the map still runs the model and labels missing inputs. The link captures settings, so later weather revisions can change the result.
+
+- [KO26 on the 40 m preset](https://propo.yl3ask.radio/#grid=KO26&band=40m)
+- [KO26 to FN31PR at 7.123 MHz on 20 December 2026 at 08:30 UTC](https://propo.yl3ask.radio/#grid=KO26&to=FN31PR&freq=7.123&time=2026-12-20T08:30:00Z)
+
+Generated links use the URL fragment so station data stays out of HTTP requests. The same fields can be supplied as query parameters, which are visible to the server. Both grids use four or six Maidenhead characters. A selected point reopens at its grid centre. Exact GPS coordinates are excluded. Explicit `freq` in MHz takes priority over `band`. Use ISO 8601 `time` or separate `date=2026-12-20&time=08:30` fields. Missing time zones default to UTC. Opening a link leaves remembered station and frequency preferences intact.
+
+### Reading a path
+
+Click or tap a destination to compare ten band presets over 49 hourly samples centred on the current time. Amber through green indicates increasing model support. Hover or focus a cell for its UTC date, score and inputs. Select it to tune the map to that band and time. On mobile, scroll the chart horizontally. Arrow keys move between cells and Enter selects one.
+
+A separate Wasm worker shares the solar and Kp series across all hours. Each historical column checks its exact D-RAP archive slot with at most four requests in flight. If a slot is missing, the chart skips the flare adjustment. The map can additionally look back two slots, so an archive gap may cause a small discrepancy. Future columns omit D-RAP.
+
+Zooming and panning keep the global raster visible while the worker calculates a rectangular patch for the viewport. The underlying ionospheric model still uses a 5° grid.
+
+### Rendering and compatibility
+
+Open **About this model** to check the renderer and dimensions of the displayed map. The worker tries hardware WebGPU, then hardware WebGL 2. Both run a numerical self-test against Wasm. If the GPU becomes ready after the first frame, the worker redraws the current view automatically. Devices without a working accelerator keep using Wasm. A GPU rendering failure also falls back to Wasm without a reload.
+
+| Renderer          | Global raster | Zoomed patch, longest side |
+| ----------------- | ------------- | -------------------------- |
+| WebGPU or WebGL 2 | 640 × 640     | 840 px                     |
+| Wasm              | 320 × 320     | 420 px                     |
+
+Rust computes the same CCIR grids and supplies the same P.1239 factors to all three renderers. Both GPU paths use the single-precision model in `web/propagation.wgsl`. The build tool in `tools/shader` uses Naga to produce GLSL ES 3.00 for WebGL 2. Small differences are possible near hop transitions or between adjacent weather cells. Point inspection and the 48-hour chart always use the double-precision Rust implementation.
+
+After a build, `npm run test:renderers` simulates missing and denied WebGPU access in Playwright. On a machine with a hardware adapter available to the test browser, `TEST_GPU=1 npm run test:renderers` also destroys the device and verifies recovery. Run `npm run benchmark:gpu` to compare raster values and timings on nine fixtures. Set `WEBGL=1 HEADED=1` for WebGL 2 benchmarks or delayed startup tests with a graphical browser. The benchmark includes GPU readback, excludes canvas painting and reports pipeline creation separately. The test scripts accept `CHROME_CHANNEL` and space-separated `GPU_FLAGS` for local browser configuration. The application uses the browser's normal settings.
+
+## Architecture
+
+- **Rust library** with native tests, compiled to wasm32-unknown-unknown via wasm-bindgen. The engine ports FT8YL's projection, solar geometry, CCIR ionosphere, P.1239 deciles, F2 mode comparison, absorption, Kp weighting and raster generation. Source notices are under `public/`.
+- **Browser Web Worker** owns Wasm and model state. Cache ionosphere by UTC interval and flux. Reuse it across frequency changes. The Wasm fallback renders a coarse preview and refines it in cancellable strips. WebGPU dispatches a compute shader for the full raster. Transfer pixel buffers to the UI.
+- **TypeScript, Vite and Canvas 2D** for controls, compositing and hit testing. Bundle outlines and model tables. Cache versioned assets locally and use IndexedDB for recently viewed weather snapshots.
+- **Cloudflare Workers Static Assets** serves the frontend. A TypeScript Worker handles only the weather API and a scheduled collector.
+- **Workers KV** stores shared NOAA inputs and derived Es estimates. No station coordinates, frequency selections or rendered maps are needed by the server.
+
+## Numerical reference
+
+`tests/ft8yl.csv` contains 120 outputs from FT8YL commit `11c5003`, using Java PathMuf.Evaluator at 56.95° N, 24.1° E without D-RAP. Each row contains month, Unix milliseconds, MHz, east km, north km, support, MUF in MHz, loss in dB and hop count. The fixture uses F10.7 = 90 + 5 × month and Kp = month modulo 9. Native Rust and compiled Wasm tests compare all four outputs with absolute tolerance 0.000001. Agreement verifies the port, not real-world signal quality.
+
+## Weather archive
+
+Run a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/) every five minutes. Fetch each due product once for all users. Store the source payload with its collection time and source validity metadata where available. Validate the response before replacing a good value. Stream large bodies and leave full grid parsing to Wasm. Measure scheduled CPU on Cloudflare, especially for OVATION.
+
+| Input                                                                                                    | Collection | KV keys               | Writes/day |
+| -------------------------------------------------------------------------------------------------------- | ---------- | --------------------- | ---------: |
+| [D-RAP](https://services.swpc.noaa.gov/text/drap_global_frequencies.txt)                                 | 5 min      | UTC slot and latest   |        576 |
+| [OVATION](https://services.swpc.noaa.gov/json/ovation_aurora_latest.json)                                | 10 min     | UTC slot              |        144 |
+| [Kp including predictions](https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json) | 15 min     | latest rolling series |         96 |
+| [Smoothed F10.7](https://services.swpc.noaa.gov/json/solar-cycle/predicted-solar-cycle.json)             | daily      | latest monthly series |          1 |
+| [Regional Es estimates via KC2G](https://prop.kc2g.com/stations/)                                        | 10 min     | UTC slot              |        144 |
+
+The collector targets **961 writes/day**, leaving 39 for retries or other usage. Request the most recent completed ten-minute slot when aurora is enabled. Expire slot keys after 30 hours. At sampled payload sizes of 42 KB and 918 KB, the two archives occupy about 181 MB combined. Retain the latest solar series across outages and flag stale data.
+
+### Sporadic E
+
+The optional Es layer uses [GIRO](https://giro.uml.edu/didbase/RulesOfTheRoad.html) observations via KC2G. Restrict collection to GIRO records with positive foEs, nonzero confidence codes (including the -1 sentinel), and ages of 0–20 minutes. Average foEs in two-degree bins. Convert to a reference single-hop MUF at 2,000 km with a spherical 110 km shell and round to 2 MHz bands. Store only this derived product in KV. The displayed UTC stamp identifies the collection slot. Allow up to 20 minutes of snapshot fallback, so the oldest input could be 40 minutes old.
+
+For a selected path, Rust finds the nearest sampled bin centre within 200 km of its great-circle midpoint. It rescales reference MUF by the ratio of secants of incidence at the shell, rejecting paths beyond the geometric horizon. Height, bin size, age and proximity cutoffs are modelling assumptions. Circles indicate sampled regions, with a minimum marker size for visibility. A white dot marks a centre usable as a single-hop midpoint. Tap it to select a destination at twice the distance along the same bearing, or use the Es path button to cycle through these destinations. The selected frequency can still exceed the estimated MUF. Sparse or missing data cannot establish that a band is closed. Es is independent of the F2 model and has no forecast. DIAS is used for manual spot checks only.
+
+Expose read-only same-origin endpoints for the two series and individual grid snapshots. Restrict requests to known products and recent UTC slots. Cache shared responses at the edge, tolerate [KV propagation delay](https://developers.cloudflare.com/kv/concepts/how-kv-works/), and fall back to a preceding valid slot. Fetch historical grids on demand after scrubbing settles. Avoid downloading an entire day of aurora on startup.
+
+## Time semantics
+
+- **Past** reconstructs conditions using observed Kp, the applicable monthly solar index, and archived grids. These are reconstructed model conditions. No radio receptions are logged. The archive fills over its first day. Label missing inputs and never substitute today's live grid for an unavailable historical one.
+- **Now** uses the freshest applicable inputs. Preserve FT8YL's expiry rules for D-RAP and aurora. Distinguish observed, estimated and predicted Kp. If solar data is unavailable, label the fallback F10.7 of 120.
+- **Future** recomputes solar position, twilight, ionosphere and quiet-day absorption at the chosen UTC time with forecast Kp. Omit unknown flare absorption. Show [aurora](https://www.swpc.noaa.gov/products/aurora-30-minute-forecast) only within the available forecast window. It is an independent layer.
+
+## Deployment
+
+The production Worker `propotrack` serves [propo.yl3ask.radio](https://propo.yl3ask.radio) on its Cloudflare custom domain. The `WEATHER` binding points at `propotrack-weather`. Cron runs every five minutes UTC. The workers.dev and version preview URLs are disabled.
+
+For updates, run `npm run check` to rebuild and test, then `npx wrangler deploy --dry-run` to verify packaging. For a live release, authenticate Wrangler for the account containing yl3ask.radio and run `npx wrangler deploy`. CI does not deploy. Verify the release with `MAP_URL=https://propo.yl3ask.radio npm run smoke` and check for new timestamped D-RAP keys with `npx wrangler kv key list --binding WEATHER --remote --prefix drap/` after the next tick.
+
+## Deployment constraints
+
+[Static requests](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) are free and unlimited. Budget for [100,000 Worker requests/day and 10 ms CPU per invocation](https://developers.cloudflare.com/workers/platform/limits/) and [100,000 KV reads/day, 1,000 writes/day and 1 GB storage](https://developers.cloudflare.com/kv/platform/limits/) shared with other account usage. Check usage under real traffic. The static model should remain usable when the API is unavailable.

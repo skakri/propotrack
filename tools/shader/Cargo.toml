@@ -1,0 +1,8 @@
+[package]
+name = "propotrack-shader"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+naga = { version = "31", features = ["wgsl-in", "glsl-out"] }

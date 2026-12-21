@@ -1,0 +1,453 @@
+import {
+  ChevronDown,
+  createIcons,
+  History,
+  Info,
+  Layers,
+  Link2,
+  LocateFixed,
+  MapPin,
+  Minus,
+  Orbit,
+  Plus,
+  Radio,
+  Scan,
+  Sun,
+  X,
+} from "lucide";
+import { bands } from "./bands";
+import { minute } from "./feeds";
+import { forecast } from "./forecast";
+import { locator, project, rad, station } from "./geo";
+import { mapLink, parseLink } from "./links";
+import { chart } from "./map";
+import type { Frame, Job, Point } from "./types";
+
+createIcons({
+  icons: {
+    Orbit,
+    MapPin,
+    ChevronDown,
+    Plus,
+    Minus,
+    Scan,
+    Radio,
+    Sun,
+    Layers,
+    Info,
+    History,
+    X,
+    Link2,
+    LocateFixed,
+  },
+});
+function el<T extends HTMLElement = HTMLElement>(id: string) {
+  const element = document.getElementById(id);
+  if (!element) throw Error(id);
+  return element as T;
+}
+
+const input = (id: string) => el<HTMLInputElement>(id);
+const text = (id: string, s: string) => {
+  el(id).textContent = s;
+};
+
+const utc = (time: number) => new Date(time).toISOString().slice(11, 16);
+const worker = new Worker(new URL("./render.ts", import.meta.url), { type: "module" });
+const locationDialog = el<HTMLDialogElement>("location");
+const frequency = input("frequency"),
+  dial = input("dial"),
+  offset = input("offset");
+const demo = { lat: 56.95, lon: 24.1 };
+let home: Point = demo;
+let waitingForLocation = false;
+let mhz = Number(localStorage.frequency) || 7.074;
+let now = Date.now(),
+  time = now,
+  id = 0,
+  timer = 0;
+let pick: number[] | undefined;
+let frame: Frame | undefined;
+let pinned = false;
+let homeGrid = locator(home);
+let destination: string | undefined;
+function updatePanel() {
+  panel.show(home, pick, now, pinned);
+}
+const map = chart(
+  el("map"),
+  (point) => {
+    pick = point;
+    destination = undefined;
+    el<HTMLButtonElement>("share").disabled = Boolean(point);
+    updatePanel();
+    request();
+  },
+  () => request(true),
+);
+const panel = forecast(
+  (frequency, hour) => {
+    offset.value = String(hour * 60);
+    tune(frequency);
+    timeline();
+  },
+  () => {
+    pick = undefined;
+    destination = undefined;
+    el<HTMLButtonElement>("share").disabled = false;
+    map.clear();
+    updatePanel();
+    request();
+  },
+);
+function request(moving = false) {
+  id++;
+  clearTimeout(timer);
+  esPath.disabled = true;
+  if (waitingForLocation) return;
+  text("status", "Calculating…");
+  if (!moving) el("path").hidden = true;
+  panel.mark(mhz, offset.valueAsNumber / 60);
+  timer = window.setTimeout(() => {
+    const job: Job = {
+      ...home,
+      id,
+      mhz,
+      time,
+      pick,
+      view: map.visible(),
+      es: input("es").checked,
+      aurora: input("aurora").checked,
+    };
+    worker.postMessage(job);
+  }, 90);
+}
+
+function tune(value: number, save = true) {
+  mhz = Math.max(1.8, Math.min(30, value || 7.074));
+  mhz = Number(mhz.toFixed(3));
+  frequency.value = mhz.toFixed(3);
+  if (save) localStorage.frequency = frequency.value;
+  dial.value = String(mhz);
+  for (const [band, f] of bands) {
+    el(`b${band}`).setAttribute("aria-pressed", String(Math.abs(mhz - f) < 0.0005));
+  }
+  request();
+}
+
+for (const [band, f] of bands) {
+  const button = document.createElement("button");
+  button.id = `b${band}`;
+  button.textContent = `${band}m`;
+  button.onclick = () => tune(f);
+  el("bands").append(button);
+}
+frequency.onchange = () => tune(frequency.valueAsNumber);
+dial.oninput = () => tune(dial.valueAsNumber);
+function timeline() {
+  const delta = offset.valueAsNumber;
+  time = now + delta * minute;
+  text("anchor", pinned ? "Pinned" : "Now");
+  offset.setAttribute("aria-label", pinned ? "Minutes from linked time" : "Minutes from now");
+  text("mode", pinned ? "Pinned" : delta < 0 ? "History" : delta > 0 ? "Forecast" : "Live");
+  text(
+    "moment",
+    new Date(time).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+      year: pinned ? "numeric" : undefined,
+    }) +
+      " · " +
+      utc(time) +
+      " UTC",
+  );
+  offset.setAttribute("aria-valuetext", new Date(time).toUTCString());
+  request();
+}
+offset.oninput = timeline;
+el("now").onclick = () => {
+  pinned = false;
+  now = Date.now();
+  updatePanel();
+  offset.value = "0";
+  timeline();
+};
+
+function clock() {
+  text("clock", `${new Date().toISOString().slice(11, 19)} UTC`);
+}
+clock();
+setInterval(clock, 1000);
+function refreshLive() {
+  if (pinned) return;
+  now = Date.now();
+  updatePanel();
+  timeline();
+}
+setInterval(refreshLive, 5 * minute);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && Date.now() - now >= 5 * minute) refreshLive();
+});
+el("plus").onclick = () => map.magnify(1.5);
+el("minus").onclick = () => map.magnify(1 / 1.5);
+el("home").onclick = () => map.magnify(0);
+const esPath = el<HTMLButtonElement>("esPath");
+esPath.onclick = () => map.nextEsPath();
+function repaint() {
+  if (!frame) return;
+  const count = map.paint(
+    frame,
+    input("support").checked,
+    input("night").checked,
+    input("rings").checked,
+  );
+  esPath.hidden = !count || !input("es").checked;
+  esPath.disabled = frame.id !== id;
+  esPath.textContent = count > 1 ? `Cycle Es paths (${count})` : "Show Es path";
+}
+
+// Restore before openLink() schedules the first weather request.
+for (const layer of ["support", "night", "aurora", "es", "rings"]) {
+  const toggle = input(layer);
+  const key = `map.layer.${layer}`;
+  const saved = localStorage.getItem(key);
+  if (saved === "true" || saved === "false") toggle.checked = saved === "true";
+  toggle.onchange = () => {
+    if (layer === "aurora" || layer === "es") request();
+    else repaint();
+    localStorage.setItem(key, String(toggle.checked));
+  };
+}
+worker.onerror = () => text("status", "Model failed to load");
+worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) => {
+  if ("acceleration" in data) {
+    text("acceleration", data.acceleration);
+    return;
+  }
+  if (data.id !== id) return;
+  frame = data;
+  text("renderer", `${data.backend} · ${data.size} × ${data.pixels.length / (data.size * 4)}`);
+  el("map").dataset.resolution = data.view ? "detail" : "global";
+  repaint();
+  text(
+    "status",
+    data.pending ? "Refining…" : data.flux ? "CCIR · NOAA SWPC" : "CCIR · Assumed flux",
+  );
+  text("flux", (data.flux ?? 120).toFixed(0));
+  text("fluxSource", data.flux ? "Forecast" : "Assumed");
+  text("kp", data.kp?.toFixed(2) ?? "—");
+  text("kpSource", data.source ?? "Unavailable");
+  text("drap", data.drap ? utc(data.drap) : "—");
+  text("drapSource", data.drap ? (data.warning ? "Warning" : "UTC") : "Unavailable");
+  text(
+    "oval",
+    input("aurora").checked ? (data.forecast ? `${utc(data.forecast)} UTC` : "Unavailable") : "",
+  );
+  text(
+    "esStatus",
+    !input("es").checked
+      ? ""
+      : time > Date.now()
+        ? "No forecast"
+        : !data.es
+          ? "Unavailable"
+          : data.es.cells.length
+            ? `${data.es.cells.length} regions · ${utc(data.es.time)} UTC`
+            : "No fresh reports",
+  );
+  if (data.info && pick) {
+    const [lat, lon, score, muf, loss, hops] = data.info;
+    destination ??= locator({ lat, lon });
+    el<HTMLButtonElement>("share").disabled = false;
+    const bearing = (Math.atan2(pick[0], pick[1]) / rad + 360) % 360;
+    el("path").hidden = false;
+    text(
+      "path",
+      [
+        locator({ lat, lon }) +
+          " · " +
+          Math.hypot(...pick).toFixed(0) +
+          " km · " +
+          bearing.toFixed(0) +
+          "°",
+        `Support ${score.toFixed(2)} · ${hops} hop${hops === 1 ? "" : "s"}`,
+        `F2 MUF ${muf.toFixed(1)} MHz · ${loss.toFixed(1)} dB loss`,
+        ...(input("es").checked && data.esMuf
+          ? [
+              `Es MUF ≈ ${Math.round(data.esMuf)} MHz · ${mhz <= data.esMuf ? "possible" : "below dial"}`,
+            ]
+          : []),
+      ].join("\n"),
+    );
+  }
+};
+
+function center(point: Point, label = locator(point), to?: string) {
+  waitingForLocation = false;
+  el("plot").classList.remove("locating");
+  home = point;
+  homeGrid = label.length === 4 ? label : locator(point);
+  destination = to;
+  const target = station(to ?? "");
+  pick = target ? project(home, target) : undefined;
+  el<HTMLButtonElement>("share").disabled = false;
+  updatePanel();
+  frame = undefined;
+  esPath.hidden = true;
+  text("locator", label);
+  input("coords").value = `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
+  void map.center(home, pick);
+  request();
+}
+
+let locating = 0;
+function locate(auto: boolean, to?: string) {
+  const token = ++locating;
+  const fail = () => {
+    if (token !== locating) return;
+    text("locationHint", "Location unavailable. Enter a grid or coordinates.");
+    if (auto && waitingForLocation) center(demo, "Riga · Demo", to);
+  };
+  if (!navigator.geolocation) return fail();
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => {
+      if (token !== locating) return;
+      const p = { lat: coords.latitude, lon: coords.longitude };
+      const grid = locator(p);
+      localStorage.setItem("lastGpsGrid", grid);
+      if (!auto) {
+        input("coords").value = `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
+      } else if (waitingForLocation || grid !== homeGrid) {
+        center(p, grid, destination);
+      } else {
+        // Keep the map at the cached grid centre so a fix does not reset zoom or selection.
+        text("locator", grid);
+      }
+      text("locationHint", "Location stays in your browser.");
+    },
+    fail,
+    { timeout: 10000, maximumAge: 300000 },
+  );
+}
+
+el("settings").onsubmit = (e) => {
+  e.preventDefault();
+  const p = station(input("coords").value);
+  if (!p) {
+    text("locationHint", "Enter a 4 or 6 character locator or valid coordinates.");
+    return;
+  }
+  locating++;
+  if (input("remember").checked) localStorage.station = input("coords").value;
+  else localStorage.removeItem("station");
+  const entered = input("coords").value.trim().toUpperCase();
+  center(p, entered.includes(",") ? locator(p) : entered);
+  locationDialog.close();
+};
+
+el("locate").onclick = () => locate(false);
+el("station").onclick = () => {
+  locating++;
+  if (waitingForLocation) center(demo, "Riga · Demo", destination);
+  locationDialog.showModal();
+};
+
+el("about").onclick = () => el<HTMLDialogElement>("details").showModal();
+for (const button of document.querySelectorAll<HTMLButtonElement>(".close"))
+  button.onclick = () => button.closest("dialog")?.close();
+
+const sharing = el<HTMLDialogElement>("sharing");
+const liveLink = input("liveLink");
+const permalink = input("permalink");
+el("share").onclick = () => {
+  const state = { grid: homeGrid, to: destination, mhz };
+  const picker = input("linkTime");
+  picker.value = new Date(time).toISOString().slice(0, 19);
+  text(
+    "summary",
+    [homeGrid, destination ? `→ ${destination}` : "", `· ${mhz.toFixed(3)} MHz`]
+      .filter(Boolean)
+      .join(" "),
+  );
+  liveLink.checked = !pinned && offset.valueAsNumber === 0;
+  function preview() {
+    text("copy", "Copy link");
+    el("fixedTime").hidden = liveLink.checked;
+    const invalid = !liveLink.checked && !picker.validity.valid;
+    el<HTMLButtonElement>("copy").disabled = invalid;
+    if (invalid) {
+      permalink.value = "";
+      return;
+    }
+    // datetime-local carries no time zone. The fields represent UTC here.
+    const instant = liveLink.checked ? undefined : Date.parse(`${picker.value}Z`);
+    permalink.value = mapLink(location.href, {
+      ...state,
+      time: instant,
+    });
+  }
+  liveLink.onchange = preview;
+  picker.oninput = preview;
+  preview();
+  sharing.showModal();
+};
+permalink.onclick = () => permalink.select();
+el("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(permalink.value);
+    text("copy", "Copied");
+  } catch {
+    permalink.select();
+    text("copy", "Select and copy the link above");
+  }
+};
+
+let warningTimer = 0;
+function openLink() {
+  locating++;
+  const { state, invalid } = parseLink(new URL(location.href));
+  const savedValue = (localStorage.station ?? "").trim().toUpperCase();
+  const saved = station(savedValue);
+  const linked = station(state.grid ?? "");
+  const lastGrid = localStorage.getItem("lastGpsGrid") ?? "";
+  const cached = /^[A-R]{2}\d{2}[A-X]{2}$/.test(lastGrid) ? station(lastGrid) : undefined;
+  const point = linked ?? saved;
+  input("remember").checked = !linked && Boolean(saved);
+  pinned = state.time !== undefined;
+  now = state.time ?? Date.now();
+  offset.value = "0";
+  if (point) {
+    const label = state.grid ?? (savedValue.includes(",") ? locator(point) : savedValue);
+    center(point, label, state.to);
+  } else if (cached) {
+    center(cached, lastGrid, state.to);
+    text("locator", `${lastGrid} · Last`);
+    locate(true, state.to);
+  } else {
+    // Don't calculate a demo map while the browser is acquiring a GPS fix.
+    waitingForLocation = true;
+    destination = state.to;
+    pick = undefined;
+    frame = undefined;
+    updatePanel();
+    el("path").hidden = true;
+    el("plot").classList.add("locating");
+    el<HTMLButtonElement>("share").disabled = true;
+    text("locator", "Locating…");
+    text("status", "Waiting for location…");
+    locate(true, state.to);
+  }
+  tune(state.mhz ?? (Number(localStorage.frequency) || 7.074), false);
+  timeline();
+  clearTimeout(warningTimer);
+  el("invalid").hidden = invalid.length === 0;
+  if (invalid.length) {
+    text("invalid", `Ignored invalid link settings · ${invalid.join(", ")}`);
+    warningTimer = window.setTimeout(() => {
+      el("invalid").hidden = true;
+    }, 6000);
+  }
+}
+window.addEventListener("hashchange", openLink);
+openLink();

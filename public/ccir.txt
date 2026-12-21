@@ -1,0 +1,54 @@
+CCIR numerical maps of foF2 and M(3000)F2 (assets/ccir.bin), and the IGRF-based
+modified dip latitude grid (assets/modip.bin), used by the MUF overlay.
+
+The coefficient files ccir11.asc .. ccir22.asc were taken from PyIRI
+(https://github.com/victoriyaforsythe/PyIRI, MIT licence) and are the same files the
+International Reference Ionosphere distributes (https://irimodel.org). They were
+packed by tools/map/build_ccir.py; the modip grid was computed with PyIRI's IGRF
+routines by tools/map/build_modip.py. The evaluation in Ccir.java follows IRI's
+GAMMA1. Acknowledgement: the IRI Working Group; IRI-2020, Bilitza et al. (2022),
+Reviews of Geophysics, doi:10.1029/2022RG000792. PyIRI: Forsythe et al. (2023),
+Space Weather.
+
+---- PyIRI ----
+
+MIT License
+
+Copyright (c) 2023 victoriyaforsythe
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---- International Reference Ionosphere ----
+
+Copyright (c) International Reference Ionosphere
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, 
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A 
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE IRI AUTHORS OR THE 
+IRI WORKING GROUP MEMBERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, 
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN 
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  
+Permission is hereby granted, free of charge, to any person obtaining a copy of this 
+software and associated documentation files (the "Software"), to use, copy, and modify 
+the Software subject to the following conditions: The above copyright notice and this 
+permission notice shall be included in all copies or substantial portions of the Software
+and the IRI Working Group should be acknowledged in scientific papers that make use of 
+the Software and the scientific paper describing the specific version of the IRI model 
+should be referenced.

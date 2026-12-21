@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Propotrack · HF propagation</title>
+    <link rel="stylesheet" href="/web/style.css">
+  </head>
+  <body>
+    <header>
+      <h1><i data-lucide="orbit"></i>Propotrack</h1>
+      <span class="subtitle">HF propagation</span>
+      <button type="button" id="station">
+        <i data-lucide="map-pin"></i><span id="locator">Station</span
+        ><i data-lucide="chevron-down"></i>
+      </button>
+      <button type="button" id="share" aria-label="Share map" title="Share map">
+        <i data-lucide="link-2"></i><span>Share</span>
+      </button>
+      <time id="clock"></time>
+    </header>
+    <main>
+      <section id="plot" aria-label="Propagation map">
+        <canvas
+          id="map"
+          aria-label="Azimuthal map. Select a destination to inspect its path."
+        ></canvas>
+        <div class="zoom">
+          <button type="button" id="plus" aria-label="Zoom in"><i data-lucide="plus"></i></button
+          ><button type="button" id="minus" aria-label="Zoom out">
+            <i data-lucide="minus"></i>
+          </button><button type="button" id="home" aria-label="Reset view">
+            <i data-lucide="scan"></i>
+          </button>
+        </div>
+        <button id="esPath" type="button" hidden>Show Es path</button>
+        <div class="legend">Weak <b></b> Strong</div>
+        <output id="path" hidden></output>
+        <span id="status">Loading model…</span>
+      </section>
+      <section id="forecast" hidden aria-label="48-hour path support">
+        <div class="forecast-head">
+          <h2>Path support · 48h</h2>
+          <span id="sample"></span>
+          <button type="button" aria-label="Clear destination" id="dismiss">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <div id="scroll"><div id="matrix"></div></div>
+      </section>
+      <aside>
+        <section>
+          <h2><i data-lucide="radio"></i>Frequency</h2>
+          <label class="readout"
+            ><input
+              id="frequency"
+              aria-label="Frequency in MHz"
+              type="number"
+              step="0.001"
+              min="1.8"
+              max="30"
+              value="7.074"
+            >MHz</label
+          >
+          <input id="dial" aria-label="Tune frequency" type="range" min="1.8" max="30" step="0.001">
+          <div id="bands"></div>
+        </section>
+        <section>
+          <h2><i data-lucide="sun"></i>Space weather</h2>
+          <div class="metrics">
+            <div>SFI<strong id="flux">—</strong><small id="fluxSource"></small></div>
+            <div>Kp<strong id="kp">—</strong><small id="kpSource"></small></div>
+            <div>D-RAP<strong id="drap">—</strong><small id="drapSource"></small></div>
+          </div>
+        </section>
+        <section>
+          <h2><i data-lucide="layers"></i>Map layers</h2>
+          <label>Short-path support<input id="support" type="checkbox" checked></label>
+          <label>Day &amp; night<input id="night" type="checkbox" checked></label>
+          <label>Aurora <small id="oval"></small><input id="aurora" type="checkbox"></label>
+          <label>Sporadic E <small id="esStatus"></small><input id="es" type="checkbox"></label>
+          <div class="esKey">
+            <span>● At or above dial</span> <span>○ Below</span> · MUF for 2,000 km
+          </div>
+          <label>Range rings<input id="rings" type="checkbox" checked></label>
+        </section>
+        <button type="button" id="about"><i data-lucide="info"></i> About this model</button>
+      </aside>
+    </main>
+    <footer>
+      <div>
+        <i data-lucide="history"></i><strong id="moment"></strong><span id="mode"></span
+        ><button type="button" id="now">Now</button>
+      </div>
+      <div class="timeline">
+        <input
+          id="offset"
+          type="range"
+          min="-1440"
+          max="1440"
+          step="5"
+          value="0"
+          aria-label="Minutes from now"
+        >
+        <div>
+          <span>−24h</span><span>−12h</span><span id="anchor">Now</span><span>+12h</span
+          ><span>+24h</span>
+        </div>
+      </div>
+    </footer>
+    <dialog id="sharing">
+      <h2>
+        Share map<button type="button" class="close" aria-label="Close">
+          <i data-lucide="x"></i>
+        </button>
+      </h2>
+      <p id="summary"></p>
+      <label>Follow live time<input type="checkbox" id="liveLink"></label>
+      <label id="fixedTime"
+        >Date and time (UTC)<input type="datetime-local" id="linkTime" step="1" required></label
+      >
+      <input id="permalink" type="text" aria-label="Map link" readonly>
+      <small
+        >The link includes your Maidenhead grid. Exact GPS coordinates stay on this device.</small
+      >
+      <button type="button" id="copy" class="primary">Copy link</button>
+    </dialog>
+    <div id="invalid" role="status" hidden></div>
+    <dialog id="location">
+      <form id="settings">
+        <h2>
+          Station location<button type="button" class="close" aria-label="Close">
+            <i data-lucide="x"></i>
+          </button>
+        </h2>
+        <p id="locationHint">Location stays in your browser.</p>
+        <button type="button" id="locate">
+          <i data-lucide="locate-fixed"></i> Use my location
+        </button>
+        <label
+          >Maidenhead grid or latitude, longitude<input
+            id="coords"
+            required
+            placeholder="KO26 or 56.95, 24.10"
+          ></label
+        >
+        <label>Remember station<input id="remember" type="checkbox"></label>
+        <button class="primary" type="submit">Set station</button>
+      </form>
+    </dialog>
+    <dialog id="details">
+      <h2>
+        Reading the map<button type="button" class="close" aria-label="Close">
+          <i data-lucide="x"></i>
+        </button>
+      </h2>
+      <p>
+        Choose a frequency and time, then select a point to inspect the strongest modelled F2 path.
+        Distance rings are 5,000 km apart. Zoom with the wheel or buttons, then drag to pan.
+      </p>
+      <p>
+        The chart compares ten bands from 24 hours ago to 24 hours ahead. Each column represents one
+        hour. Select a cell to set the map frequency and time. Use the arrow keys to explore and
+        Enter to select. On small screens, swipe horizontally for more hours.
+      </p>
+      <p>
+        Amber to green shows relative support from your station. Dark areas have little modelled
+        support. The score cannot predict a decode. The F2 model becomes less reliable beyond 9,000
+        km.
+      </p>
+      <p>
+        Sporadic E circles mark possible reflection regions. Zoom in twice to see estimated 2,000 km
+        MUF in MHz. Cyan reaches the selected frequency, lavender falls below it. Tap a circle with
+        a white dot to select a destination twice as far along that bearing. The Es path button
+        cycles through these destinations, including those below the dial. Tap elsewhere to select a
+        destination for a separate one-hop estimate if its midpoint lies within 200 km of a sampled
+        region. The model assumes a 110 km layer. Gaps mean unknown conditions. Es does not affect
+        the F2 colours or chart and has no forecast. Estimates use
+        <a href="https://prop.kc2g.com/stations/">KC2G</a> and
+        <a href="https://giro.uml.edu/didbase/">GIRO</a> observations.
+      </p>
+      <p>
+        History reconstructs conditions from available snapshots. Forecasts use predicted Kp when
+        available and omit flare absorption. Missing Kp and D-RAP adjustments are skipped. Missing
+        solar flux defaults to 120. Violet shows NOAA auroral activity independently.
+      </p>
+      <p>
+        Map renderer · <strong id="renderer">Loading…</strong><br><small id="acceleration"
+          >Checking GPU support…</small
+        >
+      </p>
+      <p>
+        Based on <a href="/ft8yl.txt">FT8YL</a>, <a href="/ccir.txt">IRI / PyIRI</a>, ITU-R P.533
+        and P.1239, Natural Earth and NOAA SWPC. <a href="/sources.txt">Data credits</a>
+      </p>
+    </dialog>
+    <script type="module" src="/web/main.ts"></script>
+  </body>
+</html>

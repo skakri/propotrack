@@ -143,3 +143,17 @@ export function effectiveFlux(flux: Flux | undefined, time: number) {
   const row = flux?.filter(([at]) => at * 1000 <= time).at(-1);
   if (row && time - row[0] * 1000 <= 72 * 60 * minute) return row[1];
 }
+
+// What shapes the F2 layer on the map. After 12 hours the measured corrections have faded to
+// about a tenth (see fade() in model.ts) and no longer deserve a mention.
+type Basis = { flux?: number; effective: boolean; f2?: number; observed?: number };
+export function basis({ flux, effective, f2, observed }: Basis, time: number) {
+  const recent = (stamp?: number) => stamp !== undefined && time - stamp <= 12 * 60 * minute;
+  const measured = [
+    recent(f2) ? `GloTEC ${new Date(f2 ?? 0).toISOString().slice(11, 16)} UTC` : "",
+    recent(observed) ? "GIRO" : "",
+  ].filter(Boolean);
+  if (!measured.length)
+    measured.push(effective ? "KC2G flux" : flux ? "NOAA flux" : "Assumed flux");
+  return ["CCIR", ...measured].join(" · ");
+}

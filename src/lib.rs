@@ -231,4 +231,37 @@ mod tests {
         assert_eq!(ratio(&partial, i + 1), 1.);
         assert!((ratio(&partial, i) - 2_f32.sqrt()).abs() < 1e-3);
     }
+
+    // GloTEC and the ionosondes carry separate times, and neither needs to match the map's.
+    #[test]
+    fn assimilation_compares_each_source_with_the_model_at_its_own_time() {
+        let hours = 3600e3;
+        let time = 1797768000000.;
+        let engine = |time| Engine::new(50., 10., 12, time, 100., 0., &[]);
+        let (f2, observed) = (time - 5. * hours, time - 2. * hours);
+        // Readings that agree with the model at their own times change nothing now.
+        let then = engine(f2).layers();
+        let fo: Vec<f32> = (0..37 * 72)
+            .map(|i| then[2 * (i / 72 * 73 + i % 72)])
+            .collect();
+        let i = 2 * (28 * 73 + 38);
+        let seen = engine(observed).layers();
+        let region = [50., 10., seen[i] as f64, seen[i + 1] as f64];
+        let mut now = engine(time);
+        now.assimilate(1., f2, &fo, &vec![1.; fo.len()], observed, &region);
+        let base = engine(time).layers();
+        for (a, b) in now.layers().iter().zip(&base) {
+            assert!((a / b - 1.).abs() < 1e-3, "{a} {b}");
+        }
+        // The same readings at the wrong time do change it.
+        let mut wrong = engine(time);
+        wrong.assimilate(1., time, &fo, &vec![1.; fo.len()], time, &region);
+        assert!(
+            wrong
+                .layers()
+                .iter()
+                .zip(&base)
+                .any(|(a, b)| (a / b - 1.).abs() > 0.1)
+        );
+    }
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { absorption, minute, oval, planetary, solar } from "../web/feeds.ts";
+import { absorption, basis, minute, oval, planetary, solar } from "../web/feeds.ts";
 import { locator, station } from "../web/geo.ts";
 import { dimensions, viewport } from "../web/viewport.ts";
 
@@ -58,4 +58,16 @@ test("viewport clips the rim, compensates for drag and refines only when zoomed"
   const view = viewport(600, 400, 300, -100, 500);
   assert.deepEqual(view, { left: -1, top: -0.2, width: 1, height: 0.8 });
   assert.deepEqual(dimensions(view), [420, 336]);
+});
+
+test("the label names only the sources that shape the map", () => {
+  const time = Date.UTC(2026, 11, 21, 12);
+  const hour = 60 * minute;
+  const live = { flux: 90, effective: true, f2: time - 40 * minute, observed: time };
+  assert.equal(basis(live, time), "CCIR · GloTEC 11:20 UTC · GIRO");
+  assert.equal(basis({ ...live, f2: undefined }, time), "CCIR · GIRO");
+  // The corrections have faded away, but the effective flux still applies.
+  assert.equal(basis(live, time + 24 * hour), "CCIR · KC2G flux");
+  assert.equal(basis({ flux: 120, effective: false }, time), "CCIR · NOAA flux");
+  assert.equal(basis({ effective: false }, time), "CCIR · Assumed flux");
 });

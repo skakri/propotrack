@@ -22,7 +22,7 @@ export type Frame = {
   flux?: number;
   effective: boolean;
   f2?: number;
-  stations: boolean;
+  observed?: number;
   kp?: number;
   source?: string;
   drap?: number;

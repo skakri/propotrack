@@ -145,7 +145,7 @@ async function render(job: Job, signal: AbortSignal) {
       flux,
       effective,
       f2: ion?.f2?.time,
-      stations: Boolean(ion?.regions?.length),
+      observed: ion?.regions?.length ? ion.time : undefined,
       kp: kp?.kp,
       source: kp?.observed,
       drap: drap?.valid,

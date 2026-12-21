@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide";
 import { bands } from "./bands";
-import { minute } from "./feeds";
+import { basis, minute } from "./feeds";
 import { forecast } from "./forecast";
 import { locator, project, rad, station } from "./geo";
 import { mapLink, parseLink } from "./links";
@@ -231,18 +231,7 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
   text("renderer", `${data.backend} · ${data.size} × ${data.pixels.length / (data.size * 4)}`);
   el("map").dataset.resolution = data.view ? "detail" : "global";
   repaint();
-  text(
-    "status",
-    data.pending
-      ? "Refining…"
-      : data.f2
-        ? `CCIR · GloTEC ${utc(data.f2)} UTC${data.stations ? " · GIRO" : ""}`
-        : data.stations
-          ? "CCIR · GIRO"
-          : data.flux
-            ? "CCIR · NOAA SWPC"
-            : "CCIR · Assumed flux",
-  );
+  text("status", data.pending ? "Refining…" : basis(data, time));
   text("flux", (data.flux ?? 120).toFixed(0));
   text("fluxSource", data.effective ? "Effective" : data.flux ? "Forecast" : "Assumed");
   text("kp", data.kp?.toFixed(2) ?? "—");

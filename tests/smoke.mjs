@@ -66,7 +66,7 @@ try {
   assert.equal(await mobile.innerText("#locator"), "Riga · Demo");
   await mobile.close();
   const esPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await esPage.route("**/api/es/*", (route) => {
+  await esPage.route("**/api/ion/*", (route) => {
     const time = Number(route.request().url().split("/").at(-1));
     return route.fulfill({
       headers: { "X-Collected": String(time) },

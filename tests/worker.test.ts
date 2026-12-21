@@ -16,6 +16,8 @@ test("cold start fills all feeds and later ticks respect the KV budget", async (
     },
   };
   const fetch = t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url.endsWith("essn.json"))
+      return Response.json({ "24h": [{ time: start / 1000 - 600, ssn: 24.6, sfi: 81.74 }] });
     if (url.includes("prop.kc2g.com"))
       return Response.json([
         {
@@ -33,16 +35,17 @@ test("cold start fills all feeds and later ticks respect the KV budget", async (
   const start = Date.UTC(2026, 11, 20, 6, 5);
   const run = (offset: number) => worker.scheduled({ scheduledTime: start + offset * 60000 }, env);
   await run(0);
-  assert.equal(fetch.mock.callCount(), 5);
+  assert.equal(fetch.mock.callCount(), 6);
   assert.ok(store.has("kp") && store.has("solar") && store.has("drap"));
   assert.ok(store.has(`drap/${start}`));
   await run(5);
-  assert.equal(fetch.mock.callCount(), 8);
-  await run(10);
   assert.equal(fetch.mock.callCount(), 10);
+  await run(10);
+  assert.equal(fetch.mock.callCount(), 12);
   const slot = start - 5 * 60000;
-  assert.deepEqual(JSON.parse(store.get(`es/${slot}`).body), {
+  assert.deepEqual(JSON.parse(store.get(`ion/${slot}`).body), {
     time: slot,
+    flux: [[start / 1000 - 600, 81.7]],
     cells: [{ lat: 50, lon: -10, muf: 22 }],
   });
 });
@@ -67,8 +70,33 @@ test("a failing feed is reported only after the other feeds are stored", async (
     return new Response(sample.padEnd(800000));
   });
   const time = Date.UTC(2026, 11, 20, 6);
-  await assert.rejects(async () => worker.scheduled({ scheduledTime: time }, env), /es 503/);
+  await assert.rejects(
+    async () => worker.scheduled({ scheduledTime: time }, env),
+    /stations 503.*essn 503/,
+  );
   assert.deepEqual([...store].sort(), [`aurora/${time}`, "drap", `drap/${time}`, "kp", "solar"]);
+});
+
+test("the ionosphere snapshot keeps the sources that worked", async (t) => {
+  const time = Date.UTC(2026, 11, 20, 6);
+  let stored = "";
+  const env = {
+    WEATHER: {
+      async put(key: string, body: string) {
+        if (key.startsWith("ion/")) stored = body;
+      },
+      async getWithMetadata() {
+        return { metadata: null, value: null };
+      },
+    },
+  };
+  t.mock.method(globalThis, "fetch", async (url: string) =>
+    url.endsWith("essn.json")
+      ? Response.json({ "24h": [{ time: time / 1000, sfi: 90 }] })
+      : new Response(null, { status: 503 }),
+  );
+  await assert.rejects(async () => worker.scheduled({ scheduledTime: time }, env), /stations 503/);
+  assert.deepEqual(JSON.parse(stored), { time, flux: [[time / 1000, 90]] });
 });
 
 test("live feeds bypass browser caching on both edge misses and hits", async () => {

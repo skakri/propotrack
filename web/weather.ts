@@ -1,13 +1,14 @@
 import { get, set } from "idb-keyval";
 import {
   absorption,
+  effectiveFlux,
+  ionosphere,
   kpSeries,
   minute,
   oval,
   planetary,
   solar,
   solarSeries,
-  sporadic,
 } from "./feeds.ts";
 
 type Snapshot = { body: string; time: number };
@@ -93,30 +94,42 @@ export async function weather(
   esEnabled: boolean,
   signal: AbortSignal,
 ) {
-  const [flux, kp, drap, forecast, es] = await Promise.all([
+  const now = Date.now();
+  const [predicted, kp, drap, forecast, latest, archived] = await Promise.all([
     read("solar", time, solar, signal),
     read("kp", time, planetary, signal),
-    time <= Date.now() ? grid("drap", 5, time, absorption, signal) : undefined,
+    time <= now ? grid("drap", 5, time, absorption, signal) : undefined,
     aurora ? grid("aurora", 10, time, oval, signal) : undefined,
-    esEnabled && time <= Date.now() ? grid("es", 10, time, sporadic, signal) : undefined,
+    // The newest snapshot carries a week of flux history.
+    grid("ion", 10, now, ionosphere, signal),
+    esEnabled && time <= now ? grid("ion", 10, time, ionosphere, signal) : undefined,
   ]);
-  return { flux, kp, drap, forecast, es };
+  const effective = effectiveFlux(latest?.flux, time);
+  return {
+    flux: effective ?? predicted,
+    effective: effective !== undefined,
+    kp,
+    drap,
+    forecast,
+    es: archived?.es,
+  };
 }
 
-// Resolve the two multi-day products once for the whole chart. Archive requests
+// Resolve the multi-day products once for the whole chart. Archive requests
 // use one slot per past hour, keeping a missing day from causing 72 retries.
 export async function series(now: number, signal: AbortSignal) {
-  const [flux, kp] = await Promise.all([
+  const current = Date.now();
+  const [flux, kp, latest] = await Promise.all([
     read("solar", now, solarSeries, signal),
     read("kp", now, kpSeries, signal),
+    grid("ion", 10, current, ionosphere, signal),
   ]);
-  const current = Date.now();
   return async (time: number) => {
     const slot = Math.floor(time / (5 * minute)) * 5 * minute;
     const drap =
       time > current || time < current - 30 * 60 * minute
         ? undefined
         : await read(time >= current - minute ? "drap" : `drap/${slot}`, time, absorption, signal);
-    return { flux: flux?.(time), kp: kp?.(time)?.kp, drap };
+    return { flux: effectiveFlux(latest?.flux, time) ?? flux?.(time), kp: kp?.(time)?.kp, drap };
   };
 }

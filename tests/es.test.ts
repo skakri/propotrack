@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { minute, sporadic } from "../web/feeds.ts";
+import { ionosphere, minute } from "../web/feeds.ts";
 import { regions } from "../worker/es.ts";
 
 const time = Date.UTC(2026, 11, 20, 13, 30);
@@ -30,8 +30,8 @@ test("Es cells aggregate nearby measurements and exclude invalid, stale and futu
 });
 test("Es playback rejects malformed, old and future estimates", () => {
   const text = JSON.stringify({ time, cells: regions([reading], time) });
-  assert.equal(sporadic(text, time + minute)?.cells[0].muf, 16);
-  assert.equal(sporadic(text, time - minute), undefined);
-  assert.equal(sporadic(text, time + 21 * minute), undefined);
-  assert.equal(sporadic(text.replace('"lat":50', '"lat":100'), time), undefined);
+  assert.equal(ionosphere(text, time + minute)?.es?.cells[0].muf, 16);
+  assert.equal(ionosphere(text, time - minute), undefined);
+  assert.equal(ionosphere(text, time + 21 * minute)?.es, undefined);
+  assert.equal(ionosphere(text.replace('"lat":50', '"lat":100'), time)?.es, undefined);
 });

@@ -68,18 +68,11 @@ export type EsSnapshot = {
   cells: { lat: number; lon: number; muf: number }[];
 };
 
-export function sporadic(text: string, time: number) {
-  const snapshot: EsSnapshot = JSON.parse(text);
-  const age = time - snapshot.time;
+function sporadic(snapshot: EsSnapshot, time: number): EsSnapshot | undefined {
+  const { cells } = snapshot;
+  if (time - snapshot.time > 20 * minute || !Array.isArray(cells)) return;
   if (
-    !Number.isFinite(snapshot.time) ||
-    age < 0 ||
-    age > 20 * minute ||
-    !Array.isArray(snapshot.cells)
-  )
-    return;
-  if (
-    !snapshot.cells.every(
+    !cells.every(
       ({ lat, lon, muf }) =>
         Number.isFinite(lat) &&
         Math.abs(lat) <= 90 &&
@@ -91,5 +84,28 @@ export function sporadic(text: string, time: number) {
     )
   )
     return;
-  return snapshot;
+  return { time: snapshot.time, cells };
+}
+
+export type Flux = [seconds: number, sfi: number][];
+
+// The collector omits any field whose source failed.
+export function ionosphere(text: string, time: number) {
+  const snapshot = JSON.parse(text);
+  const age = time - snapshot.time;
+  if (!(age >= 0 && age <= 40 * minute)) return;
+  const flux: Flux | undefined =
+    Array.isArray(snapshot.flux) &&
+    snapshot.flux.every(
+      ([at, sfi]: Flux[number]) => Number.isFinite(at) && Number.isFinite(sfi) && sfi >= 40,
+    )
+      ? snapshot.flux
+      : undefined;
+  return { time: snapshot.time as number, flux, es: sporadic(snapshot, time) };
+}
+
+// Effective flux is a 24-hour fit. Hold the last value for three days, beyond the forecast range.
+export function effectiveFlux(flux: Flux | undefined, time: number) {
+  const row = flux?.filter(([at]) => at * 1000 <= time).at(-1);
+  if (row && time - row[0] * 1000 <= 72 * 60 * minute) return row[1];
 }

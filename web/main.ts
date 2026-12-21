@@ -235,7 +235,7 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
     data.pending ? "Refining…" : data.flux ? "CCIR · NOAA SWPC" : "CCIR · Assumed flux",
   );
   text("flux", (data.flux ?? 120).toFixed(0));
-  text("fluxSource", data.flux ? "Forecast" : "Assumed");
+  text("fluxSource", data.effective ? "Effective" : data.flux ? "Forecast" : "Assumed");
   text("kp", data.kp?.toFixed(2) ?? "—");
   text("kpSource", data.source ?? "Unavailable");
   text("drap", data.drap ? utc(data.drap) : "—");

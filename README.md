@@ -87,13 +87,19 @@ Run a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cro
 | [OVATION](https://services.swpc.noaa.gov/json/ovation_aurora_latest.json)                                | 10 min     | UTC slot              |        144 |
 | [Kp including predictions](https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json) | 15 min     | latest rolling series |         96 |
 | [Smoothed F10.7](https://services.swpc.noaa.gov/json/solar-cycle/predicted-solar-cycle.json)             | daily      | latest monthly series |          1 |
-| [Regional Es estimates via KC2G](https://prop.kc2g.com/stations/)                                        | 10 min     | UTC slot              |        144 |
+| [Ionosphere snapshot](https://prop.kc2g.com/stations/)                                                   | 10 min     | UTC slot              |        144 |
 
 The collector targets **961 writes/day**, leaving 39 for retries or other usage. Request the most recent completed ten-minute slot when aurora is enabled. Expire slot keys after 30 hours. At sampled payload sizes of 42 KB and 918 KB, the two archives occupy about 181 MB combined. Retain the latest solar series across outages and flag stale data.
 
+### Ionosphere snapshot
+
+Each `ion/<slot>` value is a compact product for the browser. It never contains upstream records. Its sources fail independently and a missing field means the browser does without it.
+
+`flux` holds a week of hourly [effective solar flux](https://prop.kc2g.com/api/essn.json) that KC2G fits to ionosonde measurements. It replaces the monthly F10.7 prediction because the CCIR maps respond to the state of the ionosphere and a monthly prediction can miss it by a wide margin. The last value holds for three days. Outside that range the model uses the monthly prediction, then 120.
+
 ### Sporadic E
 
-The optional Es layer uses [GIRO](https://giro.uml.edu/didbase/RulesOfTheRoad.html) observations via KC2G. Restrict collection to GIRO records with positive foEs, nonzero confidence codes (including the -1 sentinel), and ages of 0–20 minutes. Average foEs in two-degree bins. Convert to a reference single-hop MUF at 2,000 km with a spherical 110 km shell and round to 2 MHz bands. Store only this derived product in KV. The displayed UTC stamp identifies the collection slot. Allow up to 20 minutes of snapshot fallback, so the oldest input could be 40 minutes old.
+The optional Es layer uses [GIRO](https://giro.uml.edu/didbase/RulesOfTheRoad.html) observations via KC2G. Restrict collection to GIRO records with positive foEs, nonzero confidence codes (including the -1 sentinel), and ages of 0–20 minutes. Average foEs in two-degree bins and store them as `cells` in the ionosphere snapshot. Convert to a reference single-hop MUF at 2,000 km with a spherical 110 km shell and round to 2 MHz bands. Store only this derived product in KV. The displayed UTC stamp identifies the collection slot. Allow up to 20 minutes of snapshot fallback, so the oldest input could be 40 minutes old.
 
 For a selected path, Rust finds the nearest sampled bin centre within 200 km of its great-circle midpoint. It rescales reference MUF by the ratio of secants of incidence at the shell, rejecting paths beyond the geometric horizon. Height, bin size, age and proximity cutoffs are modelling assumptions. Circles indicate sampled regions, with a minimum marker size for visibility. A white dot marks a centre usable as a single-hop midpoint. Tap it to select a destination at twice the distance along the same bearing, or use the Es path button to cycle through these destinations. The selected frequency can still exceed the estimated MUF. Sparse or missing data cannot establish that a band is closed. Es is independent of the F2 model and has no forecast. DIAS is used for manual spot checks only.
 
@@ -101,7 +107,7 @@ Expose read-only same-origin endpoints for the two series and individual grid sn
 
 ## Time semantics
 
-- **Past** reconstructs conditions using observed Kp, the applicable monthly solar index, and archived grids. These are reconstructed model conditions. No radio receptions are logged. The archive fills over its first day. Label missing inputs and never substitute today's live grid for an unavailable historical one.
+- **Past** reconstructs conditions using observed Kp, effective solar flux, and archived grids. These are reconstructed model conditions. No radio receptions are logged. The archive fills over its first day. Label missing inputs and never substitute today's live grid for an unavailable historical one.
 - **Now** uses the freshest applicable inputs. Preserve FT8YL's expiry rules for D-RAP and aurora. Distinguish observed, estimated and predicted Kp. If solar data is unavailable, label the fallback F10.7 of 120.
 - **Future** recomputes solar position, twilight, ionosphere and quiet-day absorption at the chosen UTC time with forecast Kp. Omit unknown flare absorption. Show [aurora](https://www.swpc.noaa.gov/products/aurora-30-minute-forecast) only within the available forecast window. It is an independent layer.
 

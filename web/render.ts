@@ -90,7 +90,7 @@ async function render(job: Job, signal: AbortSignal) {
     previous = key;
   }
 
-  const { flux, kp, drap, forecast, es } = conditions;
+  const { flux, effective, kp, drap, forecast, es } = conditions;
   const esMuf =
     pick && es
       ? engine.es_muf(
@@ -145,6 +145,7 @@ async function render(job: Job, signal: AbortSignal) {
       pending: stage !== stages.at(-1),
       size,
       flux,
+      effective,
       kp: kp?.kp,
       source: kp?.observed,
       drap: drap?.valid,

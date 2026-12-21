@@ -1,4 +1,4 @@
-Sporadic E regional estimates
+Sporadic E regional estimates and effective solar flux
 Derived by Propotrack from measurements provided by the contributing ionosonde observatories and Lowell GIRO Data Center via https://prop.kc2g.com/ (KC2G).
 Reinisch, B. W. and I. A. Galkin (2011). Global ionospheric radio observatory (GIRO). Earth, Planets and Space 63, 377–381. https://doi.org/10.5047/eps.2011.03.001
 GIRO resource http://spase.info/SMWG/Observatory/GIRO

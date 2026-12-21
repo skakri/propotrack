@@ -1,4 +1,5 @@
 import { regions } from "./es.ts";
+import { fluxHistory } from "./f2.ts";
 
 interface Env {
   WEATHER: KVNamespace;
@@ -6,7 +7,7 @@ interface Env {
 const minute = 60000;
 const retention = 30 * 3600;
 const feeds = [
-  { name: "es", period: 10, path: "https://prop.kc2g.com/api/stations.json" },
+  { name: "ion", period: 10 },
   {
     name: "drap",
     path: "text/drap_global_frequencies.txt",
@@ -37,19 +38,42 @@ const feeds = [
   },
 ];
 
-async function collect(feed: (typeof feeds)[number], time: number, kv: KVNamespace) {
-  const response = await fetch(
-    feed.name === "es" ? feed.path : `https://services.swpc.noaa.gov/${feed.path}`,
-  );
-  if (!response.ok) throw Error(`${feed.name} ${response.status}`);
-  if (feed.name === "es") {
-    const cells = regions(await response.json<Parameters<typeof regions>[0]>(), time);
-    await kv.put(`es/${time}`, JSON.stringify({ time, cells }), {
+async function kc2g<T>(name: string) {
+  const response = await fetch(`https://prop.kc2g.com/api/${name}.json`, {
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw Error(`${name} ${response.status}`);
+  return response.json<T>();
+}
+
+// Throw one error naming every failure, after all the work has settled.
+function report(results: PromiseSettledResult<unknown>[]) {
+  const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+  if (errors.length) throw new AggregateError(errors, errors.map(String).join("; "));
+}
+
+// One compact snapshot holds everything derived from ionospheric measurements.
+// Sources fail independently. A missing field tells the browser to do without it.
+async function collectIon(time: number, kv: KVNamespace) {
+  const results = await Promise.allSettled([
+    kc2g<Parameters<typeof regions>[0]>("stations").then((rows) => ({
+      cells: regions(rows, time),
+    })),
+    kc2g<Parameters<typeof fluxHistory>[0]>("essn").then((data) => ({ flux: fluxHistory(data) })),
+  ]);
+  const fields = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  if (fields.length)
+    await kv.put(`ion/${time}`, JSON.stringify(Object.assign({ time }, ...fields)), {
       metadata: { time },
       expirationTtl: retention,
     });
-    return;
-  }
+  report(results);
+}
+
+async function collect(feed: (typeof feeds)[number], time: number, kv: KVNamespace) {
+  if (feed.name === "ion") return collectIon(time, kv);
+  const response = await fetch(`https://services.swpc.noaa.gov/${feed.path}`);
+  if (!response.ok) throw Error(`${feed.name} ${response.status}`);
   // Check the envelope here. Full grid validation runs in the browser.
   const body = await response.arrayBuffer();
   const sample = new TextDecoder().decode(feed.name === "aurora" ? body.slice(0, 512) : body);
@@ -89,20 +113,19 @@ export default {
         await collect(feed, feed.period === 10 ? time : slot * minute, env.WEATHER);
       }),
     );
-    const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
-    if (errors.length) throw new AggregateError(errors, errors.map(String).join("; "));
+    report(results);
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const match = /^\/api\/(solar|kp|drap|aurora|es)(?:\/(\d{13}))?$/.exec(url.pathname);
+    const match = /^\/api\/(solar|kp|drap|aurora|ion)(?:\/(\d{13}))?$/.exec(url.pathname);
     if (request.method !== "GET" || !match || url.search)
       return new Response(null, { status: 404 });
     const [, name, stamp] = match;
-    const period = name === "aurora" || name === "es" ? 10 : 5;
+    const period = name === "aurora" || name === "ion" ? 10 : 5;
     if (
       (period === 10 && !stamp) ||
       (stamp &&
-        (!["drap", "aurora", "es"].includes(name) ||
+        (!["drap", "aurora", "ion"].includes(name) ||
           Number(stamp) % (period * minute) !== 0 ||
           Number(stamp) > Date.now() ||
           Number(stamp) < Date.now() - retention * 1000))

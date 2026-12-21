@@ -20,6 +20,7 @@ export type Frame = {
   pending: boolean;
   info?: Float64Array;
   flux?: number;
+  effective: boolean;
   kp?: number;
   source?: string;
   drap?: number;

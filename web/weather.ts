@@ -1,4 +1,4 @@
-import { get, set } from "idb-keyval";
+import { get, set, setMany } from "idb-keyval";
 import {
   absorption,
   effectiveFlux,
@@ -15,16 +15,24 @@ import {
 type Snapshot = { body: string; time: number; fetched?: number };
 // Slightly shorter than the live refresh interval, so that a refresh always asks again.
 const reuse = 4 * minute;
+// A map without the newest data beats no map. Looking back shares one allowance.
+const patience = 3000;
+// Bounded ring in IndexedDB, one entry per slot of the last 30 hours.
+const place = (name: string, slot?: string) =>
+  slot ? name + (Number(slot) % (30 * 60 * minute)) : name;
+
 async function read<T>(
   key: string,
   time: number,
   parse: (s: string, t: number) => T,
   signal: AbortSignal,
+  deadline = Date.now() + patience,
 ) {
-  // Bounded ring in IndexedDB. Verify the slot before using an older entry.
+  // Verify the slot before using an entry. It may be left over from an earlier day.
   const [name, slot] = key.split("/");
-  const id = slot ? name + (Number(slot) % (30 * 60 * minute)) : name;
-  const stored = await get<Snapshot>(id).catch(() => undefined);
+  const id = place(name, slot);
+  // Some privacy modes throw on any use of IndexedDB.
+  const stored = await (async () => get<Snapshot>(id))().catch(() => undefined);
   function decode(item?: Snapshot) {
     if (!item || (slot && item.time !== Number(slot))) return;
     try {
@@ -36,12 +44,13 @@ async function read<T>(
 
   const local = decode(stored);
   if (local && stored && (slot || Date.now() - (stored.fetched ?? 0) < reuse)) return local;
+  if (Date.now() >= deadline) return local;
   // Keep the timeout and cancellation working on browsers without AbortSignal.any.
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal.throwIfAborted();
   signal.addEventListener("abort", cancel, { once: true });
-  const timer = setTimeout(cancel, 3000);
+  const timer = setTimeout(cancel, deadline - Date.now());
   try {
     const response = await fetch(`/api/${key}`, {
       // Bypass previously cached live responses, including older four-hour entries.
@@ -57,7 +66,7 @@ async function read<T>(
 
       const result = decode(item);
       if (result !== undefined) {
-        void set(id, item).catch(() => {});
+        void (async () => set(id, item))().catch(() => {});
         return result;
       }
     }
@@ -70,27 +79,80 @@ async function read<T>(
   return local;
 }
 
+// Archived snapshots by the slot asked for. An undefined value is known to be missing.
+type Known = Map<string, Snapshot | undefined>;
+
+// One archive for the chart's whole past day (see pastDay in worker/index.ts).
+async function pastDay(
+  name: string,
+  slot: number,
+  signal: AbortSignal,
+): Promise<Known | undefined> {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(cancel, 15000);
+  try {
+    const response = await fetch(`/api/${name}-day/${slot}`, { signal: controller.signal });
+    if (!response.ok) return;
+    const known: Known = new Map();
+    for (const part of (await response.text()).split("\x1e")) {
+      const end = part.indexOf("\n");
+      const [key, time] = part.slice(0, end).split(" ");
+      known.set(key, Number(time) ? { body: part.slice(end + 1), time: Number(time) } : undefined);
+    }
+    // Selecting a chart cell then needs no further requests.
+    const entries = [...known].flatMap(([key, item]): [string, Snapshot][] => {
+      const [name, wanted] = key.split("/");
+      return item?.time === Number(wanted) ? [[place(name, wanted), item]] : [];
+    });
+    void (async () => setMany(entries))().catch(() => {});
+    return known;
+  } catch {
+    return;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", cancel);
+  }
+}
+
 async function grid<T>(
   name: string,
   period: number,
   time: number,
   parse: (s: string, t: number) => T,
   signal: AbortSignal,
+  known?: Known,
 ) {
   const now = Date.now();
+  const deadline = now + patience;
   if (time < now - 30 * 60 * minute || time > now + 90 * minute) return;
   if (name === "drap" && time >= now - minute) {
-    const latest = await read(name, time, parse, signal);
+    const latest = await read(name, time, parse, signal, deadline);
     if (latest) return latest;
     // A cold edge may have a missing or stale latest key. Try the archive.
   }
   const step = period * minute;
   const slot = Math.floor(Math.min(now, time) / step) * step;
+  if (known?.has(`${name}/${slot}`)) {
+    const item = known.get(`${name}/${slot}`);
+    if (!item) return;
+    try {
+      return parse(item.body, time);
+    } catch {
+      return;
+    }
+  }
   for (let i = 0; i < 3; i++) {
-    const value = await read(`${name}/${slot - step * i}`, time, parse, signal);
+    const value = await read(`${name}/${slot - step * i}`, time, parse, signal, deadline);
     if (value) return value;
   }
 }
+
+const isLive = (time: number, now: number) => time > now - 10 * minute;
+// Its correction has faded to 2% by then.
+const usable = <T extends { time: number }>(ion: T | undefined, time: number) =>
+  ion && time - ion.time <= 24 * 60 * minute ? ion : undefined;
 
 export async function weather(
   time: number,
@@ -100,7 +162,6 @@ export async function weather(
 ) {
   const now = Date.now();
   // The newest snapshot also serves forecasts and carries a week of flux history.
-  const live = time > now - 10 * minute;
   const newest = grid("ion", 10, now, ionosphere, signal);
   const [predicted, kp, drap, forecast, latest, ion] = await Promise.all([
     read("solar", time, solar, signal),
@@ -108,7 +169,7 @@ export async function weather(
     time <= now ? grid("drap", 5, time, absorption, signal) : undefined,
     aurora ? grid("aurora", 10, time, oval, signal) : undefined,
     newest,
-    live ? newest : grid("ion", 10, time, ionosphere, signal),
+    isLive(time, now) ? newest : grid("ion", 10, time, ionosphere, signal),
   ]);
   const effective = effectiveFlux(latest?.flux, time);
   return {
@@ -117,39 +178,36 @@ export async function weather(
     kp,
     drap,
     forecast,
-    ion: ion && time - ion.time <= 24 * 60 * minute ? ion : undefined,
+    ion: usable(ion, time),
     es: esEnabled && time <= now ? ion?.es : undefined,
   };
 }
 
-// Resolve the multi-day products once for the whole chart. Archive requests
-// use one slot per past hour, keeping a missing day from causing 72 retries.
-export async function series(now: number, signal: AbortSignal) {
-  const current = Date.now();
+// The same inputs as weather() for every hour of the chart, which spans 24 hours either side of
+// `centre`. The multi-day products are resolved once and each archive comes in one request.
+export async function series(centre: number, signal: AbortSignal) {
+  const now = Date.now();
+  // A chart centred on the past needs other slots and asks for them one by one.
+  const day = (name: string, step: number) =>
+    isLive(centre, now) ? pastDay(name, Math.floor(centre / step) * step, signal) : undefined;
+  const drapDay = day("drap", 5 * minute);
+  const ionDay = day("ion", 10 * minute);
   const [flux, kp, latest] = await Promise.all([
-    read("solar", now, solarSeries, signal),
-    read("kp", now, kpSeries, signal),
-    grid("ion", 10, current, ionosphere, signal),
+    read("solar", centre, solarSeries, signal),
+    read("kp", centre, kpSeries, signal),
+    grid("ion", 10, now, ionosphere, signal),
   ]);
   return async (time: number) => {
-    const slot = Math.floor(time / (5 * minute)) * 5 * minute;
-    const drap =
-      time > current || time < current - 30 * 60 * minute
-        ? undefined
-        : await read(time >= current - minute ? "drap" : `drap/${slot}`, time, absorption, signal);
-    const past =
-      time < current - 10 * minute && time > current - 30 * 60 * minute
-        ? await read(
-            `ion/${Math.floor(time / (10 * minute)) * 10 * minute}`,
-            time,
-            ionosphere,
-            signal,
-          )
-        : undefined;
-    const ion = time < current - 10 * minute ? past : latest;
+    const live = isLive(time, now);
+    const [drap, ion] = await Promise.all([
+      time <= now ? grid("drap", 5, time, absorption, signal, await drapDay) : undefined,
+      live ? latest : grid("ion", 10, time, ionosphere, signal, await ionDay),
+    ]);
+    const effective = effectiveFlux(latest?.flux, time);
     return {
-      ion,
-      flux: effectiveFlux(latest?.flux, time) ?? flux?.(time),
+      ion: usable(ion, time),
+      flux: effective ?? flux?.(time),
+      effective: effective !== undefined,
       kp: kp?.(time)?.kp,
       drap,
     };

@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { minute } from "../web/feeds.ts";
+import { series, weather } from "../web/weather.ts";
+
+const hour = 60 * minute;
+const now = Date.UTC(2026, 11, 21, 12, 7);
+const floor = (time: number, step: number) => Math.floor(time / (step * minute)) * step * minute;
+const signal = new AbortController().signal;
+const drap = (time: number) => {
+  const rows = Array.from({ length: 90 }, (_, i) => `${89 - 2 * i} | ${"1 ".repeat(90)}`);
+  const stamp = new Date(time).toISOString().slice(0, 16).replace("T", " ");
+  return `# Product Valid At : ${stamp} UTC\n${rows.join("\n")}`;
+};
+const ion = (time: number) =>
+  JSON.stringify({ time, flux: [[now / 1000 - 48 * 3600, 82]], regions: [], cells: [] });
+
+// Serve every archive slot except the missing ones, singly and as the combined day.
+function serve(t: TestContext, missing: string[] = [], day = true) {
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const requests: string[] = [];
+  const archive = (name: string, slot: number, period: number) => {
+    for (let i = 0; i < 3; i++) {
+      const time = slot - i * period * minute;
+      if (!missing.includes(`${name}/${time}`))
+        return { time, body: name === "drap" ? drap(time) : ion(time) };
+    }
+  };
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    const key = url.replace("/api/", "");
+    requests.push(key);
+    const [name, slot] = key.split("/");
+    if (name.endsWith("-day")) {
+      if (!day) return new Response(null, { status: 503 });
+      const kind = name.slice(0, -4);
+      const parts = Array.from({ length: 24 }, (_, i) => {
+        const wanted = Number(slot) - (i + 1) * hour;
+        const found = archive(kind, wanted, kind === "drap" ? 5 : 10);
+        return `${kind}/${wanted} ${found?.time ?? 0}\n${found?.body ?? ""}`;
+      });
+      return new Response(parts.join("\x1e"));
+    }
+    if (missing.includes(key) || name === "solar" || name === "kp")
+      return new Response(null, { status: 404 });
+    const time = slot ? Number(slot) : floor(now, 5);
+    return new Response(name === "drap" ? drap(time) : ion(time), {
+      headers: { "X-Collected": String(time) },
+    });
+  });
+  return requests;
+}
+const past = Array.from({ length: 24 }, (_, i) => now - (i + 1) * hour);
+
+test("the chart loads its past day in two requests", async (t) => {
+  const requests = serve(t);
+  const conditions = await series(now, signal);
+  const hours = await Promise.all(past.map(conditions));
+  assert.ok(hours.every((c) => c.ion && c.drap && c.flux === 82 && c.effective));
+  assert.deepEqual(requests.filter((key) => key !== "solar" && key !== "kp").sort(), [
+    `drap-day/${floor(now, 5)}`,
+    `ion-day/${floor(now, 10)}`,
+    `ion/${floor(now, 10)}`,
+  ]);
+});
+test("the chart still works without the combined request", async (t) => {
+  serve(t, [], false);
+  const conditions = await series(now, signal);
+  assert.ok((await Promise.all(past.map(conditions))).every((c) => c.ion && c.drap));
+});
+test("map and chart use the same inputs, also around missing slots", async (t) => {
+  const gap = [
+    `ion/${floor(now - 2 * hour, 10)}`,
+    `drap/${floor(now - 2 * hour, 5)}`,
+    ...[0, 10, 20].map((m) => `ion/${floor(now - 5 * hour, 10) - m * minute}`),
+  ];
+  serve(t, gap);
+  const live = await series(now, signal);
+  for (const h of [-24, -5, -2, -1, 0, 1, 12, 24]) {
+    const time = now + h * hour;
+    const [map, chart] = await Promise.all([weather(time, false, false, signal), live(time)]);
+    const inputs = (c: typeof map | typeof chart) => [
+      c.flux,
+      c.effective,
+      c.ion?.time,
+      c.drap?.valid,
+    ];
+    assert.deepEqual(inputs(chart), inputs(map), `${h} h`);
+  }
+  assert.equal((await live(now - 5 * hour)).ion, undefined);
+  // A shared link centres the chart on a past moment.
+  const pinned = now - 6 * hour;
+  const chart = await series(pinned, signal);
+  for (const h of [-3, 0, 4])
+    assert.equal(
+      (await chart(pinned + h * hour)).ion?.time,
+      (await weather(pinned + h * hour, false, false, signal)).ion?.time,
+    );
+});
+
+test("a stalled server holds the map up for one timeout, not one per slot", async (t) => {
+  t.mock.method(
+    globalThis,
+    "fetch",
+    (_: string, { signal }: RequestInit) =>
+      new Promise((_, reject) =>
+        signal?.addEventListener("abort", () => reject(Error("aborted")), { once: true }),
+      ),
+  );
+  const start = performance.now();
+  const conditions = await weather(Date.now(), true, true, signal);
+  assert.ok(performance.now() - start < 4000);
+  assert.equal(conditions.flux, undefined);
+});

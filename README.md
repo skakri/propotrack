@@ -49,7 +49,7 @@ Generated links use the URL fragment so station data stays out of HTTP requests.
 
 Click or tap a destination to compare ten band presets over 49 hourly samples centred on the current time. Amber through green indicates increasing model support. Hover or focus a cell for its UTC date, score and inputs. Select it to tune the map to that band and time. On mobile, scroll the chart horizontally. Arrow keys move between cells and Enter selects one.
 
-A separate Wasm worker shares the solar and Kp series across all hours. Each historical column checks its exact D-RAP archive slot with at most four requests in flight. If a slot is missing, the chart skips the flare adjustment. The map can additionally look back two slots, so an archive gap may cause a small discrepancy. Future columns omit D-RAP.
+A separate Wasm worker shares the solar and Kp series across all hours. `/api/drap-day/<slot>` and `/api/ion-day/<slot>` each return all 24 past columns, because Worker requests are the scarcest quota on the Free plan. One request for both would exceed its CPU limit. Map and chart both look back up to two slots when one is missing. A chart centred on a shared past moment asks for its slots one by one. Future columns omit D-RAP.
 
 Zooming and panning keep the global raster visible while the worker calculates a rectangular patch for the viewport. The underlying ionospheric model still uses a 5° grid.
 

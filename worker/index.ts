@@ -153,6 +153,34 @@ function forBrowser(response: Response, archived: boolean) {
   return result;
 }
 
+// One archive at the same minute of each of the last 24 hours, for the 48-hour chart. Requests are
+// the scarcest quota on the Free plan, but both archives together would exceed its CPU limit.
+// Parts are separated by U+001E and start with a line holding the key and the time actually
+// found, which may be up to two slots earlier. Zero means there is nothing to find.
+async function pastDay(name: string, slot: number, step: number, kv: KVNamespace) {
+  const encoder = new TextEncoder();
+  const parts = await Promise.all(
+    Array.from({ length: 24 }, async (_, hour) => {
+      const time = slot - (hour + 1) * 60 * minute;
+      for (let i = 0; i < 3; i++) {
+        const found = time - i * step;
+        const body = await kv.get(`${name}/${found}`, "arrayBuffer");
+        if (body) return [encoder.encode(`${name}/${time} ${found}\n`), new Uint8Array(body)];
+      }
+      return [encoder.encode(`${name}/${time} 0\n`)];
+    }),
+  );
+  const separator = encoder.encode("\u001e");
+  const pieces = parts.flatMap((part, i) => (i ? [separator, ...part] : part));
+  const result = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
+  let at = 0;
+  for (const piece of pieces) {
+    result.set(piece, at);
+    at += piece.length;
+  }
+  return result;
+}
+
 export default {
   async scheduled(event, env) {
     const slot = Math.floor(event.scheduledTime / (5 * minute)) * 5;
@@ -175,22 +203,31 @@ export default {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const match = /^\/api\/(solar|kp|drap|aurora|ion)(?:\/(\d{13}))?$/.exec(url.pathname);
+    const match = /^\/api\/(solar|kp|drap|aurora|ion|drap-day|ion-day)(?:\/(\d{13}))?$/.exec(
+      url.pathname,
+    );
     if (request.method !== "GET" || !match || url.search)
       return new Response(null, { status: 404 });
     const [, name, stamp] = match;
-    const period = name === "aurora" || name === "ion" ? 10 : 5;
+    const day = name.endsWith("-day");
+    const period = name === "aurora" || name.startsWith("ion") ? 10 : 5;
     if (
-      (period === 10 && !stamp) ||
+      ((period === 10 || day) && !stamp) ||
       (stamp &&
-        (!["drap", "aurora", "ion"].includes(name) ||
+        ((!day && !["drap", "aurora", "ion"].includes(name)) ||
           Number(stamp) % (period * minute) !== 0 ||
           Number(stamp) > Date.now() ||
-          Number(stamp) < Date.now() - retention * 1000))
+          Number(stamp) < Date.now() - (day ? 3600 : retention) * 1000))
     )
       return new Response(null, { status: 404 });
     const cached = await caches.default.match(request);
     if (cached) return forBrowser(cached, Boolean(stamp));
+    if (day) {
+      const body = await pastDay(name.slice(0, -4), Number(stamp), period * minute, env.WEATHER);
+      const headers = { "Content-Type": "text/plain", "Cache-Control": "public, max-age=1800" };
+      ctx.waitUntil(caches.default.put(request, new Response(body, { headers })));
+      return new Response(body, { headers });
+    }
     const data = await env.WEATHER.getWithMetadata<{ time: number }>(
       url.pathname.slice(5),
       "stream",

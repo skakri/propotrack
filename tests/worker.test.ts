@@ -222,3 +222,69 @@ test("live feeds bypass browser caching on both edge misses and hits", async () 
     globalThis.caches = original;
   }
 });
+
+test("one request returns the chart's past day, looking back like the map does", async () => {
+  const minute = 60000;
+  const slot = Math.floor(Date.now() / (5 * minute)) * 5 * minute;
+  const hour = 60 * minute;
+  const ionSlot = (time: number) => Math.floor(time / (10 * minute)) * 10 * minute;
+  const values = new Map<string, string>();
+  for (let h = 1; h <= 24; h++) {
+    values.set(`drap/${slot - h * hour}`, `drap ${h}`);
+    values.set(`ion/${ionSlot(slot - h * hour)}`, `ion ${h}`);
+  }
+  // Hour 2 has only the slot before, hour 3 has nothing recent enough.
+  values.delete(`drap/${slot - 2 * hour}`);
+  values.set(`drap/${slot - 2 * hour - 5 * minute}`, "earlier");
+  values.delete(`ion/${ionSlot(slot - 3 * hour)}`);
+  const original = globalThis.caches;
+  const cache = new Map<string, Response>();
+  globalThis.caches = {
+    default: {
+      async match(request: Request) {
+        return cache.get(request.url)?.clone();
+      },
+      async put(request: Request, response: Response) {
+        cache.set(request.url, response);
+      },
+    },
+  };
+  let reads = 0;
+  const env = {
+    WEATHER: {
+      async get(key: string) {
+        reads++;
+        const value = values.get(key);
+        return value === undefined ? null : new TextEncoder().encode(value).buffer;
+      },
+    },
+  };
+  const ctx = { waitUntil() {} };
+  const ask = (name: string, stamp: number) =>
+    worker.fetch(new Request(`https://example.test/api/${name}/${stamp}`), env, ctx);
+  const day = async (name: string, stamp: number) => {
+    const parts = (await (await ask(name, stamp)).text()).split("\x1e").map((part) => {
+      const end = part.indexOf("\n");
+      return [part.slice(0, end), part.slice(end + 1)] as const;
+    });
+    assert.equal(parts.length, 24);
+    return new Map(parts);
+  };
+  try {
+    const drap = await day("drap-day", slot);
+    assert.equal(drap.get(`drap/${slot - hour} ${slot - hour}`), "drap 1");
+    assert.equal(drap.get(`drap/${slot - 2 * hour} ${slot - 2 * hour - 5 * minute}`), "earlier");
+    const ion = await day("ion-day", ionSlot(slot));
+    assert.equal(ion.get(`ion/${ionSlot(slot) - hour} ${ionSlot(slot) - hour}`), "ion 1");
+    // Known to be missing, so the browser need not ask again.
+    assert.equal(ion.get(`ion/${ionSlot(slot) - 3 * hour} 0`), "");
+    const before = reads;
+    await day("drap-day", slot);
+    assert.equal(reads, before);
+    for (const bad of [slot + 5 * minute, slot + 1, slot - 2 * hour])
+      assert.equal((await ask("drap-day", bad)).status, 404);
+    assert.equal((await ask("ion-day", ionSlot(slot) - 5 * minute)).status, 404);
+  } finally {
+    globalThis.caches = original;
+  }
+});

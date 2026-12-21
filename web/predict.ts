@@ -15,8 +15,8 @@ globalThis.onmessage = async ({ data }: MessageEvent<Query>) => {
   async function run() {
     for (let hour = order.shift(); hour !== undefined; hour = order.shift()) {
       const time = now + hour * 60 * minute;
-      const { flux, kp, drap, f2 } = await conditions(time);
-      const engine = model(home, time, { flux, kp, drap: drap?.grid, f2 });
+      const { flux, kp, drap, ion } = await conditions(time);
+      const engine = model(home, time, { flux, kp, drap: drap?.grid, ion });
       const scores = bands.map(([, mhz]) => engine.inspect(pick[0], pick[1], mhz)[2]);
       engine.free();
       postMessage({ hour, scores, kp, flux, drap: drap?.valid } satisfies Prediction);

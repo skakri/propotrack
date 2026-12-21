@@ -104,6 +104,19 @@ function peak(f2?: { time: number; fo: number[]; cover: number[] }): F2 | undefi
   };
 }
 
+// Flatten to latitude, longitude, foF2 and M(3000)F2 for Rust. Zero marks an unknown M.
+function f2Regions(rows?: { lat: number; lon: number; fo: number; m?: number }[]) {
+  if (!Array.isArray(rows)) return;
+  const valid = rows.every(
+    ({ lat, lon, fo, m = 3 }) =>
+      Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && fo > 0 && fo <= 25 && m >= 1.5 && m <= 4.5,
+  );
+  if (valid)
+    return Float64Array.from(rows.flatMap(({ lat, lon, fo, m }) => [lat, lon, fo, m ?? 0]));
+}
+
+export type Ionosphere = NonNullable<ReturnType<typeof ionosphere>>;
+
 // The collector omits any field whose source failed.
 export function ionosphere(text: string, time: number) {
   const snapshot = JSON.parse(text);
@@ -120,6 +133,7 @@ export function ionosphere(text: string, time: number) {
     time: snapshot.time as number,
     flux,
     f2: peak(snapshot.f2),
+    regions: f2Regions(snapshot.regions),
     es: sporadic(snapshot, time),
   };
 }

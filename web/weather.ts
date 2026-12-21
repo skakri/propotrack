@@ -113,7 +113,7 @@ export async function weather(
     kp,
     drap,
     forecast,
-    f2: ion?.f2 && time - ion.f2.time <= 24 * 60 * minute ? ion.f2 : undefined,
+    ion: ion && time - ion.time <= 24 * 60 * minute ? ion : undefined,
     es: esEnabled && time <= now ? ion?.es : undefined,
   };
 }
@@ -144,7 +144,7 @@ export async function series(now: number, signal: AbortSignal) {
         : undefined;
     const ion = time < current - 10 * minute ? past : latest;
     return {
-      f2: ion?.f2,
+      ion,
       flux: effectiveFlux(latest?.flux, time) ?? flux?.(time),
       kp: kp?.(time)?.kp,
       drap,

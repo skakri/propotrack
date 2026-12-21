@@ -98,7 +98,11 @@ Each `ion/<slot>` value is a compact product for the browser. It never contains 
 
 `flux` holds a week of hourly [effective solar flux](https://prop.kc2g.com/api/essn.json) that KC2G fits to ionosonde measurements. It replaces the monthly F10.7 prediction because the CCIR maps respond to the state of the ionosphere and a monthly prediction can miss it by a wide margin. The last value holds for three days. Outside that range the model uses the monthly prediction, then 120.
 
-`f2` holds foF2 and data coverage from [NOAA GloTEC](https://www.swpc.noaa.gov/products/glotec), resampled from a 2.5 MB file to the 5° model nodes. It arrives about 30 minutes after its valid time. Rust turns it into a ratio against CCIR at that time and applies the ratio at the requested time, so the daily cycle still comes from CCIR. The ratio is weighted by coverage, because GloTEC falls back on its own background model where it has no data. It fades with a six-hour time constant in forecasts. Layer height and M(3000)F2 stay climatological.
+`f2` holds foF2 and data coverage from [NOAA GloTEC](https://www.swpc.noaa.gov/products/glotec), resampled from a 2.5 MB file to the 5° model nodes. It arrives about 30 minutes after its valid time. Rust turns it into a ratio against CCIR at that time and applies the ratio at the requested time, so the daily cycle still comes from CCIR. The ratio is weighted by coverage, because GloTEC falls back on its own background model where it has no data. It fades with a six-hour time constant in forecasts.
+
+`regions` holds foF2 and M(3000)F2 from fresh GIRO ionosondes, averaged in two-degree bins and rounded to 0.1 MHz and 0.05. Rust compares them with the GloTEC-adjusted model and spreads each remaining error over about 1,500 km. The model counts as one observation in that average, so a single ionosonde moves its own location halfway. The same six-hour fade applies.
+
+Kp still lowers support during storms. Measurements already include some of that storm effect, so support may be too low near measured regions when Kp exceeds 4.
 
 ### Sporadic E
 

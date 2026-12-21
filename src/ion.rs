@@ -1,11 +1,14 @@
 //! Monthly CCIR median maps. Collapse the UTC Fourier dimension once per frame.
-use crate::geo::Point;
+use crate::geo::{Point, R};
 const CCIR: &[u8] = include_bytes!("../data/ccir.bin");
 const MODIP: &[u8] = include_bytes!("../data/modip.bin");
 const DECILES: &[u8] = include_bytes!("../data/p1239.bin");
 const F_SIZE: usize = 76 * 13;
 const M_SIZE: usize = 49 * 9;
 const NODES: usize = 37 * 73;
+// Distance in km over which one ionosonde region informs its surroundings. Leaving out one
+// station at a time gave similar errors for 1000 to 2500 km.
+const REACH: f64 = 1500.;
 
 fn float(bytes: &[u8], i: usize) -> f64 {
     f32::from_be_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap()).into()
@@ -79,9 +82,20 @@ pub struct Ion {
     grid: Vec<[f32; 2]>,
 }
 
-/// Logarithm of measured over modelled foF2 at each grid node. Ratios vary slowly with
+fn log_ratio(measured: f64, modelled: f64) -> f64 {
+    (measured / modelled).clamp(0.4, 2.5).ln()
+}
+
+fn node(i: usize) -> Point {
+    Point {
+        lat: (i / 73 * 5) as f64 - 90.,
+        lon: (i % 73 * 5) as f64 - 180.,
+    }
+}
+
+/// Logarithm of measured over modelled foF2 and M(3000)F2 at each grid node. Ratios vary slowly with
 /// time, so a correction derived at one instant can be applied at another.
-pub type Correction = Vec<f64>;
+pub type Correction = Vec<[f64; 2]>;
 
 impl Ion {
     pub fn new(month: usize, hour: f64, flux: f64) -> Self {
@@ -93,10 +107,7 @@ impl Ion {
         let m = coefficients(&bytes[8 * F_SIZE..], 49, 9, hour, r12);
         let grid = (0..NODES)
             .map(|i| {
-                let p = Point {
-                    lat: (i / 73 * 5) as f64 - 90.,
-                    lon: (i % 73 * 5) as f64 - 180.,
-                };
+                let p = node(i);
                 let dip = magnetic(p);
                 [
                     gamma(&f, &[11, 11, 8, 4, 1, 0, 0, 0, 0], p, dip).max(0.5) as f32,
@@ -119,24 +130,56 @@ impl Ion {
 
     /// Compare measured foF2 (MHz, 72 columns without the repeated antimeridian) with this
     /// model. Coverage from 0 to 1 fades the correction where the source had no data.
-    pub fn correction(&self, fo: &[f32], cover: &[f32]) -> Option<Correction> {
-        if fo.len() != 37 * 72 || cover.len() != fo.len() {
-            return None;
+    pub fn correction(&self, fo: &[f32], cover: &[f32]) -> Correction {
+        let mut correction = vec![[0.; 2]; NODES];
+        if fo.len() == 37 * 72 && cover.len() == fo.len() {
+            for (i, log) in correction.iter_mut().enumerate() {
+                let k = i / 73 * 72 + i % 73 % 72;
+                log[0] = f64::from(cover[k]) * log_ratio(fo[k].into(), self.grid[i][0].into());
+            }
         }
-        Some(
-            (0..NODES)
-                .map(|i| {
-                    let k = i / 73 * 72 + i % 73 % 72;
-                    let ratio = f64::from(fo[k]) / f64::from(self.grid[i][0]);
-                    f64::from(cover[k]) * ratio.clamp(0.4, 2.5).ln()
-                })
-                .collect(),
-        )
+        correction
+    }
+
+    /// Spread the remaining error at each region (latitude, longitude, foF2, M or 0) over its
+    /// surroundings. The model counts as one observation, so distant nodes keep their values.
+    pub fn refine(&self, correction: &mut Correction, regions: &[f64]) {
+        let errors: Vec<_> = regions
+            .chunks_exact(4)
+            .map(|r| {
+                let p = Point {
+                    lat: r[0],
+                    lon: r[1],
+                };
+                let model = self.layer(p);
+                let error = [0, 1].map(|j| (r[2 + j] > 0.).then(|| log_ratio(r[2 + j], model[j])));
+                (p, error)
+            })
+            .collect();
+        for (i, log) in correction.iter_mut().enumerate() {
+            let here = node(i);
+            let mut sum = [0.; 2];
+            let mut weights = [1.; 2];
+            for (p, error) in &errors {
+                let distance = here.zenith(*p).to_radians() * R;
+                let weight = (-(distance / REACH).powi(2)).exp();
+                for j in 0..2 {
+                    if let Some(error) = error[j] {
+                        sum[j] += weight * error;
+                        weights[j] += weight;
+                    }
+                }
+            }
+            for j in 0..2 {
+                log[j] += sum[j] / weights[j];
+            }
+        }
     }
 
     pub fn apply(&mut self, correction: &Correction, weight: f64) {
         for (node, log) in self.grid.iter_mut().zip(correction) {
-            node[0] = (node[0] * (weight * log).exp() as f32).max(0.5);
+            let scaled = |j: usize| node[j] * (weight * log[j]).exp() as f32;
+            *node = [scaled(0).max(0.5), scaled(1).clamp(1.5, 4.5)];
         }
     }
 

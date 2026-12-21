@@ -235,10 +235,12 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
     data.pending
       ? "Refining…"
       : data.f2
-        ? `CCIR · GloTEC ${utc(data.f2)} UTC`
-        : data.flux
-          ? "CCIR · NOAA SWPC"
-          : "CCIR · Assumed flux",
+        ? `CCIR · GloTEC ${utc(data.f2)} UTC${data.stations ? " · GIRO" : ""}`
+        : data.stations
+          ? "CCIR · GIRO"
+          : data.flux
+            ? "CCIR · NOAA SWPC"
+            : "CCIR · Assumed flux",
   );
   text("flux", (data.flux ?? 120).toFixed(0));
   text("fluxSource", data.effective ? "Effective" : data.flux ? "Forecast" : "Assumed");

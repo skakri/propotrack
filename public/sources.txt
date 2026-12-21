@@ -1,9 +1,9 @@
-Sporadic E regional estimates and effective solar flux
+Sporadic E regional estimates, F2 regional averages and effective solar flux
 Derived by Propotrack from measurements provided by the contributing ionosonde observatories and Lowell GIRO Data Center via https://prop.kc2g.com/ (KC2G).
 Reinisch, B. W. and I. A. Galkin (2011). Global ionospheric radio observatory (GIRO). Earth, Planets and Space 63, 377–381. https://doi.org/10.5047/eps.2011.03.001
 GIRO resource http://spase.info/SMWG/Observatory/GIRO
 Observatories and data terms https://giro.uml.edu/didbase/RulesOfTheRoad.html
-Source data CC BY-NC-SA 4.0 with GIRO sharing conditions. Propotrack publishes modelled regional MUF estimates only.
+Source data CC BY-NC-SA 4.0 with GIRO sharing conditions. Propotrack publishes regional averages and modelled estimates only, under the same terms.
 
 | Natural Earth land and borders (grid tracker map) | Public domain | Natural Earth | https://www.naturalearthdata.com |
 | P.1239 decile factors (p1239.bin) | ITU-R implementation terms | ITU-R Study Group 3 | [P.533 reference data and terms](https://github.com/ITU-R-Study-Group-3/ITU-R-HF/tree/82017594a1c6cacfaa7e86954c4ae7b3a5825a3d), packed by tools/map/p1239.c |

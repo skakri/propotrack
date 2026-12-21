@@ -83,12 +83,12 @@ async function render(job: Job, signal: AbortSignal) {
       flux: result.flux,
       kp: result.kp?.kp,
       drap: result.drap?.grid,
-      f2: result.f2,
+      ion: result.ion,
     });
     previous = key;
   }
 
-  const { flux, effective, kp, drap, forecast, es, f2 } = conditions;
+  const { flux, effective, kp, drap, forecast, es, ion } = conditions;
   const esMuf =
     pick && es
       ? engine.es_muf(
@@ -144,7 +144,8 @@ async function render(job: Job, signal: AbortSignal) {
       size,
       flux,
       effective,
-      f2: f2?.time,
+      f2: ion?.f2?.time,
+      stations: Boolean(ion?.regions?.length),
       kp: kp?.kp,
       source: kp?.observed,
       drap: drap?.valid,

@@ -42,12 +42,23 @@ impl Engine {
         }
     }
 
-    // Pull foF2 towards a measured grid valid at `time`. Call before reading layers().
-    pub fn assimilate(&mut self, weight: f64, time: f64, fo: &[f32], cover: &[f32]) {
+    // Pull the F2 layer towards measurements: a foF2 grid valid at `time`, then regional
+    // ionosonde averages observed at `observed`. Call before reading layers().
+    pub fn assimilate(
+        &mut self,
+        weight: f64,
+        time: f64,
+        fo: &[f32],
+        cover: &[f32],
+        observed: f64,
+        regions: &[f64],
+    ) {
         let ion = &mut self.model.ion;
-        if let Some(correction) = ion.at(hour(time)).correction(fo, cover) {
-            ion.apply(&correction, weight);
-        }
+        let mut correction = ion.at(hour(time)).correction(fo, cover);
+        let mut then = ion.at(hour(observed));
+        then.apply(&correction, 1.);
+        then.refine(&mut correction, regions);
+        ion.apply(&correction, weight);
     }
 
     // The GPU receives the same model tables as the double-precision evaluator.
@@ -182,7 +193,7 @@ mod tests {
             .collect();
         let ratio = |weight, lat: usize, lon: usize| {
             let mut engine = engine();
-            engine.assimilate(weight, time, &fo, &cover);
+            engine.assimilate(weight, time, &fo, &cover, time, &[]);
             let i = 2 * (lat * 73 + lon);
             engine.layers()[i] / base[i]
         };
@@ -191,7 +202,33 @@ mod tests {
         assert_eq!(ratio(1., 8, 40), 1.);
         // Malformed grids leave the model alone.
         let mut unchanged = engine();
-        unchanged.assimilate(1., time, &fo[1..], &cover);
+        unchanged.assimilate(1., time, &fo[1..], &cover, time, &[]);
         assert_eq!(unchanged.layers(), base);
+    }
+
+    #[test]
+    fn regions_correct_both_layers_nearby_and_fade_with_distance() {
+        let time = 1797768000000.;
+        let engine = || Engine::new(50., 10., 12, time, 100., 0., &[]);
+        let base = engine().layers();
+        let node = |lat: usize, lon: usize| 2 * (lat * 73 + lon);
+        // A region on the node at 50 N, 10 E reading twice the foF2 and 1.1 times M(3000)F2.
+        let i = node(28, 38);
+        let region = [50., 10., 2. * base[i] as f64, 1.1 * base[i + 1] as f64];
+        let ratio = |regions: &[f64], j: usize| {
+            let mut engine = engine();
+            engine.assimilate(1., time, &[], &[], time, regions);
+            engine.layers()[j] / base[j]
+        };
+        // One region shares its weight equally with the model.
+        assert!((ratio(&region, i) - 2_f32.sqrt()).abs() < 1e-3);
+        assert!((ratio(&region, i + 1) - 1.1_f32.sqrt()).abs() < 1e-3);
+        let near = ratio(&region, node(28, 40));
+        assert!(near > 1.05 && near < 1.41);
+        assert!((ratio(&region, node(8, 0)) - 1.).abs() < 1e-3);
+        // Zero marks an unknown M(3000)F2.
+        let partial = [region[0], region[1], region[2], 0.];
+        assert_eq!(ratio(&partial, i + 1), 1.);
+        assert!((ratio(&partial, i) - 2_f32.sqrt()).abs() < 1e-3);
     }
 }

@@ -1,4 +1,4 @@
-import { regions } from "./es.ts";
+import { layers, regions } from "./es.ts";
 import { fluxHistory, glotec } from "./f2.ts";
 
 interface Env {
@@ -81,6 +81,7 @@ async function collectIon(time: number, kv: KVNamespace) {
   const results = await Promise.allSettled([
     kc2g<Parameters<typeof regions>[0]>("stations").then((rows) => ({
       cells: regions(rows, time),
+      regions: layers(rows, time),
     })),
     kc2g<Parameters<typeof fluxHistory>[0]>("essn").then((data) => ({ flux: fluxHistory(data) })),
     newestGlotec(time).then((f2) => ({ f2 })),

@@ -55,7 +55,12 @@ try {
         kp > 4 ? Float32Array.from({ length: 8100 }, (_, i) => (i % 90) / 10) : new Float32Array();
       const oval =
         kp > 4 ? Uint8Array.from({ length: 360 * 181 }, (_, i) => i % 100) : new Uint8Array();
-      const engine = new Engine(lat, lon, month, Date.UTC(2026, month - 1, 20, 8), 120, kp, drap);
+      const time = Date.UTC(2026, month - 1, 20, 8);
+      const engine = new Engine(lat, lon, month, time, 120, kp, drap);
+      // A strong regional correction gives the GPU a sharper F2 grid to interpolate.
+      const none = new Float32Array();
+      const region = new Float64Array([lat, lon, 9, 3.4]);
+      if (kp > 4) engine.assimilate(1, time, none, none, time, region);
       const t0 = performance.now();
       const reference = engine.rows(mhz, width, 0, height, oval, window);
       const wasm = Math.round(performance.now() - t0);

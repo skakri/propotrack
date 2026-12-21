@@ -60,6 +60,7 @@ test("cold start fills all feeds and later ticks respect the KV budget", async (
     time: slot,
     flux: [[start / 1000 - 600, 81.7]],
     cells: [{ lat: 50, lon: -10, muf: 22 }],
+    regions: [],
   });
 });
 

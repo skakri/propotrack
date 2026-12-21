@@ -94,7 +94,7 @@ The collector targets **961 writes/day**, leaving 39 for retries or other usage.
 
 ### Ionosphere snapshot
 
-Each `ion/<slot>` value is a compact product for the browser. It never contains upstream records. A second Cron Trigger collects it one minute after the other feeds, because parsing GloTEC uses much of the CPU limit for one invocation. Its sources fail independently and a missing field means the browser does without it.
+Each `ion/<slot>` value is a compact product for the browser. It never contains upstream records. A second Cron Trigger collects it one minute after the other feeds, because parsing GloTEC uses much of the CPU limit for one invocation. Its sources fail independently. When flux or GloTEC fails, the collector copies the value from one of the previous three slots, up to six hours after the GloTEC valid time. Any other missing field means the browser does without it.
 
 `flux` holds a week of hourly [effective solar flux](https://prop.kc2g.com/api/essn.json) that KC2G fits to ionosonde measurements. It replaces the monthly F10.7 prediction because the CCIR maps respond to the state of the ionosphere and a monthly prediction can miss it by a wide margin. The last value holds for three days. Outside that range the model uses the monthly prediction, then 120.
 

@@ -17,6 +17,9 @@ test("cold start fills all feeds and later ticks respect the KV budget", async (
       async getWithMetadata(key: string) {
         return store.get(key) ?? { metadata: null, value: null };
       },
+      async get() {
+        return null;
+      },
     },
   };
   const fetch = t.mock.method(globalThis, "fetch", async (url: string) => {
@@ -102,6 +105,9 @@ test("the ionosphere snapshot keeps the sources that worked", async (t) => {
       async getWithMetadata() {
         return { metadata: null, value: null };
       },
+      async get() {
+        return null;
+      },
     },
   };
   t.mock.method(globalThis, "fetch", async (url: string) =>
@@ -111,9 +117,41 @@ test("the ionosphere snapshot keeps the sources that worked", async (t) => {
   );
   await assert.rejects(
     async () => worker.scheduled({ cron: ion, scheduledTime: time }, env),
-    /stations 503.*glotec 503/,
+    /glotec 503.*stations 503/,
   );
   assert.deepEqual(JSON.parse(stored), { time, flux: [[time / 1000, 90]] });
+});
+
+test("a failed source carries over its last good value until it is too old", async (t) => {
+  const slot = Date.UTC(2026, 11, 20, 6);
+  const minute = 60000;
+  const flux = [[slot / 1000 - 1200, 90]];
+  const run = async (previous: Record<string, object>) => {
+    let stored = "";
+    const env = {
+      WEATHER: {
+        async get(key: string) {
+          return previous[key] ?? null;
+        },
+        async put(_: string, body: string) {
+          stored = body;
+        },
+        async getWithMetadata() {
+          return { metadata: null, value: null };
+        },
+      },
+    };
+    await assert.rejects(async () => worker.scheduled({ cron: ion, scheduledTime: slot }, env));
+    return stored && JSON.parse(stored);
+  };
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  // The slot before may be missing. Regional readings are too short-lived to reuse.
+  const f2 = { time: slot - 50 * minute, fo: [1], cover: [2] };
+  const older = { time: slot - 20 * minute, cells: [], regions: [], flux, f2 };
+  assert.deepEqual(await run({ [`ion/${older.time}`]: older }), { time: slot, flux, f2 });
+  const stale = { ...older, f2: { ...f2, time: slot - 361 * minute } };
+  assert.deepEqual(await run({ [`ion/${older.time}`]: stale }), { time: slot, flux });
+  assert.equal(await run({}), "");
 });
 
 test("live feeds bypass browser caching on both edge misses and hits", async () => {

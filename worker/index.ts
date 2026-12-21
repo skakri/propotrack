@@ -1,5 +1,5 @@
 import { layers, regions } from "./es.ts";
-import { fluxHistory, glotec } from "./f2.ts";
+import { type F2, type Flux, fluxHistory, glotec } from "./f2.ts";
 
 interface Env {
   WEATHER: KVNamespace;
@@ -75,20 +75,40 @@ function report(results: PromiseSettledResult<unknown>[]) {
   if (errors.length) throw new AggregateError(errors, errors.map((e) => e.message).join("; "));
 }
 
+type Snapshot = { flux?: Flux; f2?: F2 };
+
+// Flux and GloTEC carry their own timestamps and the browser fades them with age, so an earlier
+// value beats none. Regional readings are only good for minutes and are never reused.
+async function lastGood(time: number, kv: KVNamespace): Promise<Snapshot> {
+  for (let i = 1; i <= 3; i++) {
+    const found = await kv.get<Snapshot>(`ion/${time - 10 * i * minute}`, "json");
+    if (!found) continue;
+    const { flux, f2 } = found;
+    return { flux, f2: f2 && time - f2.time <= 360 * minute ? f2 : undefined };
+  }
+  return {};
+}
+
 // One compact snapshot holds everything derived from ionospheric measurements.
 // Sources fail independently. A missing field tells the browser to do without it.
 async function collectIon(time: number, kv: KVNamespace) {
   const results = await Promise.allSettled([
+    kc2g<Parameters<typeof fluxHistory>[0]>("essn").then((data) => ({ flux: fluxHistory(data) })),
+    newestGlotec(time).then((f2) => ({ f2 })),
     kc2g<Parameters<typeof regions>[0]>("stations").then((rows) => ({
       cells: regions(rows, time),
       regions: layers(rows, time),
     })),
-    kc2g<Parameters<typeof fluxHistory>[0]>("essn").then((data) => ({ flux: fluxHistory(data) })),
-    newestGlotec(time).then((f2) => ({ f2 })),
   ]);
-  const fields = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-  if (fields.length)
-    await kv.put(`ion/${time}`, JSON.stringify(Object.assign({ time }, ...fields)), {
+  const [flux, f2] = results;
+  const previous =
+    flux.status === "rejected" || f2.status === "rejected" ? await lastGood(time, kv) : {};
+  const snapshot = Object.assign(
+    { ...previous },
+    ...results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])),
+  );
+  if (Object.values(snapshot).some(Boolean))
+    await kv.put(`ion/${time}`, JSON.stringify({ time, ...snapshot }), {
       metadata: { time },
       expirationTtl: retention,
     });

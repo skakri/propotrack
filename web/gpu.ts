@@ -13,7 +13,6 @@ export class GpuRaster {
   private readonly buffers: GPUBuffer[];
   private readonly group: GPUBindGroup;
   private previous?: Engine;
-  private busy = false;
   private failed = false;
 
   static async create(adapter: GPUAdapter) {
@@ -71,49 +70,43 @@ export class GpuRaster {
     this.failed = true;
   }
 
+  // Callers take turns, because there is only one readback buffer.
   async render(input: RasterInput) {
     const { engine, drap, oval, width, height } = input;
     if (this.failed) throw Error("GPU unavailable");
-    // Another frame may still be mapping its result after cancellation.
-    if (this.busy) return;
-    this.busy = true;
+    const { device, buffers } = this;
+    const bytes = width * height * 4;
+    if (bytes > this.output.size) throw Error("Raster exceeds buffer capacity");
+    device.queue.writeBuffer(buffers[0], 0, parameters(input));
+    if (this.previous !== engine) {
+      device.queue.writeBuffer(buffers[1], 0, engine.layers().slice());
+      device.queue.writeBuffer(buffers[3], 0, engine.factors().slice());
+      device.queue.writeBuffer(
+        buffers[4],
+        0,
+        drap?.length ? new Float32Array(drap) : new Float32Array(8100),
+      );
+      device.queue.writeBuffer(
+        buffers[5],
+        0,
+        oval.length ? new Uint32Array(oval) : new Uint32Array(360 * 181),
+      );
+      this.previous = engine;
+    }
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(this.pipeline);
+    pass.setBindGroup(0, this.group);
+    pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8));
+    pass.end();
+    encoder.copyBufferToBuffer(this.output, 0, this.readback, 0, bytes);
+    device.queue.submit([encoder.finish()]);
+    await this.readback.mapAsync(GPUMapMode.READ, 0, bytes);
     try {
-      const { device, buffers } = this;
-      const bytes = width * height * 4;
-      if (bytes > this.output.size) throw Error("Raster exceeds buffer capacity");
-      device.queue.writeBuffer(buffers[0], 0, parameters(input));
-      if (this.previous !== engine) {
-        device.queue.writeBuffer(buffers[1], 0, engine.layers().slice());
-        device.queue.writeBuffer(buffers[3], 0, engine.factors().slice());
-        device.queue.writeBuffer(
-          buffers[4],
-          0,
-          drap?.length ? new Float32Array(drap) : new Float32Array(8100),
-        );
-        device.queue.writeBuffer(
-          buffers[5],
-          0,
-          oval.length ? new Uint32Array(oval) : new Uint32Array(360 * 181),
-        );
-        this.previous = engine;
-      }
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginComputePass();
-      pass.setPipeline(this.pipeline);
-      pass.setBindGroup(0, this.group);
-      pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8));
-      pass.end();
-      encoder.copyBufferToBuffer(this.output, 0, this.readback, 0, bytes);
-      device.queue.submit([encoder.finish()]);
-      await this.readback.mapAsync(GPUMapMode.READ, 0, bytes);
-      try {
-        if (this.failed) throw Error("GPU lost");
-        return new Uint8Array(this.readback.getMappedRange(0, bytes).slice(0));
-      } finally {
-        this.readback.unmap();
-      }
+      if (this.failed) throw Error("GPU lost");
+      return new Uint8Array(this.readback.getMappedRange(0, bytes).slice(0));
     } finally {
-      this.busy = false;
+      this.readback.unmap();
     }
   }
 }
@@ -158,7 +151,6 @@ async function verify(gpu: Accelerator) {
     const size = 32;
     const actual = await gpu.render({ engine, oval, mhz: 7.074, width: size, height: size });
     const expected = engine.rows(7.074, size, 0, size, oval, new Float64Array());
-    if (!actual) throw Error("GPU self-test unavailable");
     let error = 0;
     for (let i = 0; i < expected.length; i += 4) {
       if (actual[i + 3] !== expected[i + 3]) throw Error("GPU coverage mismatch");

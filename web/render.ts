@@ -2,6 +2,7 @@ import init, { Engine } from "../pkg/propotrack";
 import { type Accelerator, initializeGpu } from "./gpu";
 import { model } from "./model";
 import type { RasterInput } from "./raster";
+import { turns } from "./turns";
 import type { Frame, Job } from "./types";
 import { dimensions } from "./viewport";
 import { weather } from "./weather";
@@ -34,7 +35,10 @@ let finalRaster: { pixels: Uint8Array; size: number; backend: Frame["backend"] }
 let engine: Engine;
 let conditions: Awaited<ReturnType<typeof weather>>;
 
+const turn = turns();
 async function drawGpu(renderer: Accelerator, input: RasterInput) {
+  // It may have failed while this frame waited.
+  if (gpu !== renderer) return;
   let timer = 0;
   try {
     const deadline = new Promise<never>((_, reject) => {
@@ -116,7 +120,9 @@ async function render(job: Job, signal: AbortSignal) {
       const input = { engine, mhz, drap: drap?.grid, oval, width, height, view };
       if (gpu && stage !== 80) {
         const renderer = gpu;
-        pixels = await drawGpu(renderer, { ...input, width: width * 2, height: height * 2 });
+        pixels = await turn(signal, () =>
+          drawGpu(renderer, { ...input, width: width * 2, height: height * 2 }),
+        );
         signal.throwIfAborted();
         if (pixels) backend = renderer.name;
       }

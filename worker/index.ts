@@ -6,6 +6,8 @@ interface Env {
 }
 const minute = 60000;
 const retention = 30 * 3600;
+// A download that outlives its tick could overwrite newer data.
+const patience = 20000;
 // Parsing GloTEC takes several milliseconds of CPU. A separate invocation gives the
 // ionosphere snapshot its own limit and protects the other feeds.
 const ionCron = "1-56/5 * * * *";
@@ -43,7 +45,7 @@ const feeds = [
 
 async function kc2g<T>(name: string) {
   const response = await fetch(`https://prop.kc2g.com/api/${name}.json`, {
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(patience),
   });
   if (!response.ok) throw Error(`${name} ${response.status}`);
   return response.json<T>();
@@ -52,7 +54,7 @@ async function kc2g<T>(name: string) {
 // The index lists a month of files and ends with the newest. Fetch just its tail.
 async function newestGlotec(now: number) {
   const base = "https://services.swpc.noaa.gov";
-  const signal = AbortSignal.timeout(20000);
+  const signal = AbortSignal.timeout(patience);
   const index = await fetch(`${base}/products/glotec/geojson_2d_urt.json`, {
     headers: { Range: "bytes=-400" },
     signal,
@@ -117,13 +119,23 @@ async function collectIon(time: number, kv: KVNamespace) {
 
 async function collect(feed: (typeof feeds)[number], time: number, kv: KVNamespace) {
   if (feed.name === "ion") return collectIon(time, kv);
-  const response = await fetch(`https://services.swpc.noaa.gov/${feed.path}`);
+  const response = await fetch(`https://services.swpc.noaa.gov/${feed.path}`, {
+    signal: AbortSignal.timeout(patience),
+  });
   if (!response.ok) throw Error(`${feed.name} ${response.status}`);
   // Check the envelope here. Full grid validation runs in the browser.
   const body = await response.arrayBuffer();
   const sample = new TextDecoder().decode(feed.name === "aurora" ? body.slice(0, 512) : body);
   if (!feed.min || !feed.marker || body.byteLength < feed.min || !sample.includes(feed.marker))
     throw Error(`Invalid ${feed.name}`);
+  if (feed.name === "kp" || feed.name === "solar") {
+    // These replace the only copy, and a cut-off file would last until the next collection.
+    try {
+      JSON.parse(sample);
+    } catch {
+      throw Error(`Invalid ${feed.name}`);
+    }
+  }
   const options = { metadata: { time } };
   if (feed.name === "aurora" || feed.name === "drap") {
     await kv.put(`${feed.name}/${time}`, body, { ...options, expirationTtl: retention });

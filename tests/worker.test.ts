@@ -6,6 +6,14 @@ import worker from "../worker/index.ts";
 const main = "*/5 * * * *";
 const ion = "1-56/5 * * * *";
 
+function noaa(url: string) {
+  if (url.includes("k-index"))
+    return new Response(JSON.stringify([{ observed: "predicted" }]).padEnd(600));
+  if (url.includes("solar-cycle"))
+    return new Response(JSON.stringify([{ "predicted_f10.7": 120 }]).padEnd(600));
+  return new Response('Valid At : "Forecast Time"'.padEnd(800000));
+}
+
 test("cold start fills all feeds and later ticks respect the KV budget", async (t) => {
   const store = new Map();
   const env = {
@@ -36,9 +44,7 @@ test("cold start fills all feeds and later ticks respect the KV budget", async (
         },
       ]);
     if (url.includes("glotec")) return new Response(null, { status: 404 });
-    const sample = 'Valid At : "Forecast Time" "predicted" "predicted_f10.7"';
-    const length = url.includes("ovation") ? 800000 : 40000;
-    return new Response(sample.padEnd(length));
+    return noaa(url);
   });
   const start = Date.UTC(2026, 11, 20, 6, 5);
   // GloTEC is down throughout. The other sources still fill the snapshot.
@@ -83,8 +89,7 @@ test("a failing feed is reported only after the other feeds are stored", async (
     if (url.includes("k-index")) return new Response(null, { status: 503 });
     // Let the failure settle first.
     await new Promise((resolve) => setTimeout(resolve, 5));
-    const sample = 'Valid At : "Forecast Time" "predicted" "predicted_f10.7"';
-    return new Response(sample.padEnd(800000));
+    return noaa(url);
   });
   const time = Date.UTC(2026, 11, 20, 6);
   await assert.rejects(
@@ -92,6 +97,34 @@ test("a failing feed is reported only after the other feeds are stored", async (
     /: kp 503$/,
   );
   assert.deepEqual([...store].sort(), [`aurora/${time}`, "drap", `drap/${time}`, "solar"]);
+});
+
+test("a truncated series is rejected and a silent server is abandoned", async (t) => {
+  const stored: string[] = [];
+  const signals: (AbortSignal | undefined)[] = [];
+  const env = {
+    WEATHER: {
+      async put(key: string) {
+        stored.push(key);
+      },
+      async getWithMetadata() {
+        return { metadata: null, value: null };
+      },
+    },
+  };
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    signals.push(init?.signal ?? undefined);
+    const body = await noaa(url).text();
+    const cut = url.includes("k-index") || url.includes("solar-cycle");
+    return new Response(cut ? body.trimEnd().slice(0, -1).padEnd(600) : body);
+  });
+  const time = Date.UTC(2026, 11, 20, 6);
+  await assert.rejects(
+    async () => worker.scheduled({ cron: main, scheduledTime: time }, env),
+    /Invalid kp; Invalid solar/,
+  );
+  assert.deepEqual(stored.sort(), [`aurora/${time}`, "drap", `drap/${time}`]);
+  assert.ok(signals.length === 4 && signals.every(Boolean));
 });
 
 test("the ionosphere snapshot keeps the sources that worked", async (t) => {

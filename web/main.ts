@@ -15,7 +15,7 @@ import {
   Sun,
   X,
 } from "lucide";
-import { bands } from "./bands";
+import { bands, nearest } from "./bands";
 import { basis, minute } from "./feeds";
 import { forecast } from "./forecast";
 import { locator, project, rad, station } from "./geo";
@@ -107,7 +107,7 @@ function request(moving = false) {
   if (waitingForLocation) return;
   text("status", "Calculating…");
   if (!moving) el("path").hidden = true;
-  panel.mark(mhz, offset.valueAsNumber / 60);
+  panel.mark(nearest(mhz)[1], offset.valueAsNumber / 60);
   timer = window.setTimeout(() => {
     const job: Job = {
       ...home,
@@ -129,9 +129,8 @@ function tune(value: number, save = true) {
   frequency.value = mhz.toFixed(3);
   if (save) localStorage.frequency = frequency.value;
   dial.value = String(mhz);
-  for (const [band, f] of bands) {
-    el(`b${band}`).setAttribute("aria-pressed", String(Math.abs(mhz - f) < 0.0005));
-  }
+  const [closest] = nearest(mhz);
+  for (const [band] of bands) el(`b${band}`).setAttribute("aria-pressed", String(band === closest));
   request();
 }
 
@@ -339,6 +338,7 @@ el("settings").onsubmit = (e) => {
   locating++;
   if (input("remember").checked) localStorage.station = input("coords").value;
   else localStorage.removeItem("station");
+  map.magnify(0);
   const entered = input("coords").value.trim().toUpperCase();
   center(p, entered.includes(",") ? locator(p) : entered);
   locationDialog.close();

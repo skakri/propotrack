@@ -147,6 +147,60 @@ try {
   }
   assert.deepEqual(fetched.sort(), ["kp", "solar"]);
   await scrub.close();
+  // Tuning anywhere highlights the closest band.
+  const touch = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  await touch.goto(`${url}#grid=KO26&band=40m`);
+  const pressed = () =>
+    touch.$$eval('#bands [aria-pressed="true"]', (all) => all.map((band) => band.id).join());
+  assert.equal(await pressed(), "b40");
+  for (const [mhz, band] of [
+    [7.2, "b40"],
+    [14.3, "b20"],
+    [29.6, "b10"],
+    [1.9, "b160"],
+    [9.5, "b30"],
+  ]) {
+    await touch.fill("#frequency", String(mhz));
+    await touch.press("#frequency", "Enter");
+    assert.equal(await pressed(), band);
+    await touch.fill("#dial", "18.15");
+    assert.equal(await pressed(), "b17");
+  }
+  // Pinching zooms the map around the fingers and never counts as a tap.
+  const drawn = () =>
+    touch.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
+  await drawn();
+  const area = await touch.locator("#map").boundingBox();
+  const cdp = await touch.context().newCDPSession(touch);
+  const pinch = async (from, to) => {
+    const at = (gap) =>
+      [-gap, gap].map((x, id) => ({
+        x: area.x + area.width / 2 + x,
+        y: area.y + area.height / 2,
+        id,
+      }));
+    const send = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await send("touchStart", at(from));
+    for (let i = 1; i <= 8; i++) await send("touchMove", at(from + ((to - from) * i) / 8));
+    await send("touchEnd", []);
+    await touch.waitForTimeout(150);
+    await drawn();
+    return touch.getAttribute("#map", "data-resolution");
+  };
+  assert.equal(await pinch(30, 120), "detail");
+  // The zoom survives a reload. A link to a destination shows the whole path but leaves it saved.
+  const reopened = async (hash) => {
+    await touch.goto("about:blank");
+    await touch.goto(url + hash);
+    await drawn();
+    return touch.getAttribute("#map", "data-resolution");
+  };
+  assert.equal(await reopened("#grid=KO26&band=40m"), "detail");
+  assert.equal(await reopened("#grid=KO26&to=FN31&band=40m"), "global");
+  assert.equal(await reopened("#grid=KO26&band=40m"), "detail");
+  assert.equal(await pinch(140, 20), "global");
+  assert.ok(await touch.locator("#forecast").isHidden());
+  await touch.close();
   // A hidden tab stops refreshing and catches up when it is shown again.
   const hidden = await browser.newPage();
   await hidden.clock.install();

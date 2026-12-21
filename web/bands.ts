@@ -11,6 +11,12 @@ export const bands = [
   [10, 28.074],
 ];
 
+// The closest band by ratio, so tuning always highlights one, also between bands.
+export function nearest(mhz: number) {
+  const distance = ([, f]: number[]) => Math.abs(Math.log(f / mhz));
+  return bands.reduce((best, band) => (distance(band) < distance(best) ? band : best));
+}
+
 export const hours = Array.from({ length: 49 }, (_, i) => i - 24);
 export type Prediction = {
   hour: number;

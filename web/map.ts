@@ -22,7 +22,8 @@ export function chart(
     return viewport(canvas.clientWidth, canvas.clientHeight, dx, dy, radius);
   }
   let paths: Path2D[] = [];
-  let zoom = 1,
+  const limit = (value: number) => Math.max(1, Math.min(10, value));
+  let zoom = limit(Number(localStorage.getItem("map.zoom")) || 1),
     dx = 0,
     dy = 0,
     radius = 1;
@@ -222,33 +223,61 @@ export function chart(
     return reachable().length;
   }
 
-  function magnify(factor: number) {
-    const next = Math.max(1, Math.min(10, zoom * factor));
+  // Zoom while moving the map point under `from` to `to`, both relative to the canvas centre.
+  function magnify(factor: number, from = { x: 0, y: 0 }, to = from) {
+    const next = limit(zoom * factor);
+    const scale = next / zoom;
     zoom = next;
-    if (zoom === 1) {
-      dx = 0;
-      dy = 0;
-    }
+    localStorage.setItem("map.zoom", String(zoom));
+    // draw() scales the offset along with the radius.
+    const shift = (d: number, a: number, b: number) =>
+      zoom === 1 ? 0 : Math.max(-radius, Math.min(radius, d - a + b / scale));
+    dx = shift(dx, from.x, to.x);
+    dy = shift(dy, from.y, to.y);
     draw();
     refine();
   }
 
   let drag: { x: number; y: number; dx: number; dy: number } | undefined;
+  const pointers = new Map<number, { x: number; y: number }>();
+  const position = (e: PointerEvent) => {
+    const box = canvas.getBoundingClientRect();
+    return {
+      x: e.clientX - box.left - box.width / 2,
+      y: e.clientY - box.top - box.height / 2,
+    };
+  };
   canvas.onpointerdown = (e) => {
     canvas.setPointerCapture(e.pointerId);
-    drag = { x: e.clientX, y: e.clientY, dx, dy };
+    pointers.set(e.pointerId, position(e));
+    // A second finger turns the gesture into a pinch, which must not end as a tap.
+    drag = pointers.size === 1 ? { x: e.clientX, y: e.clientY, dx, dy } : undefined;
   };
   canvas.onpointermove = (e) => {
+    const before = pointers.get(e.pointerId);
+    if (before && pointers.size === 2) {
+      const now = position(e);
+      pointers.set(e.pointerId, now);
+      for (const [id, other] of pointers) {
+        if (id === e.pointerId) continue;
+        const gap = (p: typeof now) => Math.max(1, Math.hypot(p.x - other.x, p.y - other.y));
+        const middle = (p: typeof now) => ({ x: (p.x + other.x) / 2, y: (p.y + other.y) / 2 });
+        magnify(gap(now) / gap(before), middle(before), middle(now));
+      }
+      return;
+    }
     if (!drag || zoom === 1) return;
     dx = Math.max(-radius, Math.min(radius, drag.dx + e.clientX - drag.x));
     dy = Math.max(-radius, Math.min(radius, drag.dy + e.clientY - drag.y));
     draw();
     refine();
   };
-  canvas.onpointercancel = () => {
+  canvas.onpointercancel = (e) => {
+    pointers.delete(e.pointerId);
     drag = undefined;
   };
   canvas.onpointerup = (e) => {
+    pointers.delete(e.pointerId);
     if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) {
       const x = (e.offsetX - canvas.clientWidth / 2 - dx) / radius;
       const y = (canvas.clientHeight / 2 - e.offsetY + dy) / radius;
@@ -301,7 +330,11 @@ export function chart(
       raster.width = 0;
       patch = undefined;
       paths = outlines(await data, p);
-      magnify(0);
+      // Keep the zoom, unless that could hide the destination of a link.
+      if (destination) zoom = 1;
+      dx = dy = 0;
+      draw();
+      refine();
     },
   };
 }

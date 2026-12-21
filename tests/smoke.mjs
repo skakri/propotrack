@@ -147,6 +147,22 @@ try {
   }
   assert.deepEqual(fetched.sort(), ["kp", "solar"]);
   await scrub.close();
+  // A hidden tab stops refreshing and catches up when it is shown again.
+  const hidden = await browser.newPage();
+  await hidden.clock.install();
+  await hidden.goto(`${url}#grid=KO26&band=40m`);
+  const moment = await hidden.innerText("#moment");
+  const show = (visible) =>
+    hidden.evaluate((visible) => {
+      Object.defineProperty(document, "hidden", { value: !visible, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, visible);
+  await show(false);
+  await hidden.clock.runFor(11 * 60000);
+  assert.equal(await hidden.innerText("#moment"), moment);
+  await show(true);
+  assert.notEqual(await hidden.innerText("#moment"), moment);
+  await hidden.close();
   await page.goto(url);
   await page.waitForFunction(() =>
     document.querySelector("#locator").textContent.startsWith("KO26"),

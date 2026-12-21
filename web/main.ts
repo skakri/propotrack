@@ -180,7 +180,8 @@ function clock() {
 clock();
 setInterval(clock, 1000);
 function refreshLive() {
-  if (pinned) return;
+  // The visibility handler catches up when the tab is shown again.
+  if (pinned || document.hidden) return;
   now = Date.now();
   updatePanel();
   timeline();

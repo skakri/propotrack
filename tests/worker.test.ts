@@ -47,6 +47,30 @@ test("cold start fills all feeds and later ticks respect the KV budget", async (
   });
 });
 
+test("a failing feed is reported only after the other feeds are stored", async (t) => {
+  const store = new Set<string>();
+  const env = {
+    WEATHER: {
+      async put(key: string) {
+        store.add(key);
+      },
+      async getWithMetadata() {
+        return { metadata: null, value: null };
+      },
+    },
+  };
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url.includes("prop.kc2g.com")) return new Response(null, { status: 503 });
+    // Let the failure settle first.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const sample = 'Valid At : "Forecast Time" "predicted" "predicted_f10.7"';
+    return new Response(sample.padEnd(800000));
+  });
+  const time = Date.UTC(2026, 11, 20, 6);
+  await assert.rejects(async () => worker.scheduled({ scheduledTime: time }, env), /es 503/);
+  assert.deepEqual([...store].sort(), [`aurora/${time}`, "drap", `drap/${time}`, "kp", "solar"]);
+});
+
 test("live feeds bypass browser caching on both edge misses and hits", async () => {
   const original = globalThis.caches;
   const store = new Map();

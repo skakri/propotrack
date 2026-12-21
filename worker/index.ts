@@ -75,7 +75,9 @@ function forBrowser(response: Response, archived: boolean) {
 export default {
   async scheduled(event, env) {
     const slot = Math.floor(event.scheduledTime / (5 * minute)) * 5;
-    await Promise.all(
+    // Let every feed finish before reporting a failure. The runtime may cancel
+    // pending work once this handler rejects.
+    const results = await Promise.allSettled(
       feeds.map(async (feed) => {
         const time = (slot - (slot % feed.period)) * minute;
         if (slot % feed.period !== 0) {
@@ -87,6 +89,8 @@ export default {
         await collect(feed, feed.period === 10 ? time : slot * minute, env.WEATHER);
       }),
     );
+    const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+    if (errors.length) throw new AggregateError(errors, errors.map(String).join("; "));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);

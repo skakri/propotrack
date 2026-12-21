@@ -95,14 +95,16 @@ export async function weather(
   signal: AbortSignal,
 ) {
   const now = Date.now();
-  const [predicted, kp, drap, forecast, latest, archived] = await Promise.all([
+  // The newest snapshot also serves forecasts and carries a week of flux history.
+  const live = time > now - 10 * minute;
+  const newest = grid("ion", 10, now, ionosphere, signal);
+  const [predicted, kp, drap, forecast, latest, ion] = await Promise.all([
     read("solar", time, solar, signal),
     read("kp", time, planetary, signal),
     time <= now ? grid("drap", 5, time, absorption, signal) : undefined,
     aurora ? grid("aurora", 10, time, oval, signal) : undefined,
-    // The newest snapshot carries a week of flux history.
-    grid("ion", 10, now, ionosphere, signal),
-    esEnabled && time <= now ? grid("ion", 10, time, ionosphere, signal) : undefined,
+    newest,
+    live ? newest : grid("ion", 10, time, ionosphere, signal),
   ]);
   const effective = effectiveFlux(latest?.flux, time);
   return {
@@ -111,7 +113,8 @@ export async function weather(
     kp,
     drap,
     forecast,
-    es: archived?.es,
+    f2: ion?.f2 && time - ion.f2.time <= 24 * 60 * minute ? ion.f2 : undefined,
+    es: esEnabled && time <= now ? ion?.es : undefined,
   };
 }
 
@@ -130,6 +133,21 @@ export async function series(now: number, signal: AbortSignal) {
       time > current || time < current - 30 * 60 * minute
         ? undefined
         : await read(time >= current - minute ? "drap" : `drap/${slot}`, time, absorption, signal);
-    return { flux: effectiveFlux(latest?.flux, time) ?? flux?.(time), kp: kp?.(time)?.kp, drap };
+    const past =
+      time < current - 10 * minute && time > current - 30 * 60 * minute
+        ? await read(
+            `ion/${Math.floor(time / (10 * minute)) * 10 * minute}`,
+            time,
+            ionosphere,
+            signal,
+          )
+        : undefined;
+    const ion = time < current - 10 * minute ? past : latest;
+    return {
+      f2: ion?.f2,
+      flux: effectiveFlux(latest?.flux, time) ?? flux?.(time),
+      kp: kp?.(time)?.kp,
+      drap,
+    };
   };
 }

@@ -9,6 +9,10 @@ use crate::{
 };
 use wasm_bindgen::prelude::*;
 
+fn hour(time: f64) -> f64 {
+    (time / 60000.).floor().rem_euclid(1440.) / 60.
+}
+
 #[wasm_bindgen]
 pub struct Engine {
     model: Model,
@@ -27,15 +31,22 @@ impl Engine {
         kp: f64,
         drap: &[f32],
     ) -> Self {
-        let hour = (time / 60000.).floor().rem_euclid(1440.) / 60.;
         Self {
             home: Point { lat, lon },
             model: Model {
-                ion: Ion::new(month.clamp(1, 12), hour, flux),
+                ion: Ion::new(month.clamp(1, 12), hour(time), flux),
                 sun: Point::sun(time),
                 kp,
                 drap: drap.to_vec(),
             },
+        }
+    }
+
+    // Pull foF2 towards a measured grid valid at `time`. Call before reading layers().
+    pub fn assimilate(&mut self, weight: f64, time: f64, fo: &[f32], cover: &[f32]) {
+        let ion = &mut self.model.ion;
+        if let Some(correction) = ion.at(hour(time)).correction(fo, cover) {
+            ion.apply(&correction, weight);
         }
     }
 
@@ -155,5 +166,32 @@ mod tests {
                 assert!((actual - expected).abs() < 1e-6, "{line}: {out:?}");
             }
         }
+    }
+
+    #[test]
+    fn assimilation_follows_coverage_and_weight() {
+        let time = 1797768000000.;
+        let engine = || Engine::new(50., 10., 12, time, 100., 0., &[]);
+        let base = engine().layers();
+        // Twice the modelled foF2 everywhere, observed only in the northern hemisphere.
+        let fo: Vec<f32> = (0..37 * 72)
+            .map(|k| 2. * base[2 * (k / 72 * 73 + k % 72)])
+            .collect();
+        let cover: Vec<f32> = (0..37 * 72)
+            .map(|k| if k / 72 > 18 { 1. } else { 0. })
+            .collect();
+        let ratio = |weight, lat: usize, lon: usize| {
+            let mut engine = engine();
+            engine.assimilate(weight, time, &fo, &cover);
+            let i = 2 * (lat * 73 + lon);
+            engine.layers()[i] / base[i]
+        };
+        assert!((ratio(1., 28, 72) - 2.).abs() < 1e-3);
+        assert!((ratio(0.5, 28, 0) - 2_f32.sqrt()).abs() < 1e-3);
+        assert_eq!(ratio(1., 8, 40), 1.);
+        // Malformed grids leave the model alone.
+        let mut unchanged = engine();
+        unchanged.assimilate(1., time, &fo[1..], &cover);
+        assert_eq!(unchanged.layers(), base);
     }
 }

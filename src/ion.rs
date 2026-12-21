@@ -5,6 +5,7 @@ const MODIP: &[u8] = include_bytes!("../data/modip.bin");
 const DECILES: &[u8] = include_bytes!("../data/p1239.bin");
 const F_SIZE: usize = 76 * 13;
 const M_SIZE: usize = 49 * 9;
+const NODES: usize = 37 * 73;
 
 fn float(bytes: &[u8], i: usize) -> f64 {
     f32::from_be_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap()).into()
@@ -74,8 +75,13 @@ pub struct Ion {
     month: usize,
     pub hour: f64,
     pub r12: f64,
+    flux: f64,
     grid: Vec<[f32; 2]>,
 }
+
+/// Logarithm of measured over modelled foF2 at each grid node. Ratios vary slowly with
+/// time, so a correction derived at one instant can be applied at another.
+pub type Correction = Vec<f64>;
 
 impl Ion {
     pub fn new(month: usize, hour: f64, flux: f64) -> Self {
@@ -85,11 +91,11 @@ impl Ion {
         let bytes = &CCIR[5 + (month - 1) * 8 * (F_SIZE + M_SIZE)..];
         let f = coefficients(bytes, 76, 13, hour, ig);
         let m = coefficients(&bytes[8 * F_SIZE..], 49, 9, hour, r12);
-        let grid = (0..37 * 73)
+        let grid = (0..NODES)
             .map(|i| {
                 let p = Point {
-                    lat: (i / 73 * 5 - 90) as f64,
-                    lon: (i % 73 * 5 - 180) as f64,
+                    lat: (i / 73 * 5) as f64 - 90.,
+                    lon: (i % 73 * 5) as f64 - 180.,
                 };
                 let dip = magnetic(p);
                 [
@@ -102,7 +108,35 @@ impl Ion {
             month,
             hour,
             r12,
+            flux,
             grid,
+        }
+    }
+
+    pub fn at(&self, hour: f64) -> Self {
+        Self::new(self.month, hour, self.flux)
+    }
+
+    /// Compare measured foF2 (MHz, 72 columns without the repeated antimeridian) with this
+    /// model. Coverage from 0 to 1 fades the correction where the source had no data.
+    pub fn correction(&self, fo: &[f32], cover: &[f32]) -> Option<Correction> {
+        if fo.len() != 37 * 72 || cover.len() != fo.len() {
+            return None;
+        }
+        Some(
+            (0..NODES)
+                .map(|i| {
+                    let k = i / 73 * 72 + i % 73 % 72;
+                    let ratio = f64::from(fo[k]) / f64::from(self.grid[i][0]);
+                    f64::from(cover[k]) * ratio.clamp(0.4, 2.5).ln()
+                })
+                .collect(),
+        )
+    }
+
+    pub fn apply(&mut self, correction: &Correction, weight: f64) {
+        for (node, log) in self.grid.iter_mut().zip(correction) {
+            node[0] = (node[0] * (weight * log).exp() as f32).max(0.5);
         }
     }
 

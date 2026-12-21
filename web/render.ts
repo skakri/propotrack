@@ -1,5 +1,6 @@
 import init, { Engine } from "../pkg/propotrack";
 import { type Accelerator, initializeGpu } from "./gpu";
+import { model } from "./model";
 import type { RasterInput } from "./raster";
 import type { Frame, Job } from "./types";
 import { dimensions } from "./viewport";
@@ -78,19 +79,16 @@ async function render(job: Job, signal: AbortSignal) {
     signal.throwIfAborted();
     conditions = result;
     engine?.free();
-    engine = new Engine(
-      lat,
-      lon,
-      new Date(time).getUTCMonth() + 1,
-      time,
-      result.flux ?? 120,
-      result.kp?.kp ?? 0,
-      result.drap?.grid ?? new Float32Array(),
-    );
+    engine = model({ lat, lon }, time, {
+      flux: result.flux,
+      kp: result.kp?.kp,
+      drap: result.drap?.grid,
+      f2: result.f2,
+    });
     previous = key;
   }
 
-  const { flux, effective, kp, drap, forecast, es } = conditions;
+  const { flux, effective, kp, drap, forecast, es, f2 } = conditions;
   const esMuf =
     pick && es
       ? engine.es_muf(
@@ -146,6 +144,7 @@ async function render(job: Job, signal: AbortSignal) {
       size,
       flux,
       effective,
+      f2: f2?.time,
       kp: kp?.kp,
       source: kp?.observed,
       drap: drap?.valid,

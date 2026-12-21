@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import worker from "../worker/index.ts";
 
+// Cloudflare runs the two schedules as separate invocations.
+const main = "*/5 * * * *";
+const ion = "1-56/5 * * * *";
+
 test("cold start fills all feeds and later ticks respect the KV budget", async (t) => {
   const store = new Map();
   const env = {
@@ -28,20 +32,29 @@ test("cold start fills all feeds and later ticks respect the KV budget", async (
           station: { latitude: "50", longitude: "350" },
         },
       ]);
+    if (url.includes("glotec")) return new Response(null, { status: 404 });
     const sample = 'Valid At : "Forecast Time" "predicted" "predicted_f10.7"';
     const length = url.includes("ovation") ? 800000 : 40000;
     return new Response(sample.padEnd(length));
   });
   const start = Date.UTC(2026, 11, 20, 6, 5);
-  const run = (offset: number) => worker.scheduled({ scheduledTime: start + offset * 60000 }, env);
+  // GloTEC is down throughout. The other sources still fill the snapshot.
+  const run = async (offset: number) => {
+    const scheduledTime = start + offset * 60000;
+    await worker.scheduled({ cron: main, scheduledTime }, env);
+    const late = { cron: ion, scheduledTime: scheduledTime + 60000 };
+    await Promise.resolve(worker.scheduled(late, env)).catch((error: Error) =>
+      assert.match(error.message, /^glotec 404$/),
+    );
+  };
   await run(0);
-  assert.equal(fetch.mock.callCount(), 6);
+  assert.equal(fetch.mock.callCount(), 7);
   assert.ok(store.has("kp") && store.has("solar") && store.has("drap"));
   assert.ok(store.has(`drap/${start}`));
   await run(5);
-  assert.equal(fetch.mock.callCount(), 10);
-  await run(10);
   assert.equal(fetch.mock.callCount(), 12);
+  await run(10);
+  assert.equal(fetch.mock.callCount(), 14);
   const slot = start - 5 * 60000;
   assert.deepEqual(JSON.parse(store.get(`ion/${slot}`).body), {
     time: slot,
@@ -63,7 +76,7 @@ test("a failing feed is reported only after the other feeds are stored", async (
     },
   };
   t.mock.method(globalThis, "fetch", async (url: string) => {
-    if (url.includes("prop.kc2g.com")) return new Response(null, { status: 503 });
+    if (url.includes("k-index")) return new Response(null, { status: 503 });
     // Let the failure settle first.
     await new Promise((resolve) => setTimeout(resolve, 5));
     const sample = 'Valid At : "Forecast Time" "predicted" "predicted_f10.7"';
@@ -71,10 +84,10 @@ test("a failing feed is reported only after the other feeds are stored", async (
   });
   const time = Date.UTC(2026, 11, 20, 6);
   await assert.rejects(
-    async () => worker.scheduled({ scheduledTime: time }, env),
-    /stations 503.*essn 503/,
+    async () => worker.scheduled({ cron: main, scheduledTime: time }, env),
+    /: kp 503$/,
   );
-  assert.deepEqual([...store].sort(), [`aurora/${time}`, "drap", `drap/${time}`, "kp", "solar"]);
+  assert.deepEqual([...store].sort(), [`aurora/${time}`, "drap", `drap/${time}`, "solar"]);
 });
 
 test("the ionosphere snapshot keeps the sources that worked", async (t) => {
@@ -95,7 +108,10 @@ test("the ionosphere snapshot keeps the sources that worked", async (t) => {
       ? Response.json({ "24h": [{ time: time / 1000, sfi: 90 }] })
       : new Response(null, { status: 503 }),
   );
-  await assert.rejects(async () => worker.scheduled({ scheduledTime: time }, env), /stations 503/);
+  await assert.rejects(
+    async () => worker.scheduled({ cron: ion, scheduledTime: time }, env),
+    /stations 503.*glotec 503/,
+  );
   assert.deepEqual(JSON.parse(stored), { time, flux: [[time / 1000, 90]] });
 });
 

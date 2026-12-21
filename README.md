@@ -18,6 +18,7 @@ Open [the local Worker](http://localhost:8787). To populate local KV, trigger th
 
 ```sh
 curl -fsS 'http://localhost:8787/__scheduled?cron=*/5+*+*+*+*'
+curl -fsS 'http://localhost:8787/__scheduled?cron=1-56/5+*+*+*+*'
 ```
 
 Reload the map after collection. For frontend development alone, `npm run dev` starts Vite with the fallback ionosphere. No Cloudflare credentials are needed for either local workflow.
@@ -93,9 +94,11 @@ The collector targets **961 writes/day**, leaving 39 for retries or other usage.
 
 ### Ionosphere snapshot
 
-Each `ion/<slot>` value is a compact product for the browser. It never contains upstream records. Its sources fail independently and a missing field means the browser does without it.
+Each `ion/<slot>` value is a compact product for the browser. It never contains upstream records. A second Cron Trigger collects it one minute after the other feeds, because parsing GloTEC uses much of the CPU limit for one invocation. Its sources fail independently and a missing field means the browser does without it.
 
 `flux` holds a week of hourly [effective solar flux](https://prop.kc2g.com/api/essn.json) that KC2G fits to ionosonde measurements. It replaces the monthly F10.7 prediction because the CCIR maps respond to the state of the ionosphere and a monthly prediction can miss it by a wide margin. The last value holds for three days. Outside that range the model uses the monthly prediction, then 120.
+
+`f2` holds foF2 and data coverage from [NOAA GloTEC](https://www.swpc.noaa.gov/products/glotec), resampled from a 2.5 MB file to the 5° model nodes. It arrives about 30 minutes after its valid time. Rust turns it into a ratio against CCIR at that time and applies the ratio at the requested time, so the daily cycle still comes from CCIR. The ratio is weighted by coverage, because GloTEC falls back on its own background model where it has no data. It fades with a six-hour time constant in forecasts. Layer height and M(3000)F2 stay climatological.
 
 ### Sporadic E
 
@@ -113,7 +116,7 @@ Expose read-only same-origin endpoints for the two series and individual grid sn
 
 ## Deployment
 
-The production Worker `propotrack` serves [propo.yl3ask.radio](https://propo.yl3ask.radio) on its Cloudflare custom domain. The `WEATHER` binding points at `propotrack-weather`. Cron runs every five minutes UTC. The workers.dev and version preview URLs are disabled.
+The production Worker `propotrack` serves [propo.yl3ask.radio](https://propo.yl3ask.radio) on its Cloudflare custom domain. The `WEATHER` binding points at `propotrack-weather`. Two Cron Triggers each run every five minutes UTC. The workers.dev and version preview URLs are disabled.
 
 For updates, run `npm run check` to rebuild and test, then `npx wrangler deploy --dry-run` to verify packaging. For a live release, authenticate Wrangler for the account containing yl3ask.radio and run `npx wrangler deploy`. CI does not deploy. Verify the release with `MAP_URL=https://propo.yl3ask.radio npm run smoke` and check for new timestamped D-RAP keys with `npx wrangler kv key list --binding WEATHER --remote --prefix drap/` after the next tick.
 

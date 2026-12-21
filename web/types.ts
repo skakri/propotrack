@@ -21,6 +21,7 @@ export type Frame = {
   info?: Float64Array;
   flux?: number;
   effective: boolean;
+  f2?: number;
   kp?: number;
   source?: string;
   drap?: number;

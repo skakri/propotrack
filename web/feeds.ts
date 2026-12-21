@@ -89,6 +89,21 @@ function sporadic(snapshot: EsSnapshot, time: number): EsSnapshot | undefined {
 
 export type Flux = [seconds: number, sfi: number][];
 
+export type F2 = { time: number; fo: Float32Array; cover: Float32Array };
+
+function peak(f2?: { time: number; fo: number[]; cover: number[] }): F2 | undefined {
+  const complete = (values: unknown, max: number) =>
+    Array.isArray(values) &&
+    values.length === 37 * 72 &&
+    values.every((v) => Number.isFinite(v) && v >= 0 && v <= max);
+  if (!f2 || !Number.isFinite(f2.time) || !complete(f2.fo, 9000) || !complete(f2.cover, 20)) return;
+  return {
+    time: f2.time,
+    fo: Float32Array.from(f2.fo, (v) => v / 100),
+    cover: Float32Array.from(f2.cover, (v) => v / 20),
+  };
+}
+
 // The collector omits any field whose source failed.
 export function ionosphere(text: string, time: number) {
   const snapshot = JSON.parse(text);
@@ -101,7 +116,12 @@ export function ionosphere(text: string, time: number) {
     )
       ? snapshot.flux
       : undefined;
-  return { time: snapshot.time as number, flux, es: sporadic(snapshot, time) };
+  return {
+    time: snapshot.time as number,
+    flux,
+    f2: peak(snapshot.f2),
+    es: sporadic(snapshot, time),
+  };
 }
 
 // Effective flux is a 24-hour fit. Hold the last value for three days, beyond the forecast range.

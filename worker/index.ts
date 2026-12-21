@@ -1,11 +1,14 @@
 import { regions } from "./es.ts";
-import { fluxHistory } from "./f2.ts";
+import { fluxHistory, glotec } from "./f2.ts";
 
 interface Env {
   WEATHER: KVNamespace;
 }
 const minute = 60000;
 const retention = 30 * 3600;
+// Parsing GloTEC takes several milliseconds of CPU. A separate invocation gives the
+// ionosphere snapshot its own limit and protects the other feeds.
+const ionCron = "1-56/5 * * * *";
 const feeds = [
   { name: "ion", period: 10 },
   {
@@ -46,10 +49,30 @@ async function kc2g<T>(name: string) {
   return response.json<T>();
 }
 
+// The index lists a month of files and ends with the newest. Fetch just its tail.
+async function newestGlotec(now: number) {
+  const base = "https://services.swpc.noaa.gov";
+  const signal = AbortSignal.timeout(20000);
+  const index = await fetch(`${base}/products/glotec/geojson_2d_urt.json`, {
+    headers: { Range: "bytes=-400" },
+    signal,
+  });
+  if (!index.ok) throw Error(`glotec ${index.status}`);
+  const entry = /"(\/products\/glotec\/[\w/.]+)", "time_tag": "([\dT:-]+Z)"\}\]\s*$/.exec(
+    await index.text(),
+  );
+  const time = Date.parse(entry?.[2] ?? "");
+  // The product normally trails real time by about half an hour.
+  if (!entry || !(Math.abs(now - time) <= 90 * minute)) throw Error("Stale glotec");
+  const response = await fetch(base + entry[1], { signal });
+  if (!response.ok) throw Error(`glotec ${response.status}`);
+  return glotec(await response.text(), time);
+}
+
 // Throw one error naming every failure, after all the work has settled.
 function report(results: PromiseSettledResult<unknown>[]) {
   const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
-  if (errors.length) throw new AggregateError(errors, errors.map(String).join("; "));
+  if (errors.length) throw new AggregateError(errors, errors.map((e) => e.message).join("; "));
 }
 
 // One compact snapshot holds everything derived from ionospheric measurements.
@@ -60,6 +83,7 @@ async function collectIon(time: number, kv: KVNamespace) {
       cells: regions(rows, time),
     })),
     kc2g<Parameters<typeof fluxHistory>[0]>("essn").then((data) => ({ flux: fluxHistory(data) })),
+    newestGlotec(time).then((f2) => ({ f2 })),
   ]);
   const fields = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   if (fields.length)
@@ -99,10 +123,11 @@ function forBrowser(response: Response, archived: boolean) {
 export default {
   async scheduled(event, env) {
     const slot = Math.floor(event.scheduledTime / (5 * minute)) * 5;
+    const due = feeds.filter((feed) => (feed.name === "ion") === (event.cron === ionCron));
     // Let every feed finish before reporting a failure. The runtime may cancel
     // pending work once this handler rejects.
     const results = await Promise.allSettled(
-      feeds.map(async (feed) => {
+      due.map(async (feed) => {
         const time = (slot - (slot % feed.period)) * minute;
         if (slot % feed.period !== 0) {
           const key = feed.period === 10 ? `${feed.name}/${time}` : feed.name;

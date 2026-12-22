@@ -19,6 +19,7 @@ import { bands, nearest } from "./bands";
 import { basis, minute } from "./feeds";
 import { forecast } from "./forecast";
 import { locator, project, rad, station } from "./geo";
+import { amount, heardSlot, links } from "./heard";
 import { mapLink, parseLink } from "./links";
 import { chart } from "./map";
 import type { Frame, Job, Point } from "./types";
@@ -131,6 +132,7 @@ function tune(value: number, save = true) {
   dial.value = String(mhz);
   const [closest] = nearest(mhz);
   for (const [band] of bands) el(`b${band}`).setAttribute("aria-pressed", String(band === closest));
+  showHeard();
   request();
 }
 
@@ -162,6 +164,7 @@ function timeline() {
       " UTC",
   );
   offset.setAttribute("aria-valuetext", new Date(time).toUTCString());
+  void refreshHeard();
   request();
 }
 offset.oninput = timeline;
@@ -184,6 +187,54 @@ function refreshLive() {
   now = Date.now();
   updatePanel();
   timeline();
+}
+
+// Live WSPR contacts with the station's field. They say nothing about any other moment.
+let reports: { slot: number; csv: string } | undefined;
+let asking = false;
+let retry = 0;
+function showHeard() {
+  const on = input("heard").checked;
+  const live = !pinned && offset.valueAsNumber === 0;
+  const recent = reports && Date.now() - reports.slot <= 60 * minute ? reports : undefined;
+  const fields =
+    on && live && recent && !waitingForLocation ? links(recent.csv, mhz, homeGrid) : [];
+  fields.sort((a, b) => b.count - a.count);
+  map.heard(fields);
+  const found = fields.length
+    ? `${fields.length} field${fields.length === 1 ? "" : "s"}`
+    : "No reports";
+  text(
+    "heardStatus",
+    !on
+      ? ""
+      : !live
+        ? "Only at Now"
+        : recent
+          ? `${found} · ${utc(recent.slot - 20 * minute)}–${utc(recent.slot)} UTC`
+          : asking
+            ? "Loading…"
+            : "Unavailable",
+  );
+  el("heardStatus").title = fields.map((f) => `${f.field} ${amount(f.count)}`).join(", ");
+}
+async function refreshHeard() {
+  const slot = heardSlot(Date.now());
+  const wanted = input("heard").checked && !pinned && offset.valueAsNumber === 0;
+  if (!wanted || document.hidden || asking || reports?.slot === slot || Date.now() < retry)
+    return showHeard();
+  asking = true;
+  showHeard();
+  try {
+    const response = await fetch(`/api/heard/${slot}`, { signal: AbortSignal.timeout(15000) });
+    if (response.ok && response.headers.get("Content-Type")?.startsWith("text/csv"))
+      reports = { slot, csv: await response.text() };
+  } catch {
+    // Keep the last reports until they are an hour old.
+  }
+  if (reports?.slot !== slot) retry = Date.now() + minute;
+  asking = false;
+  showHeard();
 }
 setInterval(refreshLive, 5 * minute);
 document.addEventListener("visibilitychange", () => {
@@ -208,13 +259,14 @@ function repaint() {
 }
 
 // Restore before openLink() schedules the first weather request.
-for (const layer of ["support", "night", "aurora", "es", "rings"]) {
+for (const layer of ["support", "night", "aurora", "es", "heard", "rings"]) {
   const toggle = input(layer);
   const key = `map.layer.${layer}`;
   const saved = localStorage.getItem(key);
   if (saved === "true" || saved === "false") toggle.checked = saved === "true";
   toggle.onchange = () => {
     if (layer === "aurora" || layer === "es") request();
+    else if (layer === "heard") void refreshHeard();
     else repaint();
     localStorage.setItem(key, String(toggle.checked));
   };
@@ -295,6 +347,7 @@ function center(point: Point, label = locator(point), to?: string) {
   text("locator", label);
   input("coords").value = `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
   void map.center(home, pick);
+  showHeard();
   request();
 }
 

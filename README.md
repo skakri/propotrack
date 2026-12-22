@@ -92,6 +92,10 @@ Run a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cro
 
 The collector targets **961 writes/day**, leaving 39 for retries or other usage. Request the most recent completed ten-minute slot when aurora is enabled. Expire slot keys after 30 hours. At sampled payload sizes of 42 KB and 918 KB, the two archives occupy about 181 MB combined. Retain the latest solar series across outages and flag stale data.
 
+### Heard now
+
+`/api/heard/<slot>` lists pairs of Maidenhead fields with WSPR contacts in the 20 minutes before the slot, from [wspr.live](https://wspr.live/). One fixed query covers the whole world, takes a fraction of a second and returns about 7 KB. The edge keeps the answer for ten minutes, so visitors never reach wspr.live directly, and nothing is written to KV. A failure is remembered for one minute. Only pairs with at least three stations at each end are returned, without callsigns. The browser picks the links to its own field, which it never sends. A visitor costs one Worker request per ten minutes while the layer is on. wspr.live allows free, non-commercial projects.
+
 ### Ionosphere snapshot
 
 Each `ion/<slot>` value is a compact product for the browser. It never contains upstream records. A second Cron Trigger collects it one minute after the other feeds, because receiving and parsing GloTEC uses much of the CPU limit for one invocation. Its sources fail independently. When flux or GloTEC fails, the collector copies the value from one of the previous three slots, up to six hours after the GloTEC valid time. Any other missing field means the browser does without it.

@@ -1,4 +1,5 @@
 import { outlines, project, rad, rim } from "./geo";
+import { amount, type Link, outline } from "./heard";
 import type { Frame, Point } from "./types";
 import { viewport } from "./viewport";
 
@@ -28,12 +29,41 @@ export function chart(
     dy = 0,
     radius = 1;
   let rings = true;
+  let heard: Link[] = [];
   let home: Point;
   let markers: { x: number; y: number; muf: number; active: boolean; endpoint?: number[] }[] = [];
   function reachable() {
     return markers.filter((marker) => marker.endpoint);
   }
   let selected: number[] | undefined;
+  function drawField({ field, count }: Link) {
+    const corners = outline(field);
+    const place = (p: Point) => project(home, p).map((d, i) => ((i ? -d : d) * radius) / rim);
+    ctx.beginPath();
+    let whole = true;
+    let last: number[] | undefined;
+    for (const [x, y] of corners.map(place)) {
+      // A field around the antipode is torn apart along the edge of the map.
+      const torn = last && Math.hypot(x - last[0], y - last[1]) > radius / 2;
+      if (torn) whole = false;
+      if (last && !torn) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+      last = [x, y];
+    }
+    ctx.strokeStyle = "#d5e6ff";
+    ctx.fillStyle = "#d5e6ff26";
+    ctx.lineWidth = count < 10 ? 1 : count < 30 ? 2 : 3;
+    if (whole) ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    const [x, y] = place({ lat: corners[0].lat + 5, lon: corners[0].lon + 10 });
+    const label = zoom >= 2 ? `${field} ${amount(count)}` : field;
+    const width = Math.ceil(ctx.measureText(label).width) + 6;
+    ctx.fillStyle = "#101416c0";
+    ctx.fillRect(x - width / 2, y - 7, width, 14);
+    ctx.fillStyle = "#d5e6ff";
+    ctx.fillText(label, x, y);
+  }
   function draw() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
@@ -67,6 +97,7 @@ export function chart(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = "11px monospace";
+    for (const link of heard) drawField(link);
     if (rings) {
       ctx.strokeStyle = "#f1f5ee32";
       ctx.beginPath();
@@ -323,9 +354,14 @@ export function chart(
     },
     magnify,
     paint,
+    heard(links: Link[]) {
+      heard = links;
+      draw();
+    },
     async center(p: Point, destination?: number[]) {
       home = p;
       markers = [];
+      heard = [];
       selected = destination;
       raster.width = 0;
       patch = undefined;

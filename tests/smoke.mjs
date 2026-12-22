@@ -217,6 +217,41 @@ try {
   await show(true);
   assert.notEqual(await hidden.innerText("#moment"), moment);
   await hidden.close();
+
+  // Live reports: only for the station's field and the tuned band, and only at Now.
+  const live = await browser.newPage();
+  live.on("pageerror", (error) => errors.push(error.message));
+  let asked = 0;
+  await live.route("**/api/heard/*", (route) => {
+    asked++;
+    return route.fulfill({
+      contentType: "text/csv",
+      body: '7,"JO","KO",12\n7,"KO","PM",3\n7,"FN","JO",40\n14,"FN","KO",31\n',
+    });
+  });
+  await live.goto(`${url}#grid=KO26&band=40m`);
+  await live.waitForFunction(() =>
+    document.querySelector("#status").textContent.startsWith("CCIR"),
+  );
+  const image = () => live.evaluate(() => document.querySelector("#map").toDataURL());
+  const plain = await image();
+  assert.equal(asked, 0);
+  await live.check("#heard");
+  await live.waitForFunction(() =>
+    document.querySelector("#heardStatus").textContent.startsWith("2 fields"),
+  );
+  assert.equal(await live.getAttribute("#heardStatus", "title"), "JO 10–29, PM 3–9");
+  assert.notEqual(await image(), plain);
+  await live.click("#b20");
+  assert.match(await live.innerText("#heardStatus"), /^1 field · /);
+  await live.click("#b10");
+  assert.match(await live.innerText("#heardStatus"), /^No reports · /);
+  await live.locator("#offset").press("ArrowRight");
+  assert.equal(await live.innerText("#heardStatus"), "Only at Now");
+  await live.click("#now");
+  assert.match(await live.innerText("#heardStatus"), /^No reports · /);
+  assert.equal(asked, 1);
+  await live.close();
   await page.goto(url);
   await page.waitForFunction(() =>
     document.querySelector("#locator").textContent.startsWith("KO26"),
@@ -229,8 +264,22 @@ try {
       .evaluateAll((controls) =>
         Object.fromEntries(controls.map((control) => [control.id, control.checked])),
       );
-  const defaults = { support: true, night: true, aurora: false, es: false, rings: true };
-  const changed = { support: false, night: false, aurora: true, es: true, rings: false };
+  const defaults = {
+    support: true,
+    night: true,
+    aurora: false,
+    es: false,
+    heard: false,
+    rings: true,
+  };
+  const changed = {
+    support: false,
+    night: false,
+    aurora: true,
+    es: true,
+    heard: false,
+    rings: false,
+  };
   assert.deepEqual(await layers(page), defaults);
   await page.click("#b15");
   await ready();

@@ -82,6 +82,13 @@
           <div class="esKey">
             <span>● At or above dial</span> <span>○ Below</span> · MUF for 2,000 km
           </div>
+          <label
+            >Heard now <small id="heardStatus"></small><input id="heard" type="checkbox"></label
+          >
+          <div class="esKey">
+            Fields with live WSPR contacts to yours, in either direction. No mark means no reports.
+            The band may still be open.
+          </div>
           <label>Range rings<input id="rings" type="checkbox" checked></label>
         </section>
         <button type="button" id="about"><i data-lucide="info"></i> About this model</button>
@@ -178,6 +185,14 @@
         the F2 colours or chart and has no forecast. Estimates use
         <a href="https://prop.kc2g.com/stations/">KC2G</a> and
         <a href="https://giro.uml.edu/didbase/">GIRO</a> observations.
+      </p>
+      <p>
+        Heard now outlines Maidenhead fields, such as KO, that had WSPR contacts with your field on
+        the closest band during the 20 minutes shown. A thicker outline means more station pairs:
+        3–9, 10–29 or 30 and more. It needs at least three stations at each end, so quiet regions
+        stay empty even when the band is open. Your field is matched in the browser. Reports come
+        from <a href="https://wspr.live/">wspr.live</a> and
+        <a href="https://www.wsprnet.org/">WSPRnet</a> and do not change the model.
       </p>
       <p>
         History reconstructs conditions from available snapshots. Forecasts use predicted Kp when

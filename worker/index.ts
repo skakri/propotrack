@@ -1,5 +1,6 @@
 import { layers, regions } from "./es.ts";
 import { type F2, type Flux, fluxHistory, glotec } from "./f2.ts";
+import { heard } from "./heard.ts";
 
 interface Env {
   WEATHER: KVNamespace;
@@ -203,6 +204,9 @@ export default {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const reports = /^\/api\/heard\/(\d{13})$/.exec(url.pathname);
+    if (reports && request.method === "GET" && !url.search)
+      return heard(request, Number(reports[1]), ctx);
     const match = /^\/api\/(solar|kp|drap|aurora|ion|drap-day|ion-day)(?:\/(\d{13}))?$/.exec(
       url.pathname,
     );

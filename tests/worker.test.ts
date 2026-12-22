@@ -288,3 +288,58 @@ test("one request returns the chart's past day, looking back like the map does",
     globalThis.caches = original;
   }
 });
+
+test("live reports are one cached query for everyone and carry no callsigns", async (t) => {
+  const minute = 60000;
+  const slot = Math.floor((Date.now() - 6 * minute) / (10 * minute)) * 10 * minute;
+  const original = globalThis.caches;
+  const cache = new Map<string, Response>();
+  globalThis.caches = {
+    default: {
+      async match(request: Request) {
+        return cache.get(request.url)?.clone();
+      },
+      async put(request: Request, response: Response) {
+        cache.set(request.url, response);
+      },
+    },
+  };
+  let answer = () => new Response('7,"JO","KO",12\n');
+  const fetch = t.mock.method(globalThis, "fetch", async (_: string) => answer());
+  const ctx = { waitUntil() {} };
+  const ask = (path: string) =>
+    worker.fetch(new Request(`https://example.test/api/heard${path}`), {}, ctx);
+  try {
+    for (let i = 0; i < 2; i++) {
+      const response = await ask(`/${slot}`);
+      assert.equal(await response.text(), '7,"JO","KO",12\n');
+      assert.equal(response.headers.get("Cache-Control"), "public, max-age=600");
+    }
+    assert.equal(fetch.mock.callCount(), 1);
+    const query = new URL(fetch.mock.calls[0].arguments[0]).searchParams.get("query") ?? "";
+    assert.ok(query.includes(`toDateTime(${slot / 1000 - 1200},'UTC')`));
+    // Too early, too old, or not a slot: never forwarded.
+    for (const path of ["", `/${slot + 10 * minute}`, `/${slot - 60 * minute}`, `/${slot + 1}`])
+      assert.equal((await ask(path)).status, 404, path);
+    assert.equal(fetch.mock.callCount(), 1);
+    // Anything but field pairs stays here, and a failure is not retried for a minute.
+    for (const bad of [
+      () => new Response('7,"YL3ASK","KO",12\n'),
+      () => new Response("DB::Exception"),
+      () => new Response("busy", { status: 429 }),
+    ]) {
+      cache.clear();
+      answer = bad;
+      const calls = fetch.mock.callCount();
+      for (let i = 0; i < 2; i++) {
+        const response = await ask(`/${slot}`);
+        assert.equal(response.status, 502);
+        assert.equal(await response.text(), "");
+        assert.equal(response.headers.get("Cache-Control"), "public, max-age=60");
+      }
+      assert.equal(fetch.mock.callCount(), calls + 1);
+    }
+  } finally {
+    globalThis.caches = original;
+  }
+});

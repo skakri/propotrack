@@ -1,5 +1,6 @@
 import init from "../pkg/propotrack";
 import { bands, hours, type Prediction } from "./bands";
+import { toPath } from "./chance";
 import { minute } from "./feeds";
 import { model } from "./model";
 import type { Point } from "./types";
@@ -17,9 +18,16 @@ globalThis.onmessage = async ({ data }: MessageEvent<Query>) => {
       const time = now + hour * 60 * minute;
       const { flux, kp, drap, ion } = await conditions(time);
       const engine = model(home, time, { flux, kp, drap: drap?.grid, ion });
-      const scores = bands.map(([, mhz]) => engine.inspect(pick[0], pick[1], mhz)[2]);
+      const flares = drap?.grid.some((f) => f > 0);
+      const calm = flares ? model(home, time, { flux, kp, ion }) : engine;
+      const infos = bands.map(([, mhz]) => engine.inspect(pick[0], pick[1], mhz));
+      const scores = infos.map((info) => info[2]);
+      const paths = infos.map((info, i) =>
+        toPath(Math.hypot(...pick), info, calm.inspect(pick[0], pick[1], bands[i][1])),
+      );
+      if (flares) calm.free();
       engine.free();
-      postMessage({ hour, scores, kp, flux, drap: drap?.valid } satisfies Prediction);
+      postMessage({ hour, scores, paths, kp, flux, drap: drap?.valid } satisfies Prediction);
     }
   }
   await Promise.all(Array.from({ length: 4 }, run));

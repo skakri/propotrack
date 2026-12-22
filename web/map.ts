@@ -23,11 +23,20 @@ export function chart(
     return viewport(canvas.clientWidth, canvas.clientHeight, dx, dy, radius);
   }
   let paths: Path2D[] = [];
-  const limit = (value: number) => Math.max(1, Math.min(10, value));
-  let zoom = limit(Number(localStorage.getItem("map.zoom")) || 1),
+  let zoom = 1,
     dx = 0,
     dy = 0,
     radius = 1;
+  // Keeping the scale of a map that got shorter can push the zoom beyond ten.
+  const limit = (value: number) => Math.max(1, Math.min(Math.max(10, zoom), value));
+  zoom = limit(Number(localStorage.getItem("map.zoom")) || 1);
+  const fit = () => Math.max(1, Math.min(canvas.clientWidth, canvas.clientHeight) / 2 - 36);
+  // How much shorter the open chart makes the map. The saved zoom is for the full height.
+  let squeeze = 1;
+  const save = (value: number) =>
+    localStorage.setItem("map.zoom", String(Math.max(1, value / squeeze)));
+  // Set while the chart opens or closes.
+  let follow: (() => void) | undefined;
   let rings = true;
   let heard: Link[] = [];
   let home: Point;
@@ -65,16 +74,19 @@ export function chart(
     ctx.fillText(label, x, y);
   }
   function draw() {
+    // The chart may have grown since the last frame. Catch up, or the scale would drift.
+    follow?.();
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     const scale = devicePixelRatio;
     canvas.width = w * scale;
     canvas.height = h * scale;
     ctx.scale(scale, scale);
-    const nextRadius = Math.max(1, Math.min(w, h) / 2 - 36) * zoom;
+    const nextRadius = fit() * zoom;
     dx *= nextRadius / radius;
     dy *= nextRadius / radius;
     radius = nextRadius;
+    canvas.dataset.radius = radius.toFixed(1);
     ctx.translate(w / 2 + dx, h / 2 + dy);
     const r = radius;
     ctx.save();
@@ -255,18 +267,93 @@ export function chart(
   }
 
   // Zoom while moving the map point under `from` to `to`, both relative to the canvas centre.
-  function magnify(factor: number, from = { x: 0, y: 0 }, to = from) {
-    const next = limit(zoom * factor);
+  function zoomTo(next: number, from = { x: 0, y: 0 }, to = from) {
     const scale = next / zoom;
     zoom = next;
-    localStorage.setItem("map.zoom", String(zoom));
     // draw() scales the offset along with the radius.
     const shift = (d: number, a: number, b: number) =>
       zoom === 1 ? 0 : Math.max(-radius, Math.min(radius, d - a + b / scale));
     dx = shift(dx, from.x, to.x);
     dy = shift(dy, from.y, to.y);
     draw();
+  }
+
+  // Run a change that makes the map taller or shorter, such as opening the chart. The scale stays,
+  // and so does the point in the middle, on every frame if the change is animated.
+  function hold(change: () => Animation | undefined) {
+    const before = fit();
+    let height = canvas.clientHeight;
+    const motion = change();
+    const step = () => {
+      if (canvas.clientHeight === height) return;
+      height = canvas.clientHeight;
+      keep(before);
+    };
+    step();
+    follow = motion && step;
+    motion?.finished
+      .catch(() => {})
+      .then(() => {
+        if (follow !== step) return;
+        follow = undefined;
+        step();
+        refine();
+      });
+  }
+  function keep(before: number) {
+    squeeze = Math.max(1, before / fit());
+    stop();
+    zoom = Math.max(1, radius / fit());
+    if (zoom < 1.001) {
+      zoom = 1;
+      dx = dy = 0;
+    } else if (selected) {
+      // Move just enough to show a destination that would end up outside.
+      const edge = canvas.clientHeight / 2 - 24;
+      const y = dy - (selected[1] / rim) * radius;
+      dy += Math.max(-edge, Math.min(edge, y)) - y;
+    }
+    draw();
+  }
+
+  // Wheel, pinch and new stations: at once.
+  function magnify(factor: number, from?: { x: number; y: number }, to = from) {
+    stop();
+    zoomTo(limit(zoom * factor), from, to);
+    save(zoom);
     refine();
+  }
+
+  // Buttons: glide there. Only the last frame asks for a sharp patch.
+  let gliding = 0;
+  let goal = 1;
+  function stop() {
+    cancelAnimationFrame(gliding);
+    gliding = 0;
+  }
+  function glide(factor: number) {
+    const target = limit((gliding ? goal : zoom) * factor);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return magnify(target / zoom);
+    stop();
+    goal = target;
+    save(goal);
+    const start = zoom;
+    let begun: number | undefined;
+    const frame = (now: number) => {
+      begun ??= now;
+      const t = Math.min(1, (now - begun) / 250);
+      const next = t === 1 ? goal : start * (goal / start) ** (1 - (1 - t) ** 3);
+      if (goal === 1 && zoom > 1) {
+        // Drift back to the centre instead of jumping there at the end.
+        const left = (next - 1) / (zoom - 1);
+        dx *= left;
+        dy *= left;
+      }
+      zoomTo(next);
+      gliding = t < 1 ? requestAnimationFrame(frame) : 0;
+      if (!gliding) refine();
+    };
+    gliding = requestAnimationFrame(frame);
   }
 
   let drag: { x: number; y: number; dx: number; dy: number } | undefined;
@@ -331,6 +418,7 @@ export function chart(
     magnify(e.deltaY < 0 ? 1.2 : 1 / 1.2);
   };
   new ResizeObserver(() => {
+    if (follow) return follow();
     draw();
     refine();
   }).observe(canvas);
@@ -344,6 +432,7 @@ export function chart(
       );
       selected = paths[(current + 1) % paths.length].endpoint;
       select(selected);
+      stop();
       dx = dy = 0;
       zoom = Math.max(zoom, 6);
       draw();
@@ -352,7 +441,9 @@ export function chart(
       selected = undefined;
       draw();
     },
+    hold,
     magnify,
+    glide,
     paint,
     heard(links: Link[]) {
       heard = links;
@@ -366,6 +457,7 @@ export function chart(
       raster.width = 0;
       patch = undefined;
       paths = outlines(await data, p);
+      stop();
       // Keep the zoom, unless that could hide the destination of a link.
       if (destination) zoom = 1;
       dx = dy = 0;

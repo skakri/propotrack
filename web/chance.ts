@@ -1,0 +1,139 @@
+import { bands, nearest } from "./bands.ts";
+
+// Chance that a typical multiband WSPR receiver near the destination decodes the station at least
+// once in ten minutes. Fitted to 1.7 million heard and unheard pairs from 22 November to
+// 21 December 2026 and checked on receivers left out of the fit. See "Chance of being heard" in the README.
+export type Station = {
+  watts?: number;
+  mode?: string;
+  type?: string;
+  height?: number;
+  length?: number;
+};
+export type Path = { km: number; hops: number; loss: number; muf: number; flare?: number };
+
+// From Engine.inspect(), with and without flares.
+export function toPath(km: number, info: ArrayLike<number>, calm = info): Path {
+  const [, , , muf, loss, hops] = Array.from(calm);
+  return { km, muf, loss, hops, flare: Math.max(0, info[4] - loss) };
+}
+// Share of the colour scale, which ends where the check stops supporting higher estimates.
+export const scale = (p: number) => Math.min(1, p / 0.6);
+
+// Spread of real stations around the estimate, in dB.
+const spread = 19.57;
+// Weakest signal each mode needs, as SNR in 2,500 Hz. Only WSPR was checked. SSB follows
+// https://pa3fwm.nl/technotes/tn09b.html. Published CW figures run from -18 to -11.
+export const modes: Record<string, number> = { FT8: -21, FT4: -17.5, CW: -15, SSB: 10, WSPR: -29 };
+
+// SNR in dB at 0 dBm by band and distance, then its change with absorption (per 10 dB, linear and
+// square) and with frequency over MUF (160 to 60 m, 40 and 30 m, 20 m and up).
+const kilometres = [
+  350, 750, 1250, 1750, 2250, 2750, 3500, 4500, 5750, 7250, 9000, 11000, 13500, 17000,
+];
+// biome-ignore format: one row per band
+const distance = [
+  [-52.3, -61.4, -64.9, -68.0, -81.7, -76.3, -91.9, -96.5, -101.2, -119.3, -103.7, -119.8, -87.5, -136.1],
+  [-46.2, -53.0, -59.5, -64.7, -72.1, -68.5, -78.7, -81.2, -81.5, -105.3, -98.0, -92.8, -85.8, -85.5],
+  [-48.9, -54.0, -58.4, -62.4, -73.1, -67.8, -76.0, -70.3, -68.0, -97.9, -92.3, -96.9, -80.1, -76.4],
+  [-36.2, -45.3, -52.4, -57.0, -65.0, -66.1, -70.7, -73.2, -77.0, -91.8, -92.4, -83.8, -76.2, -81.0],
+  [-51.2, -42.8, -53.9, -61.8, -67.6, -67.5, -76.8, -74.0, -77.8, -92.2, -88.4, -80.2, -76.0, -77.8],
+  [-52.2, -53.7, -46.4, -57.8, -63.5, -66.1, -71.5, -75.7, -71.9, -90.1, -90.5, -81.3, -84.0, -76.6],
+  [-49.6, -57.4, -54.3, -50.1, -62.6, -66.3, -69.8, -63.8, -67.8, -82.9, -86.0, -88.5, -80.9, -81.8],
+  [-49.6, -55.9, -63.5, -53.4, -55.9, -65.8, -72.4, -62.2, -69.4, -81.0, -79.8, -84.0, -83.0, -85.7],
+  [-55.6, -57.5, -59.1, -68.2, -56.3, -58.0, -79.9, -67.2, -74.2, -86.3, -88.5, -95.9, -83.7, -87.9],
+  [-49.8, -60.9, -58.1, -69.0, -67.2, -55.5, -69.6, -76.2, -66.4, -83.7, -80.8, -84.8, -79.9, -83.4],
+];
+// biome-ignore format: one pair per band
+const absorption = [
+  [-10.76, 0.63], [-17.20, 1.75], [-12.34, 0.97], [-16.48, 1.49], [-10.45, 0.87],
+  [-6.39, 0.55], [-1.08, -0.61], [1.47, -1.51], [8.68, -3.39], [7.00, -2.02],
+];
+const ratios = [0.2, 0.4, 0.58, 0.73, 0.85, 0.95, 1.05, 1.18, 1.38, 1.75, 2.5];
+const reach = [
+  [-7.4, -0.4, 1.7, 0.0, 0.7, -0.2, -3.5, -9.5, -25.8, -43.2, -7.3],
+  [-5.3, 0.3, 2.0, 0.0, -1.9, -3.8, -8.5, -18.0, -29.3, -43.6, -52.0],
+  [40.6, 0.2, 3.5, 0.0, -2.2, -1.9, -7.7, -19.3, -30.9, -37.7, -46.7],
+];
+
+// Straight lines between the points, flat beyond both ends.
+function interpolate(xs: number[], ys: number[], x: number) {
+  const i = xs.findIndex((limit) => x < limit);
+  if (i === 0) return ys[0];
+  if (i < 0) return ys[ys.length - 1];
+  return ys[i - 1] + ((x - xs[i - 1]) / (xs[i] - xs[i - 1])) * (ys[i] - ys[i - 1]);
+}
+
+// Zelen and Severo's approximation, good to 1e-7.
+function normal(z: number): number {
+  if (z < 0) return 1 - normal(-z);
+  const t = 1 / (1 + 0.2316419 * z);
+  const sum =
+    t *
+    (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return 1 - (Math.exp((-z * z) / 2) / Math.sqrt(2 * Math.PI)) * sum;
+}
+
+// Gain in dBi of a quarter-wave vertical over average ground, by take-off angle in degrees.
+const angles = [0, 3, 5, 10, 20, 30, 45, 60, 75, 90];
+const vertical = [-20, -9.5, -6.2, -2.3, 0, 0.1, -1.3, -4.5, -10.4, -25];
+
+// Rough gain in dB over a half-wave wire 10 m up, which stands in for the unknown average station.
+// Textbook figures: WSPR reports do not say which antenna was used.
+export function antenna(
+  { type, height = 10, length }: Station,
+  mhz: number,
+  km: number,
+  hops: number,
+) {
+  if (!type) return 0;
+  const half = km / hops / 2 / 6371;
+  const angle = Math.max(0.03, Math.atan2(Math.cos(half) - 6371 / 6671, Math.sin(half)));
+  // Direct wave plus its reflection from average ground. Beyond the first peak the lobes depend
+  // on details nobody knows, so the peak value stays.
+  function wire(metres: number) {
+    const sin = Math.sin(angle);
+    const ground = Math.hypot(13, 90 / mhz);
+    const root = Math.sqrt(ground - Math.cos(angle) ** 2);
+    const reflected = (root - sin) / (root + sin);
+    const phase = Math.min(Math.PI / 2, ((2 * Math.PI * mhz) / 299.8) * metres * sin);
+    return 10 * Math.log10(1 + reflected ** 2 - 2 * reflected * Math.cos(2 * phase));
+  }
+  let gain = wire(height) - wire(10);
+  if (type === "vertical") {
+    const degrees = (angle * 180) / Math.PI;
+    gain = interpolate(angles, vertical, degrees) - 2.15 - wire(10);
+  }
+  if (type === "beam") gain += 6;
+  // A wire shorter than half a wave radiates less of its power.
+  if (type === "wire" && length) gain += Math.min(0, 20 * Math.log10((length * mhz) / 149.9));
+  return Math.max(-20, Math.min(12, gain));
+}
+
+export function chance(
+  station: Station,
+  mhz: number,
+  { km, hops, loss, muf, flare = 0 }: Path,
+): number | undefined {
+  const { watts, mode = "FT8" } = station;
+  // The data hold no paths below 200 km.
+  if (!watts || !(watts > 0) || !(mode in modes) || km < 200 || hops < 1) return;
+  const band = bands.indexOf(nearest(mhz));
+  const tens = Math.min(loss, 80) / 10;
+  const snr =
+    10 * Math.log10(watts * 1000) +
+    interpolate(kilometres, distance[band], km) +
+    absorption[band][0] * tens +
+    absorption[band][1] * tens ** 2 +
+    interpolate(ratios, reach[band < 3 ? 0 : band < 5 ? 1 : 2], mhz / muf) -
+    // The fit saw no flares, so their loss counts in full.
+    flare +
+    antenna(station, mhz, km, hops);
+  return normal((snr - modes[mode]) / spread);
+}
+
+// Above 60% the check found the estimate too optimistic.
+export function describe(p: number) {
+  if (p < 0.05) return "under 5%";
+  return p >= 0.6 ? "over 55%" : `about ${Math.round(p * 20) * 5}%`;
+}

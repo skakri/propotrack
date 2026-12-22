@@ -1,4 +1,5 @@
 import {
+  Antenna,
   ChevronDown,
   createIcons,
   History,
@@ -16,6 +17,7 @@ import {
   X,
 } from "lucide";
 import { bands, nearest } from "./bands";
+import { antenna, chance, describe, type Station, toPath } from "./chance";
 import { basis, minute } from "./feeds";
 import { forecast } from "./forecast";
 import { locator, project, rad, station } from "./geo";
@@ -26,6 +28,7 @@ import type { Frame, Job, Point } from "./types";
 
 createIcons({
   icons: {
+    Antenna,
     Orbit,
     MapPin,
     ChevronDown,
@@ -72,8 +75,8 @@ let frame: Frame | undefined;
 let pinned = false;
 let homeGrid = locator(home);
 let destination: string | undefined;
-function updatePanel() {
-  panel.show(home, pick, now, pinned);
+function updatePanel(unfold = false) {
+  map.hold(() => panel.show(home, pick, now, pinned, unfold));
 }
 const map = chart(
   el("map"),
@@ -81,7 +84,7 @@ const map = chart(
     pick = point;
     destination = undefined;
     el<HTMLButtonElement>("share").disabled = Boolean(point);
-    updatePanel();
+    updatePanel(true);
     request();
   },
   () => request(true),
@@ -97,7 +100,7 @@ const panel = forecast(
     destination = undefined;
     el<HTMLButtonElement>("share").disabled = false;
     map.clear();
-    updatePanel();
+    updatePanel(true);
     request();
   },
 );
@@ -109,6 +112,7 @@ function request(moving = false) {
   text("status", "Calculating…");
   if (!moving) el("path").hidden = true;
   panel.mark(nearest(mhz)[1], offset.valueAsNumber / 60);
+  shaded = JSON.stringify(shading());
   timer = window.setTimeout(() => {
     const job: Job = {
       ...home,
@@ -117,6 +121,7 @@ function request(moving = false) {
       time,
       pick,
       view: map.visible(),
+      shade: shading(),
       es: input("es").checked,
       aurora: input("aurora").checked,
     };
@@ -240,9 +245,9 @@ setInterval(refreshLive, 5 * minute);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && Date.now() - now >= 5 * minute) refreshLive();
 });
-el("plus").onclick = () => map.magnify(1.5);
-el("minus").onclick = () => map.magnify(1 / 1.5);
-el("home").onclick = () => map.magnify(0);
+el("plus").onclick = () => map.glide(1.5);
+el("minus").onclick = () => map.glide(1 / 1.5);
+el("home").onclick = () => map.glide(0);
 const esPath = el<HTMLButtonElement>("esPath");
 esPath.onclick = () => map.nextEsPath();
 function repaint() {
@@ -271,6 +276,77 @@ for (const layer of ["support", "night", "aurora", "es", "heard", "rings"]) {
     localStorage.setItem(key, String(toggle.checked));
   };
 }
+// Optional station details for the chance of being heard. They never leave the browser.
+const gear = ["watts", "txMode", "antenna", "antennaHeight", "wireLength"].map((id) =>
+  el<HTMLInputElement | HTMLSelectElement>(id),
+);
+for (const field of gear) {
+  const key = `station.${field.id}`;
+  field.value = localStorage.getItem(key) || field.value;
+  field.oninput = () => {
+    localStorage.setItem(key, field.value);
+    recolour();
+  };
+}
+function myStation(): Station {
+  const [watts, mode, type, height, length] = gear.map((field) =>
+    field.value && field.checkValidity() ? field.value : undefined,
+  );
+  const number = (value?: string) => (value ? Number(value) : undefined);
+  return { watts: number(watts), mode, type, height: number(height), length: number(length) };
+}
+// The station to colour the map and chart by, or nothing for path support.
+function shading() {
+  const mine = myStation();
+  return localStorage.getItem("map.mode") === "chance" && mine.watts ? mine : undefined;
+}
+// What the map was last requested for.
+let shaded: string | undefined;
+function recolour() {
+  const mine = shading();
+  el("bySupport").setAttribute("aria-pressed", String(!mine));
+  el("byChance").setAttribute("aria-pressed", String(Boolean(mine)));
+  text("low", mine ? "0%" : "Weak");
+  text("high", mine ? "55%+" : "Strong");
+  panel.by(mine);
+  const { watts, mode, type } = myStation();
+  text("chanceStatus", watts ? `${watts} W · ${mode}` : "Optional");
+  const hide = (id: string, hidden: boolean) => {
+    const label = el(id).closest("label");
+    if (label) label.hidden = hidden;
+  };
+  hide("antennaHeight", !type || type === "vertical");
+  hide("wireLength", type !== "wire");
+  if (JSON.stringify(mine) !== shaded) request();
+  else if (frame?.id === id) showPath(frame);
+}
+el("bySupport").onclick = () => {
+  localStorage.setItem("map.mode", "support");
+  recolour();
+};
+el("byChance").onclick = () => {
+  localStorage.setItem("map.mode", "chance");
+  recolour();
+  if (shading()) return;
+  // The colours follow as soon as the power is known.
+  el<HTMLDetailsElement>("gear").open = true;
+  el("watts").focus();
+};
+// openLink() makes the first request.
+shaded = JSON.stringify(shading());
+recolour();
+function heardChance({ info, calm }: Frame, km: number) {
+  const mine = myStation();
+  if (!mine.watts || !info) return [];
+  const path = toPath(km, info, calm);
+  const p = chance(mine, mhz, path);
+  if (p === undefined) return ["Too close to estimate a chance"];
+  const gain = Math.round(antenna(mine, mhz, km, path.hops));
+  const sign = gain > 0 ? "+" : "";
+  text("chanceStatus", `${mine.watts} W · ${mine.mode}${mine.type ? ` · ${sign}${gain} dB` : ""}`);
+  return [`${mine.mode} at ${mine.watts} W · heard ${describe(p)}`];
+}
+
 worker.onerror = () => text("status", "Model failed to load");
 worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) => {
   if ("acceleration" in data) {
@@ -305,6 +381,10 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
             ? `${data.es.cells.length} regions · ${utc(data.es.time)} UTC`
             : "No fresh reports",
   );
+  showPath(data);
+};
+
+function showPath(data: Frame) {
   if (data.info && pick) {
     const [lat, lon, score, muf, loss, hops] = data.info;
     destination ??= locator({ lat, lon });
@@ -327,10 +407,11 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
               `Es MUF ≈ ${Math.round(data.esMuf)} MHz · ${mhz <= data.esMuf ? "possible" : "below dial"}`,
             ]
           : []),
+        ...heardChance(data, Math.hypot(...pick)),
       ].join("\n"),
     );
   }
-};
+}
 
 function center(point: Point, label = locator(point), to?: string) {
   waitingForLocation = false;

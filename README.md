@@ -98,6 +98,20 @@ The collector targets **961 writes/day**, leaving 39 for retries or other usage.
 
 `/api/heard/<slot>` lists pairs of Maidenhead fields with WSPR contacts in the 20 minutes before the slot, from [wspr.live](https://wspr.live/). One fixed query covers the whole world, takes a fraction of a second and returns about 7 KB. The edge keeps the answer for ten minutes, so visitors never reach wspr.live directly, and nothing is written to KV. A failure is remembered for one minute. Only pairs with at least three stations at each end are returned, without callsigns. The browser picks the links to its own field, which it never sends. A visitor costs one Worker request per ten minutes while the layer is on. wspr.live allows free, non-commercial projects.
 
+### Chance of being heard
+
+Enter the power under **My station** to use it. For a selected destination it estimates how often a typical multiband WSPR receiver there would decode the station at least once in ten minutes. Only the power is required. Mode, antenna type, height and wire length are optional, and everything stays in `localStorage`. `web/chance.ts` holds the model. The switch on the map colours both the map and the 48-hour chart by path support or by this chance, from 0% to 55% and more. The render worker works the map out on a coarse grid, and per pixel where the number of hops changes, then puts it in the support channel of the finished raster. This takes about 0.3 seconds on a desktop with any renderer. The chart keeps the modelled path of every cell, so station changes only recolour it.
+
+The estimate adds the transmitter power to a table by band and distance, then corrects it for modelled absorption and frequency over MUF, with straight lines between the fitted points. It treats real stations as scattered around that value by 20 dB, so it gives a chance and never a signal report. It was fitted to 1.7 million heard and unheard pairs of four-character squares in 112 ten-minute slots between 22 November and 21 December 2026.
+
+Stations that hear nothing, or that nobody hears, leave no reports. Counting only reported stations made closed bands look open. Receivers are therefore squares that report three or more bands at once, counted on every band they reported within 12 hours. Unheard senders are represented by beacons that were heard on the same band both before and after the slot.
+
+On receivers left out of the fit, it put a heard path above an unheard one with the same slot, band and similar distance in 75.5% of pairs. Band, distance and power alone reach 60.9%, the map score 64.4% and guessing 50%. Estimates up to 60% matched the share actually heard within 2 points. Above that they were too high, so the page only says "over 55%". At 1.5 times the MUF and above, each band was within 3 points.
+
+Three parts are unchecked. The other modes use the WSPR fit with the stronger signal they need: −21 dB for FT8, −17.5 for FT4, −15 for CW and +10 for SSB, against −29 for WSPR. CW and SSB also assume that someone is listening on the frequency. The antenna correction uses textbook figures against a half-wave wire 10 m up, because WSPR reports do not describe antennas. Flare absorption counts in full, because the fit saw no D-RAP data. The data cover one winter month.
+
+The same data were used to test separate bounce losses for sea and land. Signals were 0.27 dB stronger per sea bounce (95% range −0.06 to +0.61), no more than expected by chance, and the scores did not improve. The model keeps 2 dB per bounce.
+
 ### Ionosphere snapshot
 
 Each `ion/<slot>` value is a compact product for the browser. It never contains upstream records. A second Cron Trigger collects it one minute after the other feeds, because receiving and parsing GloTEC uses much of the CPU limit for one invocation. Its sources fail independently. When flux or GloTEC fails, the collector copies the value from one of the previous three slots, up to six hours after the GloTEC valid time. Any other missing field means the browser does without it.

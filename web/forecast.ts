@@ -1,4 +1,5 @@
 import { bands, hours, type Prediction } from "./bands";
+import { chance, describe, type Station, scale } from "./chance";
 import { minute } from "./feeds";
 import type { Point } from "./types";
 
@@ -15,12 +16,16 @@ function color(value: number) {
   return `rgb(${240 - 200 * t} ${157 + 47 * t} ${45 + 99 * t} / ${Math.sqrt(value)})`;
 }
 
+// "Under 5%" looks as closed as it is.
+const chanceShade = (p = 0) => (p < 0.05 ? 0 : scale(p));
+
 export function forecast(choose: (mhz: number, hour: number) => void, close: () => void) {
   const panel = document.querySelector<HTMLElement>("#forecast");
   const matrix = document.querySelector<HTMLElement>("#matrix");
   const sample = document.querySelector<HTMLElement>("#sample");
   const dismiss = document.querySelector<HTMLButtonElement>("#dismiss");
-  if (!panel || !matrix || !sample || !dismiss) throw Error("Missing forecast controls");
+  const title = document.querySelector<HTMLElement>("#chartTitle");
+  if (!title || !panel || !matrix || !sample || !dismiss) throw Error("Missing forecast controls");
   dismiss.onclick = close;
   let worker: Worker | undefined;
   let active: HTMLButtonElement | undefined;
@@ -52,14 +57,72 @@ export function forecast(choose: (mhz: number, hour: number) => void, close: () 
     active?.setAttribute("aria-current", "true");
     if (active) tabStop(active);
   }
-  const show = (home: Point, pick: number[] | undefined, now: number, pinned: boolean) => {
+  let results: Prediction[] = [];
+  let start = 0;
+  // Set while the chart shows the chance of being heard.
+  let station: Station | undefined;
+  function paint({ hour, scores, paths, kp, flux, drap }: Prediction) {
+    const stamp = date.format(start + hour * 60 * minute);
+    const details = `Kp ${kp ?? "unavailable"} · SFI ${flux ?? "120 assumed"} · ${drap ? "D-RAP" : "No D-RAP"}`;
+    bands.forEach(([band, mhz], i) => {
+      const cell = cells.get(`${mhz}/${hour}`);
+      if (!cell) return;
+      const support = `Support ${scores[i].toFixed(2)}`;
+      const p = station && chance(station, mhz, paths[i]);
+      const heard = p === undefined ? "Too close to estimate" : `Heard ${describe(p)}`;
+      cell.style.background = color(station ? chanceShade(p) : scores[i]);
+      cell.title = `${band}m · ${stamp} UTC · ${station ? `${heard} · ` : ""}${support} · ${details}`;
+      cell.ariaLabel = cell.title;
+      cell.disabled = false;
+    });
+  }
+  const by = (next?: Station) => {
+    station = next;
+    title.textContent = `${station ? "Being heard" : "Path support"} · 48h`;
+    results.forEach(paint);
+  };
+  // Unfold or fold the chart. Its first columns are calculated in the meantime.
+  let folding: { motion: Animation; open: boolean } | undefined;
+  const fold = (open: boolean, animated: boolean) => {
+    if ((folding ? folding.open : !panel.hidden) === open) return folding?.motion;
+    const height = panel.offsetHeight;
+    folding?.motion.cancel();
+    folding = undefined;
+    panel.hidden = !open;
+    if (!animated || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    panel.hidden = false;
+    const flat = { height: "0", paddingBlock: "0", overflow: "hidden" };
+    const tall = (height: number) => ({ height: `${height}px`, overflow: "hidden" });
+    const motion = panel.animate(
+      [height ? tall(height) : flat, open ? tall(panel.offsetHeight) : flat],
+      { duration: 160, easing: "ease-out" },
+    );
+    folding = { motion, open };
+    // The promise settles before the next frame is drawn, so the full chart never flashes.
+    motion.finished.then(
+      () => {
+        folding = undefined;
+        panel.hidden = !open;
+      },
+      () => {},
+    );
+    return motion;
+  };
+  const show = (
+    home: Point,
+    pick: number[] | undefined,
+    now: number,
+    pinned: boolean,
+    unfold = false,
+  ) => {
     worker?.terminate();
-    panel.hidden = !pick;
     worker = undefined;
     active = undefined;
     focusCell = undefined;
-    if (!pick) return;
+    if (!pick) return fold(false, unfold);
     cells.clear();
+    results = [];
+    start = now;
     matrix.replaceChildren();
     sample.textContent = "Calculating…";
     const label = (title: string) => {
@@ -115,6 +178,7 @@ export function forecast(choose: (mhz: number, hour: number) => void, close: () 
         cells.set(`${mhz}/${hour}`, cell);
       }
     }
+    const motion = fold(true, unfold);
     reveal();
     const task = new Worker(new URL("./predict.ts", import.meta.url), { type: "module" });
     worker = task;
@@ -124,20 +188,11 @@ export function forecast(choose: (mhz: number, hour: number) => void, close: () 
     };
     task.onmessage = ({ data }: MessageEvent<Prediction>) => {
       if (task !== worker) return;
-      const { hour, scores, kp, flux, drap } = data;
-      const stamp = date.format(now + hour * 60 * minute);
-      const details = `Kp ${kp ?? "unavailable"} · SFI ${flux ?? "120 assumed"} · ${drap ? "D-RAP" : "No D-RAP"}`;
-      bands.forEach(([band, mhz], i) => {
-        const cell = cells.get(`${mhz}/${hour}`);
-        if (!cell) return;
-        const score = scores[i];
-        cell.style.background = color(score);
-        cell.title = `${band}m · ${stamp} UTC · Support ${score.toFixed(2)} · ${details}`;
-        cell.ariaLabel = cell.title;
-        cell.disabled = false;
-      });
-      if (hour === 0) sample.textContent = "Select a cell to tune the map";
+      results.push(data);
+      paint(data);
+      if (data.hour === 0) sample.textContent = "Select a cell to tune the map";
     };
+    return motion;
   };
-  return { mark, show };
+  return { mark, show, by };
 }

@@ -252,6 +252,164 @@ try {
   assert.match(await live.innerText("#heardStatus"), /^No reports · /);
   assert.equal(asked, 1);
   await live.close();
+
+  // Opening the chart makes the map shorter. It keeps its scale and the point in the middle.
+  const tall = await browser.newPage({ viewport: { width: 1300, height: 900 } });
+  tall.on("pageerror", (error) => errors.push(error.message));
+  await tall.goto(`${url}#grid=KO26&band=40m`);
+  const calm = () =>
+    tall.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
+  await calm();
+  const plot = () => tall.locator("#map").boundingBox();
+  const radius = () => tall.getAttribute("#map", "data-radius");
+  const clickAt = async (x, y) => {
+    const { width, height } = await plot();
+    await tall.click("#map", { position: { x: width * x, y: height * y } });
+    await tall.waitForSelector("#path:visible");
+    return tall.innerText("#path");
+  };
+  const place = (path) => path.split(" ")[0].slice(0, 4);
+  // The chart unfolds and folds. The map follows without changing its scale.
+  const still = () => tall.waitForFunction(() => document.getAnimations().length === 0);
+  const watch = (act) =>
+    tall.evaluate(async (act) => {
+      const chart = document.querySelector("#forecast");
+      const canvas = document.querySelector("#map");
+      const box = canvas.getBoundingClientRect();
+      const at = {
+        bubbles: true,
+        pointerId: 1,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + 200,
+      };
+      if (act === "open") {
+        canvas.setPointerCapture = () => {};
+        canvas.dispatchEvent(new PointerEvent("pointerdown", at));
+        canvas.dispatchEvent(new PointerEvent("pointerup", at));
+        delete canvas.setPointerCapture;
+      } else document.querySelector("#dismiss").click();
+      const heights = [];
+      const scales = new Set();
+      const until = performance.now() + 600;
+      while (performance.now() < until) {
+        await new Promise(requestAnimationFrame);
+        heights.push(chart.offsetHeight);
+        scales.add(canvas.dataset.radius);
+      }
+      return { heights, scales: [...scales] };
+    }, act);
+  const opened = await watch("open");
+  assert.ok(new Set(opened.heights).size > 4);
+  assert.deepEqual(
+    opened.heights,
+    opened.heights.toSorted((a, b) => a - b),
+  );
+  assert.equal(opened.scales.length, 1);
+  const closed = await watch("close");
+  assert.ok(new Set(closed.heights).size > 4);
+  assert.equal(closed.heights.at(-1), 0);
+  assert.deepEqual(closed.scales, opened.scales);
+  assert.ok(await tall.locator("#forecast").isHidden());
+  for (const zoomed of [false, true]) {
+    if (zoomed) {
+      await tall.click("#plus");
+      await tall.waitForSelector('#map[data-resolution="detail"]');
+      const { x, y, width, height } = await plot();
+      await tall.mouse.move(x + width / 2, y + height / 2);
+      await tall.mouse.down();
+      await tall.mouse.move(x + width / 2 + 90, y + height / 2 - 120, { steps: 4 });
+      await tall.mouse.up();
+    }
+    const before = { radius: await radius(), height: (await plot()).height };
+    const middle = place(await clickAt(0.5, 0.5));
+    await still();
+    assert.ok((await plot()).height < before.height - 100);
+    assert.equal(await radius(), before.radius);
+    assert.equal(place(await clickAt(0.5, 0.5)), middle);
+    await tall.click("#dismiss");
+    await still();
+    assert.equal(await radius(), before.radius);
+  }
+  // A destination that would end up below the shorter map is moved into view.
+  await tall.click("#home");
+  await tall.waitForSelector('#map[data-resolution="global"]');
+  const low = place(await clickAt(0.5, 0.93));
+  await still();
+  const { width, height } = await plot();
+  let found = false;
+  for (let up = 8; up < 60 && !found; up += 4) {
+    await tall.click("#map", { position: { x: width / 2, y: height - up } });
+    await tall.waitForSelector("#path:visible");
+    found = place(await tall.innerText("#path")) === low;
+  }
+  assert.ok(found);
+  await tall.close();
+
+  // The chance of being heard needs only the power and stays in the browser. One switch turns
+  // the map and the chart.
+  const mine = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  mine.on("pageerror", (error) => errors.push(error.message));
+  await mine.goto(`${url}#grid=KO26&to=JO62&freq=7.074&time=2026-01-02T12:00:00Z`);
+  await mine.waitForSelector("#path:visible");
+  const readout = () => mine.innerText("#path");
+  const pressed2 = () => mine.innerText('#modes [aria-pressed="true"]');
+  const settledMap = async () => {
+    await mine.waitForFunction(() =>
+      document.querySelector("#status").textContent.startsWith("CCIR"),
+    );
+    await mine.waitForFunction(
+      () => document.querySelectorAll("#matrix button:enabled").length === 490,
+    );
+  };
+  const look = () =>
+    mine.evaluate(() => [
+      document.querySelector("#map").toDataURL(),
+      [...document.querySelectorAll("#matrix button")].map((c) => c.style.background).join(),
+    ]);
+  await settledMap();
+  const bySupport = await look();
+  assert.doesNotMatch(await readout(), /heard/);
+  assert.ok(await mine.locator("#watts").isHidden());
+  // Without a power the switch leads to the field and waits for it.
+  await mine.click("#byChance");
+  assert.equal(await pressed2(), "Path support");
+  assert.equal(await mine.evaluate(() => document.activeElement.id), "watts");
+  await mine.fill("#watts", "1.5");
+  await mine.waitForSelector("#path:visible");
+  await settledMap();
+  assert.equal(await pressed2(), "Being heard");
+  assert.equal(await mine.innerText("#high"), "55%+");
+  assert.match(await mine.innerText("#chartTitle"), /being heard/i);
+  const byChance = await look();
+  assert.ok(byChance.every((picture, i) => picture !== bySupport[i]));
+  const cell2 = mine.locator('#matrix button[data-band="40"][data-hour="0"]');
+  const share = async () => Number((await readout()).match(/heard about (\d+)%/)[1]);
+  assert.match(await readout(), /FT8 at 1.5 W · heard about \d+%/);
+  assert.ok((await cell2.getAttribute("title")).includes(`Heard about ${await share()}%`));
+  const plainWire = await share();
+  assert.ok(await mine.locator("#antennaHeight").isHidden());
+  await mine.selectOption("#antenna", "wire");
+  await mine.fill("#antennaHeight", "3");
+  await mine.fill("#wireLength", "20");
+  await mine.waitForSelector("#path:visible");
+  await settledMap();
+  assert.match(await mine.innerText("#chanceStatus"), /^1.5 W · FT8 · -\d+ dB$/);
+  assert.ok((await share()) < plainWire);
+  // The chart follows at once, without a new calculation.
+  assert.ok((await cell2.getAttribute("title")).includes(`Heard about ${await share()}%`));
+  assert.ok(!mine.url().includes("1.5"));
+  assert.ok(await mine.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await mine.reload();
+  await mine.waitForSelector("#path:visible");
+  await settledMap();
+  assert.equal(await pressed2(), "Being heard");
+  assert.ok((await share()) < plainWire);
+  if (process.env.SHOT) await mine.screenshot({ path: process.env.SHOT, fullPage: true });
+  await mine.click("#bySupport");
+  await mine.waitForSelector("#path:visible");
+  await settledMap();
+  assert.deepEqual(await look(), bySupport);
+  await mine.close();
   await page.goto(url);
   await page.waitForFunction(() =>
     document.querySelector("#locator").textContent.startsWith("KO26"),
@@ -298,9 +456,38 @@ try {
   assert.equal(await cell.getAttribute("aria-current"), "true");
   const score = (await cell.getAttribute("title")).match(/Support [0-9.]+/)[0];
   assert.ok((await page.innerText("#path")).includes(score));
+  // The zoom buttons glide, unless the visitor prefers less motion.
+  const frames = (id) =>
+    page.evaluate(async (id) => {
+      const canvas = document.querySelector("#map");
+      const seen = new Set();
+      document.querySelector(id).click();
+      const until = performance.now() + 500;
+      while (performance.now() < until) {
+        seen.add(canvas.toDataURL());
+        await new Promise(requestAnimationFrame);
+      }
+      return seen.size;
+    }, id);
+  const resolution = (value) => page.waitForSelector(`#map[data-resolution="${value}"]`);
+  assert.ok((await frames("#plus")) > 4);
+  const savedZoom = () => page.evaluate(() => Number(localStorage.getItem("map.zoom")));
+  const size = async () => Number(await page.getAttribute("#map", "data-radius"));
+  // Saved for the full height, although the chart is open.
+  assert.ok(Math.abs((await savedZoom()) - 1.5) < 0.01);
+  await resolution("detail");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.ok((await frames("#home")) < 4);
+  await resolution("global");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  // Quick clicks add up.
+  const small = await size();
   await page.click("#plus");
+  await page.click("#plus");
+  await page.waitForTimeout(500);
+  assert.ok(Math.abs((await size()) / small - 2.25) < 0.01);
+  await resolution("detail");
   await ready();
-  assert.equal(await page.getAttribute("#map", "data-resolution"), "detail");
   const box = await page.locator("#map").boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
@@ -309,8 +496,8 @@ try {
   await ready();
   assert.equal(await page.getAttribute("#map", "data-resolution"), "detail");
   await page.click("#home");
+  await resolution("global");
   await ready();
-  assert.equal(await page.getAttribute("#map", "data-resolution"), "global");
   await page.locator("#offset").press("End");
   await ready();
   assert.equal(await page.textContent("#mode"), "Forecast");

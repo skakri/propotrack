@@ -1,3 +1,4 @@
+import type { Station } from "./chance";
 import type { EsSnapshot } from "./feeds";
 import type { Viewport } from "./viewport";
 export type Point = { lat: number; lon: number };
@@ -9,6 +10,8 @@ export type Job = Point & {
   es: boolean;
   view?: Viewport;
   pick?: number[];
+  // Colour the map by this station's chance of being heard.
+  shade?: Station;
 };
 
 export type Frame = {
@@ -19,6 +22,8 @@ export type Frame = {
   view?: Viewport;
   pending: boolean;
   info?: Float64Array;
+  // The same path without flare absorption.
+  calm?: Float64Array;
   flux?: number;
   effective: boolean;
   f2?: number;

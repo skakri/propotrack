@@ -1,4 +1,6 @@
 import init, { Engine } from "../pkg/propotrack";
+import { chance, type Station, scale, toPath } from "./chance";
+import { rim } from "./geo";
 import { type Accelerator, initializeGpu } from "./gpu";
 import { model } from "./model";
 import type { RasterInput } from "./raster";
@@ -33,6 +35,8 @@ let previous: string;
 let lastRaster: string;
 let finalRaster: { pixels: Uint8Array; size: number; backend: Frame["backend"] };
 let engine: Engine;
+// The same model without flares, for the chance of being heard. Kept until the weather changes.
+let calmEngine: Engine | undefined;
 let conditions: Awaited<ReturnType<typeof weather>>;
 
 const turn = turns();
@@ -74,6 +78,62 @@ async function drawWasm(
   return pixels;
 }
 
+// Replace the support channel by the chance of being heard. A coarse grid is enough, except where
+// the number of hops changes: those edges are worked out for every pixel.
+async function shadeChance(
+  pixels: Uint8Array,
+  width: number,
+  view: Job["view"],
+  { station, mhz, live, quiet }: { station: Station; mhz: number; live?: Engine; quiet: Engine },
+  signal: AbortSignal,
+) {
+  const height = pixels.length / 4 / width;
+  const { left, top, width: w, height: h } = view ?? { left: -1, top: -1, width: 2, height: 2 };
+  function at(col: number, row: number) {
+    const x = (left + (col * w) / width) * rim || 1,
+      y = -(top + (row * h) / height) * rim;
+    const distance = Math.hypot(x, y);
+    if (distance > rim * 1.03) return [0, 0];
+    // Stay within the range of the data and the edge of the map.
+    const km = Math.min(rim * 0.999, Math.max(200.01, distance));
+    const scaled = km / distance;
+    const calm = quiet.inspect(x * scaled, y * scaled, mhz);
+    const info = live?.inspect(x * scaled, y * scaled, mhz) ?? calm;
+    return [chance(station, mhz, toPath(km, info, calm)) ?? 0, calm[5]];
+  }
+  async function pause() {
+    signal.throwIfAborted();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  const cell = Math.max(width, height) / 160;
+  const cols = Math.ceil(width / cell) + 2,
+    rows = Math.ceil(height / cell) + 2;
+  const grid = new Float32Array(cols * rows),
+    hops = new Uint8Array(cols * rows);
+  for (let j = 0; j < rows; j++) {
+    if (j % 8 === 0) await pause();
+    for (let i = 0; i < cols; i++)
+      [grid[j * cols + i], hops[j * cols + i]] = at(i * cell, j * cell);
+  }
+  for (let row = 0; row < height; row++) {
+    if (row % 32 === 0) await pause();
+    for (let col = 0; col < width; col++) {
+      const u = (col + 0.5) / cell,
+        v = (row + 0.5) / cell;
+      const k = Math.floor(v) * cols + Math.floor(u);
+      const corners = [k, k + 1, k + cols, k + cols + 1];
+      const [a, b, c, d] = corners.map((k) => grid[k]);
+      const edge = corners.some((q) => hops[q] !== hops[k]) && Math.max(a, b, c, d) > 0.03;
+      const s = u % 1,
+        t = v % 1;
+      const p = edge
+        ? at(col + 0.5, row + 0.5)[0]
+        : (a + (b - a) * s) * (1 - t) + (c + (d - c) * s) * t;
+      pixels[(row * width + col) * 4] = scale(p) * 255;
+    }
+  }
+}
+
 async function render(job: Job, signal: AbortSignal) {
   await ready;
   const { time, lat, lon, mhz, pick, id } = job;
@@ -83,6 +143,8 @@ async function render(job: Job, signal: AbortSignal) {
     signal.throwIfAborted();
     conditions = result;
     engine?.free();
+    calmEngine?.free();
+    calmEngine = undefined;
     engine = model({ lat, lon }, time, {
       flux: result.flux,
       kp: result.kp?.kp,
@@ -101,6 +163,12 @@ async function render(job: Job, signal: AbortSignal) {
           new Float64Array(es.cells.flatMap(({ lat, lon, muf }) => [lat, lon, muf])),
         )
       : undefined;
+  // The chance of being heard treats flare absorption separately.
+  let calm: Float64Array | undefined;
+  if ((pick || job.shade) && drap?.grid.some((f) => f > 0))
+    calmEngine ??= model({ lat, lon }, time, { flux, kp: kp?.kp, ion });
+  const quiet = calmEngine;
+  if (pick && quiet) calm = quiet.inspect(pick[0], pick[1], mhz);
   const oval = forecast?.grid ?? new Uint8Array();
   const rasterKey = [key, mhz].join("/");
   const stages: (number | NonNullable<Job["view"]>)[] =
@@ -137,6 +205,10 @@ async function render(job: Job, signal: AbortSignal) {
         finalRaster = { pixels: pixels.slice(), size, backend };
       }
     }
+    if (job.shade && stage !== 80) {
+      const engines = { quiet: quiet ?? engine, live: quiet && engine };
+      await shadeChance(pixels, size, view, { station: job.shade, mhz, ...engines }, signal);
+    }
     const frame: Frame = {
       id,
       pixels,
@@ -157,6 +229,7 @@ async function render(job: Job, signal: AbortSignal) {
       drap: drap?.valid,
       warning: drap?.warning,
       forecast: forecast?.valid,
+      calm,
       info: pick ? engine.inspect(pick[0], pick[1], mhz) : undefined,
     };
     postMessage(frame, { transfer: [pixels.buffer] });

@@ -34,13 +34,17 @@
           </button>
         </div>
         <button id="esPath" type="button" hidden>Show Es path</button>
-        <div class="legend">Weak <b></b> Strong</div>
+        <fieldset id="modes" aria-label="Colour the map and chart by">
+          <button type="button" id="bySupport" aria-pressed="true">Path support</button
+          ><button type="button" id="byChance" aria-pressed="false">Being heard</button>
+        </fieldset>
+        <div class="legend"><span id="low">Weak</span> <b></b> <span id="high">Strong</span></div>
         <output id="path" hidden></output>
         <span id="status">Loading model…</span>
       </section>
-      <section id="forecast" hidden aria-label="48-hour path support">
+      <section id="forecast" hidden aria-labelledby="chartTitle">
         <div class="forecast-head">
-          <h2>Path support · 48h</h2>
+          <h2 id="chartTitle">Path support · 48h</h2>
           <span id="sample"></span>
           <button type="button" aria-label="Clear destination" id="dismiss">
             <i data-lucide="x"></i>
@@ -75,7 +79,7 @@
         </section>
         <section>
           <h2><i data-lucide="layers"></i>Map layers</h2>
-          <label>Short-path support<input id="support" type="checkbox" checked></label>
+          <label>Map colours<input id="support" type="checkbox" checked></label>
           <label>Day &amp; night<input id="night" type="checkbox" checked></label>
           <label>Aurora <small id="oval"></small><input id="aurora" type="checkbox"></label>
           <label>Sporadic E <small id="esStatus"></small><input id="es" type="checkbox"></label>
@@ -90,6 +94,66 @@
             The band may still be open.
           </div>
           <label>Range rings<input id="rings" type="checkbox" checked></label>
+        </section>
+        <section>
+          <details id="gear">
+            <summary>
+              <h2><i data-lucide="antenna"></i>My station</h2>
+              <small id="chanceStatus" title="Power, mode and rough antenna gain"></small>
+            </summary>
+            <label
+              >Power (W)<input
+                id="watts"
+                type="number"
+                min="0.001"
+                max="2000"
+                step="any"
+                placeholder="Needed"
+              ></label
+            >
+            <label
+              >Mode<select id="txMode">
+                <option>FT8</option>
+                <option>FT4</option>
+                <option>CW</option>
+                <option>SSB</option>
+                <option>WSPR</option>
+              </select></label
+            >
+            <label
+              >Antenna<select id="antenna">
+                <option value="">Don’t know</option>
+                <option value="wire">Wire</option>
+                <option value="dipole">Dipole</option>
+                <option value="vertical">Vertical</option>
+                <option value="beam">Beam, pointed there</option>
+              </select></label
+            >
+            <label
+              >Height (m)<input
+                id="antennaHeight"
+                type="number"
+                min="0.1"
+                max="200"
+                step="any"
+                placeholder="Don’t know"
+              ></label
+            >
+            <label
+              >Wire length (m)<input
+                id="wireLength"
+                type="number"
+                min="0.5"
+                max="1000"
+                step="any"
+                placeholder="Don’t know"
+              ></label
+            >
+            <small>
+              Enter your power to see your chance of being heard. Antenna details are a rough
+              correction. Everything stays in your browser.
+            </small>
+          </details>
         </section>
         <button type="button" id="about"><i data-lucide="info"></i> About this model</button>
       </aside>
@@ -193,6 +257,17 @@
         stay empty even when the band is open. Your field is matched in the browser. Reports come
         from <a href="https://wspr.live/">wspr.live</a> and
         <a href="https://www.wsprnet.org/">WSPRnet</a> and do not change the model.
+      </p>
+      <p>
+        Chance of being heard estimates how often a typical WSPR receiver near the destination would
+        decode you at least once in ten minutes. It uses your power, the band, the distance and the
+        modelled path. It was fitted to WSPR reports from 22 November to 21 December 2026. On
+        receivers left out of the fit, about 25% of the paths given a 25% chance were heard. Values
+        for the other modes only allow for the stronger signal they need and are unchecked. CW and
+        SSB assume someone is listening on your frequency. The antenna correction is unchecked too.
+        It compares yours with a half-wave wire 10 m up. It does not cover how well you hear others.
+        Enter your power under My station, then use the switch on the map to colour the map and the
+        chart by path support or by this chance.
       </p>
       <p>
         History reconstructs conditions from available snapshots. Forecasts use predicted Kp when

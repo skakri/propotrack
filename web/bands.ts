@@ -1,3 +1,5 @@
+import type { Path } from "./chance.ts";
+
 export const bands = [
   [160, 1.84],
   [80, 3.573],
@@ -21,6 +23,7 @@ export const hours = Array.from({ length: 49 }, (_, i) => i - 24);
 export type Prediction = {
   hour: number;
   scores: number[];
+  paths: Path[];
   kp?: number;
   flux?: number;
   drap?: number;

@@ -44,6 +44,7 @@ export async function glotec(
   let kept = 0;
   let i = 0;
   let n = 0;
+  let gaps = 0;
   while (n < cells) {
     const wanted = chunk - kept;
     const { value } = await reader.readAtLeast(wanted, new Uint8Array(buffer, kept, wanted));
@@ -69,18 +70,27 @@ export async function glotec(
         digit = bytes[++i];
       }
       const start = i;
+      // A few cells may hold -999 for no value, whatever their quality flag says.
+      const gap =
+        bytes[i] === 45 && bytes[i + 1] === 57 && bytes[i + 2] === 57 && bytes[i + 3] === 57;
+      if (gap && ++gaps > cells / 20) throw Error("Invalid glotec");
       i = bytes.indexOf(113, i) + 14; // q of quality_flag
       if (bytes[i] === 32) i++;
       const flag = bytes[i] - 48;
       // An exponent or a missing value leaves the density out of range.
       if (
-        !(density > 1e9 && density < 1e14 && flag >= 0 && flag <= 5 && i - start < 100) ||
+        !(
+          (gap || (density > 1e9 && density < 1e14)) &&
+          flag >= 0 &&
+          flag <= 5 &&
+          i - start < 100
+        ) ||
         (n === 0 && !corner(bytes, i, -177.5, -88.75)) ||
         (n === cells - 1 && !corner(bytes, i, 177.5, 88.75))
       )
         throw Error("Invalid glotec");
       plasma[n] = 8.98e-6 * Math.sqrt(density);
-      quality[n++] = flag;
+      quality[n++] = gap ? 0 : flag;
       i += 230;
     }
     if (n < cells && last) throw Error("Invalid glotec");
@@ -103,7 +113,9 @@ export async function glotec(
       const b = south + col;
       const c = north + west;
       const d = north + col;
-      fo.push(Math.round((plasma[a] + plasma[b] + plasma[c] + plasma[d]) * 25));
+      const sum = plasma[a] + plasma[b] + plasma[c] + plasma[d];
+      const known = +(plasma[a] > 0) + +(plasma[b] > 0) + +(plasma[c] > 0) + +(plasma[d] > 0);
+      fo.push(known && Math.round((sum * 100) / known));
       cover.push(quality[a] + quality[b] + quality[c] + quality[d]);
     }
   }

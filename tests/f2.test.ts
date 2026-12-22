@@ -104,6 +104,21 @@ test("GloTEC rejects a grid that starts or ends elsewhere", async () => {
       /Invalid glotec/,
     );
 });
+test("GloTEC cells without a value leave the rest of the grid usable", async () => {
+  // NOAA marks them with -999 and may still give them the best quality flag.
+  const gaps = (missing: number[]) => (i: number) => (missing.includes(i) ? { NmF2: -999 } : {});
+  const corners = [4287, 4288, 4359, 4360]; // the cells around node 30 x 72 + 40
+  const one = await parse(upstream(gaps([4287])));
+  assert.deepEqual([one.fo[2200], one.cover[2200]], [898, 15]);
+  const all = await parse(upstream(gaps(corners)));
+  assert.equal(all.cover[2200], 0);
+  assert.ok(all.fo.every((fo, k) => k === 2200 || fo === 898));
+  const decoded = ionosphere(JSON.stringify({ time, f2: all }), time)?.f2;
+  assert.ok(decoded);
+  // Too many gaps mean the file is broken and an older one is better.
+  await assert.rejects(parse(upstream((i) => (i % 10 ? {} : { NmF2: -999 }))), /Invalid glotec/);
+  await assert.rejects(parse(upstream((i) => (i === 9 ? { NmF2: -5e11 } : {}))), /Invalid glotec/);
+});
 test("GloTEC rejects truncated or implausible grids", async () => {
   await assert.rejects(parse(upstream().slice(0, -5000)), /Invalid glotec/);
   await assert.rejects(parse(new Uint8Array()), /Invalid glotec/);

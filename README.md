@@ -133,3 +133,7 @@ For updates, run `npm run check` to rebuild and test, then `npx wrangler deploy 
 ## Deployment constraints
 
 [Static requests](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) are free and unlimited. Budget for [100,000 Worker requests/day and 10 ms CPU per invocation](https://developers.cloudflare.com/workers/platform/limits/) and [100,000 KV reads/day, 1,000 writes/day and 1 GB storage](https://developers.cloudflare.com/kv/platform/limits/) shared with other account usage. Check usage under real traffic. The static model should remain usable when the API is unavailable.
+
+## License
+
+The code is available under the [MIT license](LICENSE). Bundled data and code from other projects keep their own terms: [FT8YL](public/ft8yl.txt), [CCIR maps](public/ccir.txt) and [other sources](public/sources.txt). Measurements served by the site belong to their providers. GIRO data in particular is limited to non-commercial use.

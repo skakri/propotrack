@@ -1,7 +1,7 @@
 import { outlines, project, rad, rim } from "./geo";
 import { amount, type Link, outline } from "./heard";
 import type { Frame, Point } from "./types";
-import { viewport } from "./viewport";
+import { spacing, viewport } from "./viewport";
 
 const data = fetch("/map_outlines.bin").then((r) => r.arrayBuffer());
 function context(canvas: HTMLCanvasElement) {
@@ -118,18 +118,23 @@ export function chart(
         ctx.lineTo(r * Math.sin(a * rad), r * Math.cos(a * rad));
       }
 
-      for (let i = 1; i <= 3; i++) {
-        const d = ((5000 * i) / rim) * r;
+      const { step, labels } = spacing(r / rim);
+      // Skip rings beyond the farthest corner of the canvas, and those crowding the rim.
+      const corner = (Math.hypot(w / 2 + Math.abs(dx), h / 2 + Math.abs(dy)) * rim) / r;
+      for (let km = step; km < Math.min(corner, rim - step); km += step) {
+        const d = (km * r) / rim;
         ctx.moveTo(d, 0);
         ctx.arc(0, 0, d, 0, Math.PI * 2);
       }
       ctx.stroke();
-      for (let i = 1; i <= 3; i++) {
-        const d = ((5000 * i) / rim) * r;
+      for (let km = labels; km < Math.min(corner, rim - labels); km += labels) {
+        const d = (km * r) / rim;
+        const label = km < 1000 || km % 1000 ? `${km} km` : `${km / 1000}k km`;
+        const width = Math.ceil(ctx.measureText(label).width) + 6;
         ctx.fillStyle = "#101416b5";
-        ctx.fillRect(-23, d - 7, 46, 14);
+        ctx.fillRect(-width / 2, d - 7, width, 14);
         ctx.fillStyle = "#dedfdb";
-        ctx.fillText(`${i * 5}k km`, 0, d);
+        ctx.fillText(label, 0, d);
       }
     }
     const size = Math.max(3, (200 * r) / rim);

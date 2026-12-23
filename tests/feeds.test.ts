@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { absorption, basis, minute, oval, planetary, solar } from "../web/feeds.ts";
 import { locator, station } from "../web/geo.ts";
-import { dimensions, viewport } from "../web/viewport.ts";
+import { dimensions, spacing, viewport } from "../web/viewport.ts";
 
 const time = Date.UTC(2026, 11, 20, 6);
 test("Kp intervals use UTC and end at the next three-hour boundary", () => {
@@ -104,4 +104,16 @@ test("the label names only the sources that shape the map", () => {
   assert.equal(basis(live, time + 24 * hour), "CCIR · KC2G flux");
   assert.equal(basis({ flux: 120, effective: false }, time), "CCIR · NOAA flux");
   assert.equal(basis({ effective: false }, time), "CCIR · Assumed flux");
+});
+
+test("range rings get closer with zoom, and labels always sit on a ring", () => {
+  const rim = 20015;
+  assert.deepEqual(spacing(150 / rim), { step: 5000, labels: 5000 });
+  assert.deepEqual(spacing(340 / rim), { step: 2500, labels: 5000 });
+  assert.deepEqual(spacing(1144 / rim), { step: 1000, labels: 1000 });
+  assert.deepEqual(spacing(3390 / rim), { step: 250, labels: 500 });
+  for (let radius = 100; radius < 5000; radius += 10) {
+    const { step, labels } = spacing(radius / rim);
+    assert.equal(labels % step, 0);
+  }
 });

@@ -23,3 +23,11 @@ export function dimensions(view: Viewport) {
   const scale = detailSize / Math.max(view.width, view.height);
   return [Math.round(view.width * scale) || 1, Math.round(view.height * scale) || 1];
 }
+
+// Kilometres between range rings and between their labels, at least 32 and 45 pixels apart.
+export function spacing(pixelsPerKm: number) {
+  const fit = (pixels: number, base = 1) =>
+    [250, 500, 1000, 2500].find((km) => km % base === 0 && km * pixelsPerKm >= pixels) ?? 5000;
+  const step = fit(32);
+  return { step, labels: fit(45, step) };
+}

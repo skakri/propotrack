@@ -4,11 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Propotrack · HF propagation</title>
+    <link rel="icon" href="/favicon.ico" sizes="48x48">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="stylesheet" href="/web/style.css">
   </head>
   <body>
     <header>
-      <h1><i data-lucide="orbit"></i>Propotrack</h1>
+      <h1>
+        <a href="/"
+          ><span><img src="/logo.svg" alt=""><canvas aria-hidden="true"></canvas></span
+          >Propotrack</a
+        >
+      </h1>
       <span class="subtitle">HF propagation</span>
       <button type="button" id="station">
         <i data-lucide="map-pin"></i><span id="locator">Station</span
@@ -20,11 +27,16 @@
       <time id="clock"></time>
     </header>
     <main>
-      <section id="plot" aria-label="Propagation map">
+      <section id="plot" class="loading" aria-label="Propagation map">
         <canvas
           id="map"
           aria-label="Azimuthal map. Select a destination to inspect its path."
         ></canvas>
+        <div id="wait">
+          <img id="still" src="/logo.svg" alt="">
+          <canvas id="logo" aria-hidden="true"></canvas>
+          <button type="button" id="demo" hidden>Show demo map</button>
+        </div>
         <div class="zoom">
           <button type="button" id="plus" aria-label="Zoom in"><i data-lucide="plus"></i></button
           ><button type="button" id="minus" aria-label="Zoom out">

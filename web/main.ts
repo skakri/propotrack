@@ -9,7 +9,6 @@ import {
   LocateFixed,
   MapPin,
   Minus,
-  Orbit,
   Plus,
   Radio,
   Scan,
@@ -23,13 +22,13 @@ import { forecast } from "./forecast";
 import { locator, project, rad, station } from "./geo";
 import { amount, heardSlot, links } from "./heard";
 import { mapLink, parseLink } from "./links";
+import { flowing } from "./logo";
 import { chart } from "./map";
 import type { Frame, Job, Point } from "./types";
 
 createIcons({
   icons: {
     Antenna,
-    Orbit,
     MapPin,
     ChevronDown,
     Plus,
@@ -65,6 +64,21 @@ const frequency = input("frequency"),
 const demo = { lat: 56.95, lon: 24.1 };
 let home: Point = demo;
 let waitingForLocation = false;
+const flow = flowing(el<HTMLCanvasElement>("logo"), el("still"));
+const brand = document.querySelector<HTMLAnchorElement>("h1 a");
+const mark = brand?.querySelector("canvas");
+const picture = brand?.querySelector("img");
+if (brand && mark && picture) {
+  const loop = flowing(mark, picture);
+  brand.onmouseenter = () => loop.play(true);
+}
+// The logo stands in for the map until the first frame.
+function loading(on: boolean) {
+  el("plot").classList.toggle("loading", on);
+  el("demo").hidden = !waitingForLocation;
+  if (on) flow.play();
+  else flow.pause();
+}
 let mhz = Number(localStorage.frequency) || 7.074;
 let now = Date.now(),
   time = now,
@@ -347,7 +361,10 @@ function heardChance({ info, calm }: Frame, km: number) {
   return [`${mine.mode} at ${mine.watts} W · heard ${describe(p)}`];
 }
 
-worker.onerror = () => text("status", "Model failed to load");
+worker.onerror = () => {
+  loading(false);
+  text("status", "Model failed to load");
+};
 worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) => {
   if ("acceleration" in data) {
     text("acceleration", data.acceleration);
@@ -355,6 +372,7 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
   }
   if (data.id !== id) return;
   frame = data;
+  loading(false);
   text("renderer", `${data.backend} · ${data.size} × ${data.pixels.length / (data.size * 4)}`);
   el("map").dataset.resolution = data.view ? "detail" : "global";
   repaint();
@@ -415,7 +433,7 @@ function showPath(data: Frame) {
 
 function center(point: Point, label = locator(point), to?: string) {
   waitingForLocation = false;
-  el("plot").classList.remove("locating");
+  el("demo").hidden = true;
   home = point;
   homeGrid = label.length === 4 ? label : locator(point);
   destination = to;
@@ -479,6 +497,8 @@ el("settings").onsubmit = (e) => {
 };
 
 el("locate").onclick = () => locate(false);
+// A later answer to the location question still moves the map.
+el("demo").onclick = () => center(demo, "Riga · Demo", destination);
 el("station").onclick = () => {
   locating++;
   if (waitingForLocation) center(demo, "Riga · Demo", destination);
@@ -564,11 +584,16 @@ function openLink() {
     frame = undefined;
     updatePanel();
     el("path").hidden = true;
-    el("plot").classList.add("locating");
+    loading(true);
     el<HTMLButtonElement>("share").disabled = true;
     text("locator", "Locating…");
     text("status", "Waiting for location…");
     locate(true, state.to);
+    // The browser's own timeout starts only once the visitor has answered its question.
+    const token = locating;
+    window.setTimeout(() => {
+      if (token === locating && waitingForLocation) center(demo, "Riga · Demo", destination);
+    }, 15000);
   }
   tune(state.mhz ?? (Number(localStorage.frequency) || 7.074), false);
   timeline();
@@ -582,4 +607,5 @@ function openLink() {
   }
 }
 window.addEventListener("hashchange", openLink);
+loading(true);
 openLink();

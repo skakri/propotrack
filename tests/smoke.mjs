@@ -65,6 +65,75 @@ try {
   await mobile.waitForFunction(() => window.jobs.length > 0);
   assert.equal(await mobile.innerText("#locator"), "Riga · Demo");
   await mobile.close();
+  // Nobody has answered the location question yet.
+  const unanswered = async (options = {}) => {
+    const visitor = await browser.newPage({ viewport: { width: 390, height: 844 }, ...options });
+    await visitor.addInitScript(() => {
+      navigator.geolocation.getCurrentPosition = (success) => {
+        window.resolveLocation = () => success({ coords: { latitude: 51.5, longitude: -0.1 } });
+      };
+    });
+    await visitor.clock.install();
+    await visitor.goto(url);
+    await visitor.waitForFunction(() => window.resolveLocation);
+    return visitor;
+  };
+  const picture = (visitor) => visitor.evaluate(() => document.querySelector("#logo").toDataURL());
+  const shown = (visitor) =>
+    visitor.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
+  const waiting = await unanswered();
+  await waiting.waitForFunction(
+    () => getComputedStyle(document.querySelector("#still")).visibility === "hidden",
+  );
+  const before = await picture(waiting);
+  await waiting.waitForTimeout(200);
+  assert.notEqual(await picture(waiting), before);
+  assert.ok(await waiting.isVisible("#logo"));
+  assert.ok(!(await waiting.isVisible("#map")));
+  // The browser's own timeout may never start, so ours shows the demo map after 15 seconds.
+  await waiting.clock.fastForward(12000);
+  assert.equal(await waiting.innerText("#locator"), "Locating…");
+  await waiting.clock.fastForward(4000);
+  assert.equal(await waiting.innerText("#locator"), "Riga · Demo");
+  await shown(waiting);
+  assert.ok(await waiting.isVisible("#map"));
+  assert.ok(!(await waiting.isVisible("#demo")));
+  await waiting.waitForFunction(
+    () => getComputedStyle(document.querySelector("#wait")).visibility === "hidden",
+  );
+  const stopped = await picture(waiting);
+  await waiting.waitForTimeout(100);
+  assert.equal(await picture(waiting), stopped);
+  // A late answer still moves the map to the station.
+  await waiting.evaluate(() => window.resolveLocation());
+  assert.equal(await waiting.innerText("#locator"), "IO91WM");
+  await waiting.close();
+  // Pointing at the header logo plays one loop, then the still picture returns.
+  const header = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await header.goto(`${url}/#grid=KO26`);
+  const mark = (visibility) =>
+    header.waitForFunction(
+      (v) => getComputedStyle(document.querySelector("h1 img")).visibility === v,
+      visibility,
+      { timeout: 5000 },
+    );
+  await header.hover("h1 a");
+  await mark("hidden");
+  await mark("visible");
+  await header.waitForTimeout(200);
+  assert.ok(await header.isVisible("h1 img"));
+  await header.click("h1 a");
+  await header.waitForURL((address) => address.pathname === "/" && !address.hash);
+  await header.close();
+  const impatient = await unanswered({ reducedMotion: "reduce" });
+  assert.ok(await impatient.isVisible("#still"));
+  const blank = await picture(impatient);
+  await impatient.waitForTimeout(100);
+  assert.equal(await picture(impatient), blank);
+  await impatient.click("#demo");
+  assert.equal(await impatient.innerText("#locator"), "Riga · Demo");
+  await shown(impatient);
+  await impatient.close();
   const esPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await esPage.route("**/api/ion/*", (route) => {
     const time = Number(route.request().url().split("/").at(-1));

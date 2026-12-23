@@ -51,11 +51,6 @@ svg {
   height: 18px;
   flex-shrink: 0;
 }
-h1 svg {
-  color: var(--accent);
-  width: 32px;
-  height: 32px;
-}
 .subtitle {
   padding-left: 22px;
   border-left: 1px solid var(--line);
@@ -108,6 +103,26 @@ canvas {
   cursor: crosshair;
   touch-action: none;
 }
+h1 a {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+h1 span {
+  position: relative;
+  width: 36px;
+  height: 36px;
+}
+h1 img {
+  display: block;
+  width: 100%;
+}
+h1 canvas {
+  inset: 0;
+  cursor: inherit;
+}
 .zoom,
 .legend,
 output,
@@ -131,7 +146,7 @@ output,
   font-size: 12px;
 }
 #esPath[hidden],
-#plot.locating #esPath {
+#plot.loading #esPath {
   display: none;
 }
 .zoom button {
@@ -402,8 +417,9 @@ label:has(#coords) {
     font-size: 18px;
     gap: 5px;
   }
-  h1 svg {
+  h1 span {
     width: 24px;
+    height: 24px;
   }
   time,
   .subtitle {
@@ -678,17 +694,57 @@ label:has(#coords) {
   }
 }
 
-#plot.locating canvas,
-#plot.locating .zoom,
-#plot.locating #modes,
-#plot.locating .legend {
+#wait {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  opacity: 0;
+  transition: 0.2s;
+}
+/* A quick load shows the map before the logo has to appear. */
+#plot.loading #wait {
+  visibility: visible;
+  opacity: 1;
+  animation: appear 0.2s 0.2s backwards;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+#still,
+#logo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 120px;
+  height: 120px;
+  margin: -100px 0 0 -60px;
+  cursor: auto;
+}
+#demo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 160px;
+  margin: 78px 0 0 -80px;
+}
+#demo[hidden] {
+  display: none;
+}
+#plot.loading #map,
+#plot.loading .zoom,
+#plot.loading #modes,
+#plot.loading .legend {
   visibility: hidden;
 }
-#plot.locating #status {
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
-  white-space: nowrap;
+#plot.loading #status {
+  inset: 50% 0 auto;
+  margin: 34px auto 0;
+  width: 220px;
+  text-align: center;
   font-size: 14px;
+  background: none;
 }
 #gear summary {
   display: flex;

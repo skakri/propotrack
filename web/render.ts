@@ -105,7 +105,7 @@ async function shadeChance(
     signal.throwIfAborted();
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
-  const cell = Math.max(width, height) / 160;
+  const cell = Math.max(2, Math.max(width, height) / 160);
   const cols = Math.ceil(width / cell) + 2,
     rows = Math.ceil(height / cell) + 2;
   const grid = new Float32Array(cols * rows),
@@ -205,7 +205,7 @@ async function render(job: Job, signal: AbortSignal) {
         finalRaster = { pixels: pixels.slice(), size, backend };
       }
     }
-    if (job.shade && stage !== 80) {
+    if (job.shade) {
       const engines = { quiet: quiet ?? engine, live: quiet && engine };
       await shadeChance(pixels, size, view, { station: job.shade, mhz, ...engines }, signal);
     }

@@ -78,6 +78,63 @@ try {
     await page.waitForSelector('#map[data-resolution="detail"]');
     await ready();
     assert.match(await renderer(), /^Wasm · .*420/);
+    // The rough preview is coloured by the chance of being heard too. For 1 mW of SSB that is
+    // nearly nothing, while path support is strong.
+    await page.click("#home");
+    await page.waitForSelector('#map[data-resolution="global"]');
+    await ready();
+    await worker.evaluate(() => {
+      globalThis.drawn = [];
+      const post = globalThis.postMessage.bind(globalThis);
+      globalThis.postMessage = (frame, options) => {
+        if (frame.pixels)
+          drawn.push({
+            size: frame.size,
+            most: frame.pixels.reduce(
+              (most, value, i) => (i % 4 ? most : Math.max(most, value)),
+              0,
+            ),
+          });
+        post(frame, options);
+      };
+    });
+    const later = async (minutes) => {
+      await worker.evaluate(() => drawn.splice(0));
+      await page.evaluate((minutes) => {
+        const slider = document.querySelector("#offset");
+        slider.value = String(minutes);
+        slider.dispatchEvent(new Event("input"));
+      }, minutes);
+      await ready();
+      return worker.evaluate(() => drawn);
+    };
+    const support = await later(60);
+    assert.deepEqual(
+      support.map(({ size }) => size),
+      [80, 320],
+    );
+    assert.ok(support.every(({ most }) => most > 200));
+    await page.evaluate(() => {
+      localStorage.setItem("map.mode", "chance");
+      for (const [id, value] of [
+        ["txMode", "SSB"],
+        ["watts", "0.001"],
+      ]) {
+        const field = document.querySelector(`#${id}`);
+        field.value = value;
+        field.dispatchEvent(new Event("input"));
+      }
+    });
+    await ready();
+    const heard = await later(120);
+    assert.deepEqual(
+      heard.map(({ size }) => size),
+      [80, 320],
+    );
+    assert.ok(
+      heard.every(({ most }) => most < 60),
+      JSON.stringify(heard),
+    );
     assert.deepEqual(errors, []);
     await page.close();
   }

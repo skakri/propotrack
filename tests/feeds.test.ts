@@ -28,6 +28,33 @@ test("D-RAP requires complete rows and a valid time within the previous hour", (
   assert.equal(absorption(body, time + 60 * minute), undefined);
   assert.equal(absorption(body.slice(0, -5), time), undefined);
 });
+test("D-RAP names flares, proton events and late data, but not short delays", () => {
+  const rows = Array.from({ length: 90 }, (_, i) => `${89 - 2 * i} | ${"0 ".repeat(90)}`);
+  const status = (xray: string, proton: string, warning = "") =>
+    absorption(
+      `# Product Valid At : 2026-12-20 06:00 UTC
+#  X-RAY Message : ${xray}
+#
+#  X-RAY Warning : ${warning}
+#
+#  Proton Message : ${proton}
+#
+#  Proton Warning : \n${rows.join("\n")}`,
+      time,
+    )?.status;
+  const [xray, proton] = ["Normal X-ray Background", "Normal Proton Background"];
+  const late = (delay: string) => `NO NEW X-RAY FLUX FOR ${delay}`;
+  assert.equal(status(xray, proton), undefined);
+  assert.equal(status(xray, proton, late("2 MINUTES")), undefined);
+  assert.equal(status(xray, proton, late("15 MINUTES")), undefined);
+  assert.equal(status(xray, proton, late("16 MINUTES")), "X-ray data late");
+  assert.equal(status(xray, proton, late("2 HOURS")), "X-ray data late");
+  assert.equal(status("Elevated X-ray Flux", proton), undefined);
+  assert.equal(status("Moderate X-ray Flux", proton), "Flare absorption");
+  assert.equal(status("Severe X-ray Flux", proton, late("20 MINUTES")), "Flare absorption");
+  assert.equal(status(xray, "Minor Proton Flux"), "Proton absorption");
+  assert.equal(status("Strong X-ray Flux", "Strong Proton Flux"), "Flare + proton");
+});
 test("OVATION expires after forecast or observation limits", () => {
   const body = JSON.stringify({
     "Observation Time": new Date(time),

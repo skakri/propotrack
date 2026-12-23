@@ -31,7 +31,7 @@ export type Frame = {
   kp?: number;
   source?: string;
   drap?: number;
-  warning?: boolean;
+  absorption?: string;
   forecast?: number;
   es?: EsSnapshot;
   esMuf?: number;

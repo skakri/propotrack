@@ -364,7 +364,7 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
   text("kp", data.kp?.toFixed(2) ?? "—");
   text("kpSource", data.source ?? "Unavailable");
   text("drap", data.drap ? utc(data.drap) : "—");
-  text("drapSource", data.drap ? (data.warning ? "Warning" : "UTC") : "Unavailable");
+  text("drapSource", data.drap ? (data.absorption ?? "UTC") : "Unavailable");
   text(
     "oval",
     input("aurora").checked ? (data.forecast ? `${utc(data.forecast)} UTC` : "Unavailable") : "",

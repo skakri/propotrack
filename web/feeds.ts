@@ -46,7 +46,17 @@ export function absorption(text: string, time: number) {
       return;
     grid.set(values, row++ * 90);
   }
-  if (row === 90) return { grid, valid, warning: /Warning :[ \t]*\S/.test(text) };
+  if (row === 90) return { grid, valid, status: status(text) };
+}
+// NOAA's own scale: flares from M1, proton events from 10 pfu. Short data delays are routine.
+function status(text: string) {
+  const flare = /X-RAY Message :\s*(Moderate|Strong|Severe|Extreme)/i.test(text);
+  const proton = /Proton Message :\s*(Minor|Moderate|Strong|Severe|Extreme)/i.test(text);
+  if (flare && proton) return "Flare + proton";
+  if (flare) return "Flare absorption";
+  if (proton) return "Proton absorption";
+  const late = /NO NEW X-RAY FLUX FOR (\d+) (\w+)/i.exec(text);
+  if (late && (Number(late[1]) > 15 || !/^MIN/i.test(late[2]))) return "X-ray data late";
 }
 
 export function oval(text: string, time: number) {

@@ -227,7 +227,7 @@ async function render(job: Job, signal: AbortSignal) {
       kp: kp?.kp,
       source: kp?.observed,
       drap: drap?.valid,
-      warning: drap?.warning,
+      absorption: drap?.status,
       forecast: forecast?.valid,
       calm,
       info: pick ? engine.inspect(pick[0], pick[1], mhz) : undefined,

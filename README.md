@@ -2,7 +2,7 @@
 
 [Propotrack](https://propo.yl3ask.radio) is a browser-based HF propagation map. The map estimates short-path support from a station at a selected frequency and UTC time. Colours represent relative model support. They cannot predict a successful decode.
 
-![Map of 20 m support from Riga, with the 48-hour chart for a path to New England](docs/screenshot.png)
+![Chance of being heard on 20 m from Riga with 100 W of FT8, with the 48-hour chart for a path to south-west Germany](docs/screenshot.png)
 
 ## Development
 

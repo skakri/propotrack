@@ -108,6 +108,29 @@ try {
   await waiting.evaluate(() => window.resolveLocation());
   assert.equal(await waiting.innerText("#locator"), "IO91WM");
   await waiting.close();
+  // Chrome must find nothing that stops the site from being installed as an app.
+  const app = await browser.newPage();
+  await app.goto(url);
+  const devtools = await app.context().newCDPSession(app);
+  const manifest = await devtools.send("Page.getAppManifest");
+  assert.ok(manifest.data, "no web app manifest");
+  assert.deepEqual(manifest.errors, []);
+  for (const { src, sizes } of JSON.parse(manifest.data).icons) {
+    const size = await app.evaluate(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      return `${image.naturalWidth}x${image.naturalHeight}`;
+    }, src);
+    assert.equal(size, sizes);
+  }
+  const { installabilityErrors } = await devtools.send("Page.getInstallabilityErrors");
+  // Playwright's pages are always incognito, where Chrome never installs.
+  assert.deepEqual(
+    installabilityErrors.map((e) => e.errorId).filter((e) => e !== "in-incognito"),
+    [],
+  );
+  await app.close();
   // Pointing at the header logo plays one loop, then the still picture returns.
   const header = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await header.goto(`${url}/#grid=KO26`);

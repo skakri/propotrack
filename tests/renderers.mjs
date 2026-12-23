@@ -28,6 +28,8 @@ GPUAdapter.prototype.requestDevice=async function(...args){
 try {
   for (const [name, setup] of Object.entries(cases)) {
     const page = await browser.newPage();
+    // 15 m closes at night, so these checks need the same daytime hour on every run.
+    await page.clock.setFixedTime(new Date().setUTCHours(10, 0, 0, 0));
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (msg) => {
@@ -113,7 +115,10 @@ try {
       support.map(({ size }) => size),
       [80, 320],
     );
-    assert.ok(support.every(({ most }) => most > 200));
+    assert.ok(
+      support.every(({ most }) => most > 200),
+      JSON.stringify(support),
+    );
     await page.evaluate(() => {
       localStorage.setItem("map.mode", "chance");
       for (const [id, value] of [

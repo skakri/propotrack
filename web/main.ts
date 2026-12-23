@@ -70,7 +70,10 @@ const mark = brand?.querySelector("canvas");
 const picture = brand?.querySelector("img");
 if (brand && mark && picture) {
   const loop = flowing(mark, picture);
-  brand.onmouseenter = () => loop.play(true);
+  // Phones show the simple logo, which the woven loop would replace on a tap.
+  brand.onmouseenter = () => {
+    if (!picture.currentSrc.endsWith("/logo-small.svg")) loop.play(true);
+  };
 }
 // The logo stands in for the map until the first frame.
 function loading(on: boolean) {

@@ -145,6 +145,19 @@ try {
   await mark("visible");
   await header.waitForTimeout(200);
   assert.ok(await header.isVisible("h1 img"));
+  assert.match(
+    await header.evaluate(() => document.querySelector("h1 img").currentSrc),
+    /logo\.svg$/,
+  );
+  // Phones show the simple logo, which has no loop.
+  await header.setViewportSize({ width: 390, height: 844 });
+  await header.waitForFunction(() =>
+    document.querySelector("h1 img").currentSrc.endsWith("/logo-small.svg"),
+  );
+  await header.mouse.move(200, 600);
+  await header.hover("h1 a");
+  await header.waitForTimeout(200);
+  assert.ok(await header.isVisible("h1 img"));
   await header.click("h1 a");
   await header.waitForURL((address) => address.pathname === "/" && !address.hash);
   await header.close();

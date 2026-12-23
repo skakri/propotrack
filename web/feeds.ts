@@ -68,7 +68,8 @@ export function oval(text: string, time: number) {
   if (data.coordinates.length !== grid.length) return;
   for (const [lon, lat, value] of data.coordinates) {
     if (lon < 0 || lon >= 360 || lat < -90 || lat > 90 || !Number.isFinite(value)) return;
-    grid[lon * 181 + lat + 90] = Math.min(100, Math.max(0, value));
+    // NOAA leaves a false line of aurora along the equator, where its hemispheres meet.
+    if (Math.abs(lat) > 10) grid[lon * 181 + lat + 90] = Math.min(100, Math.max(0, value));
   }
   return { grid, valid };
 }

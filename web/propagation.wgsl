@@ -163,6 +163,18 @@ fn support(ray: Ray) -> f32 {
     return best;
 }
 
+// OVATION gives whole percents per degree. Blend them, with 65% as full colour.
+fn glow(q: vec2f) -> u32 {
+    let grid = vec2f(wrap(q.x,360.),q.y+90.);
+    let base = vec2f(floor(grid.x),clamp(floor(grid.y),0.,179.));
+    let f = grid - base;
+    let i = u32(base.x)%360u*181u + u32(base.y);
+    let j = (u32(base.x)+1u)%360u*181u + u32(base.y);
+    let value = mix(mix(f32(readOval(i)),f32(readOval(j)),f.x),
+                    mix(f32(readOval(i+1u)),f32(readOval(j+1u)),f.x),f.y);
+    return u32(round(min(value/65.,1.)*255.));
+}
+
 fn pixel(id: vec2u) -> u32 {
     let xy = (p.view.xy + (vec2f(id.xy)+0.5)*p.view.zw/p.raster.xy)*vec2f(1.,-1.);
     let radius = length(xy);
@@ -170,7 +182,5 @@ fn pixel(id: vec2u) -> u32 {
     let ray = Ray(xy/max(radius,1e-12),radius*PI);
     let q = at(ray,1.);
     let night = saturate((zenith(q)-85.)/20.);
-    let column = u32(wrap(round(q.x),360.));
-    let activity = readOval(column*181u+u32(round(q.y)+90.));
-    return u32(round(support(ray)*255.)) | (u32(night*255.)<<8u) | (activity<<16u) | 0xff000000u;
+    return u32(round(support(ray)*255.)) | (u32(night*255.)<<8u) | (glow(q)<<16u) | 0xff000000u;
 }

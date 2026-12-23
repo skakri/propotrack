@@ -135,20 +135,31 @@ impl Engine {
                 }
                 let p = ray.at(1.);
                 let night = ((p.zenith(self.model.sun) - 85.) / 20.).clamp(0., 1.);
-                let index = (p.lon.round().rem_euclid(360.) as usize) * 181
-                    + (p.lat.round() + 90.) as usize;
-                let activity = aurora.get(index).copied().unwrap_or_default();
                 let score = self.model.best(&ray, mhz).support;
                 pixels.extend([
                     (score * 255.).round() as u8,
                     (night * 255.) as u8,
-                    activity,
+                    glow(aurora, p.lat, p.lon),
                     255,
                 ]);
             }
         }
         pixels
     }
+}
+
+// OVATION gives whole percents per degree. Blend them, with 65% as full colour.
+fn glow(grid: &[u8], lat: f64, lon: f64) -> u8 {
+    let (x, y) = (lon.rem_euclid(360.), lat + 90.);
+    let (column, row) = (x.floor(), y.floor().clamp(0., 179.));
+    let at = |i: usize, j: usize| {
+        let index = (column as usize + i) % 360 * 181 + row as usize + j;
+        grid.get(index).copied().unwrap_or_default() as f64
+    };
+    let (u, v) = (x - column, y - row);
+    let value =
+        (at(0, 0) * (1. - u) + at(1, 0) * u) * (1. - v) + (at(0, 1) * (1. - u) + at(1, 1) * u) * v;
+    (value / 65. * 255.).round() as u8
 }
 
 #[cfg(test)]

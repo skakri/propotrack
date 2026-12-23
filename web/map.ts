@@ -252,7 +252,7 @@ export function chart(
       const strength = Math.sqrt(value) * 0.85;
       const t = Math.max(0, Math.min(1, (value - 0.28) / 0.58));
       const shade = night ? 1 - (pixels[i + 1] / 255) * 0.4 : 1;
-      const aurora = Math.min(1, pixels[i + 2] / 65);
+      const aurora = pixels[i + 2] / 255;
       const channel = (base: number, weak: number, strong: number, pink: number) =>
         ((1 - strength) * base + strength * (weak + (strong - weak) * t)) * shade * (1 - aurora) +
         pink * aurora;

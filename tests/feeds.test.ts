@@ -62,11 +62,14 @@ test("OVATION expires after forecast or observation limits", () => {
     coordinates: Array.from({ length: 360 * 181 }, (_, i) => [
       Math.floor(i / 181),
       (i % 181) - 90,
-      23,
+      i % 181 === 1 ? 5 : 23,
     ]),
   });
   assert.equal(oval(body, time)?.grid[10], 23);
-  // NOAA leaves a false line of aurora where its hemispheres meet.
+  // NOAA has false aurora on both edges of the southern half: the pole and the equator.
+  assert.equal(oval(body, time)?.grid[0], 5);
+  assert.equal(oval(body, time)?.grid[359 * 181], 5);
+  assert.equal(oval(body, time)?.grid[180], 23);
   assert.equal(oval(body, time)?.grid[90], 0);
   assert.equal(oval(body, time)?.grid[93], 0);
   assert.equal(oval(body, time)?.grid[120], 23);

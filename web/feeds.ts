@@ -68,9 +68,11 @@ export function oval(text: string, time: number) {
   if (data.coordinates.length !== grid.length) return;
   for (const [lon, lat, value] of data.coordinates) {
     if (lon < 0 || lon >= 360 || lat < -90 || lat > 90 || !Number.isFinite(value)) return;
-    // NOAA leaves a false line of aurora along the equator, where its hemispheres meet.
+    // NOAA has false aurora on both edges of the southern half: the equator and the pole.
     if (Math.abs(lat) > 10) grid[lon * 181 + lat + 90] = Math.min(100, Math.max(0, value));
   }
+  // The row at 89° south is sound, so it stands in for the pole.
+  for (let i = 0; i < grid.length; i += 181) grid[i] = grid[i + 1];
   return { grid, valid };
 }
 

@@ -1,4 +1,11 @@
-# propotrack
+<p align="center"><img src="docs/logo.svg" width="128" height="128" alt="Propotrack logo"></p>
+<h1 align="center">Propotrack</h1>
+<p align="center">HF propagation map in the browser · <a href="https://propo.yl3ask.radio">Open the map</a></p>
+<p align="center">
+  <b>Propotrack</b> ·
+  <a href="https://github.com/skakri/FT8YL">FT8YL</a> ·
+  <a href="https://github.com/skakri/digibrig">Digibrig</a>
+</p>
 
 [Propotrack](https://propo.yl3ask.radio) is a browser-based HF propagation map. The map estimates short-path support from a station at a selected frequency and UTC time. Colours represent relative model support. They cannot predict a successful decode.
 
@@ -149,6 +156,11 @@ For updates, run `npm run check` to rebuild and test, then `npx wrangler deploy 
 ## Deployment constraints
 
 [Static requests](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) are free and unlimited. Budget for [100,000 Worker requests/day and 10 ms CPU per invocation](https://developers.cloudflare.com/workers/platform/limits/) and [100,000 KV reads/day, 1,000 writes/day and 1 GB storage](https://developers.cloudflare.com/kv/platform/limits/) shared with other account usage. Check usage under real traffic. The static model should remain usable when the API is unavailable.
+
+## Related projects
+
+- **[FT8YL](https://github.com/skakri/FT8YL)** is an Android app for FT8 and FT4. It can show Propotrack's MUF and Sporadic E on its map.
+- **[Digibrig](https://github.com/skakri/digibrig)** is a router that connects the radio to FT8YL or a computer over the network.
 
 ## License
 

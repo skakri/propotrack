@@ -1,6 +1,8 @@
 <p align="center"><img src="docs/logo.svg" width="128" height="128" alt="Propotrack logo"></p>
 <h1 align="center">Propotrack</h1>
-<p align="center">HF propagation map in the browser · <a href="https://propo.yl3ask.radio">Open the map</a></p>
+<p align="center">
+  HF propagation map in the browser · <a href="https://propo.yl3ask.radio">Open the map</a>
+</p>
 <p align="center">
   <b>Propotrack</b> ·
   <a href="https://github.com/skakri/FT8YL">FT8YL</a> ·

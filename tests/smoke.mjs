@@ -124,6 +124,14 @@ try {
     }, src);
     assert.equal(size, sizes);
   }
+  // Search results and shared links need a description and a picture that loads.
+  const about = (name) =>
+    app.getAttribute(`meta[name="${name}"], meta[property="${name}"]`, "content");
+  assert.ok((await about("description")).length <= 160);
+  const card = new URL(await about("og:image"));
+  assert.equal(card.origin, "https://propo.yl3ask.radio");
+  const preview = await app.request.get(new URL(card.pathname, url).href);
+  assert.equal(preview.headers()["content-type"], "image/png");
   const { installabilityErrors } = await devtools.send("Page.getInstallabilityErrors");
   // Playwright's pages are always incognito, where Chrome never installs.
   assert.deepEqual(

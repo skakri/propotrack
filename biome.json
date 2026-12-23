@@ -8,6 +8,7 @@
       "!!target",
       "!!.wrangler",
       "!!public",
+      "!!docs",
       "!!package-lock.json"
     ]
   },

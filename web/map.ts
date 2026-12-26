@@ -252,12 +252,7 @@ export function chart(
     target.height = pixels.length / (size * 4);
     const bitmap = context(target);
     const image = bitmap.createImageData(size, target.height);
-    for (let i = 0; i < pixels.length; i += 4) {
-      const value = support ? pixels[i] / 255 : 0;
-      const shade = night ? pixels[i + 1] / 255 : 0;
-      image.data.set(tint(value, shade, pixels[i + 2] / 255), i);
-      image.data[i + 3] = pixels[i + 3];
-    }
+    tint(pixels, image.data, support, night);
     bitmap.putImageData(image, 0, 0);
     draw();
     return reachable().length;

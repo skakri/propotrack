@@ -22,14 +22,30 @@ export function parameters({ engine, mhz, width, height, view, shade, drap }: Ra
   return new Float32Array([...model, ...window, width, height, mhz, quiet, ...heard]);
 }
 
-// Map colour for support, night and aurora from 0 to 1. Night lies under the data, so that a colour
-// means the same on both sides of the terminator.
-export function tint(support: number, night: number, aurora: number) {
-  const strength = Math.sqrt(support) * 0.85;
-  const t = Math.max(0, Math.min(1, (support - 0.28) / 0.58));
-  const shade = 1 - night * 0.4;
-  const channel = (base: number, weak: number, strong: number, pink: number) =>
-    ((1 - strength) * base * shade + strength * (weak + (strong - weak) * t)) * (1 - aurora) +
-    pink * aurora;
-  return [channel(49, 240, 40, 208), channel(62, 157, 204, 99), channel(68, 45, 144, 243)];
+// Map colours for support, night and aurora, which run from 0 to 255 in the first three channels.
+// Night lies under the data, so that a colour means the same on both sides of the terminator.
+export function tint(pixels: Uint8Array, out: Uint8ClampedArray, support: boolean, night: boolean) {
+  const [base, weak, strong, pink] = [
+    [49, 62, 68],
+    [240, 157, 45],
+    [40, 204, 144],
+    [208, 99, 243],
+  ];
+  // The base that shows through and the data on top, by support.
+  const under = new Float64Array(256);
+  const over = new Float64Array(3 * 256);
+  for (let v = 0; v < 256; v++) {
+    const strength = Math.sqrt(v / 255) * 0.85;
+    const t = Math.max(0, Math.min(1, (v / 255 - 0.28) / 0.58));
+    under[v] = 1 - strength;
+    for (let c = 0; c < 3; c++) over[3 * v + c] = strength * (weak[c] + (strong[c] - weak[c]) * t);
+  }
+  for (let i = 0; i < pixels.length; i += 4) {
+    const v = support ? pixels[i] : 0;
+    const shade = night ? 1 - (pixels[i + 1] / 255) * 0.4 : 1;
+    const aurora = pixels[i + 2] / 255;
+    for (let c = 0; c < 3; c++)
+      out[i + c] = (under[v] * base[c] * shade + over[3 * v + c]) * (1 - aurora) + pink[c] * aurora;
+    out[i + 3] = pixels[i + 3];
+  }
 }

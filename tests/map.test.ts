@@ -61,12 +61,21 @@ test("a render waits for the one before and skips superseded ones", async () => 
   assert.deepEqual(order, ["first", "third"]);
 });
 test("night darkens the background and not the data", () => {
+  const colour = (...pixel: number[]) => {
+    const out = new Uint8ClampedArray(4);
+    tint(Uint8Array.of(...pixel, 255), out, true, true);
+    return [...out];
+  };
   const shift = (support: number) => {
-    const sum = (night: number) => tint(support, night, 0).reduce((a, b) => a + b);
-    return 1 - sum(1) / sum(0);
+    const sum = (night: number) => colour(support, night, 0).reduce((a, b) => a + b) - 255;
+    return 1 - sum(255) / sum(0);
   };
   assert.ok(Math.abs(shift(0) - 0.4) < 0.01);
-  assert.ok(shift(1) < 0.05, String(shift(1)));
+  assert.ok(shift(255) < 0.05, String(shift(255)));
   // Aurora stays on top of both.
-  assert.deepEqual(tint(1, 1, 1), [208, 99, 243]);
+  assert.deepEqual(colour(255, 255, 255), [208, 99, 243, 255]);
+  // With both layers off only the background is left.
+  const plain = new Uint8ClampedArray(4);
+  tint(Uint8Array.of(255, 255, 0, 255), plain, false, false);
+  assert.deepEqual([...plain], [49, 62, 68, 255]);
 });

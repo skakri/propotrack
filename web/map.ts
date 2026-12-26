@@ -1,6 +1,7 @@
 import { outlines, project, rad, rim } from "./geo";
 import { amount, type Link, outline } from "./heard";
 import { tint } from "./raster";
+import { store } from "./store";
 import type { Frame, Point } from "./types";
 import { spacing, viewport } from "./viewport";
 
@@ -31,12 +32,11 @@ export function chart(
     radius = 1;
   // Keeping the scale of a map that got shorter can push the zoom beyond ten.
   const limit = (value: number) => Math.max(1, Math.min(Math.max(10, zoom), value));
-  zoom = limit(Number(localStorage.getItem("map.zoom")) || 1);
+  zoom = limit(Number(store.getItem("map.zoom")) || 1);
   const fit = () => Math.max(1, Math.min(canvas.clientWidth, canvas.clientHeight) / 2 - 36);
   // How much shorter the open chart makes the map. The saved zoom is for the full height.
   let squeeze = 1;
-  const save = (value: number) =>
-    localStorage.setItem("map.zoom", String(Math.max(1, value / squeeze)));
+  const save = (value: number) => store.setItem("map.zoom", String(Math.max(1, value / squeeze)));
   // Set while the chart opens or closes.
   let follow: (() => void) | undefined;
   let rings = true;

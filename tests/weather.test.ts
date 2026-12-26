@@ -128,3 +128,13 @@ test("a stalled server holds the map up for one timeout, not one per slot", asyn
   assert.ok(performance.now() - start < 4000);
   assert.equal(conditions.flux, undefined);
 });
+
+test("older snapshots stand in while the server has no new ones", async (t) => {
+  const slots = [0, 10, 20, 60].map((age) => `ion/${floor(now, 10) - age * minute}`);
+  serve(t, slots);
+  const found = await weather(now, false, true, signal);
+  assert.equal(found.collected, floor(now, 10) - 3 * hour);
+  assert.deepEqual([found.flux, found.effective], [82, true]);
+  // Sporadic E is too short-lived for that.
+  assert.equal(found.es, undefined);
+});

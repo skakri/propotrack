@@ -25,6 +25,7 @@ import { amount, heardSlot, links } from "./heard";
 import { mapLink, parseLink } from "./links";
 import { flowing } from "./logo";
 import { chart } from "./map";
+import { store } from "./store";
 import type { Frame, Job, Point } from "./types";
 
 createIcons({
@@ -83,7 +84,7 @@ function loading(on: boolean) {
   if (on) flow.play();
   else flow.pause();
 }
-let mhz = Number(localStorage.frequency) || 7.074;
+let mhz = Number(store.getItem("frequency")) || 7.074;
 let now = Date.now(),
   time = now,
   id = 0,
@@ -166,7 +167,7 @@ function tune(value: number, save = true, wait = false) {
   mhz = Math.max(1.8, Math.min(30, value || 7.074));
   mhz = Number(mhz.toFixed(3));
   frequency.value = mhz.toFixed(3);
-  if (save) localStorage.frequency = frequency.value;
+  if (save) store.setItem("frequency", frequency.value);
   dial.value = String(mhz);
   const [closest] = nearest(mhz);
   for (const [band] of bands) el(`b${band}`).setAttribute("aria-pressed", String(band === closest));
@@ -295,13 +296,13 @@ function repaint() {
 for (const layer of ["support", "night", "aurora", "es", "heard", "rings"]) {
   const toggle = input(layer);
   const key = `map.layer.${layer}`;
-  const saved = localStorage.getItem(key);
+  const saved = store.getItem(key);
   if (saved === "true" || saved === "false") toggle.checked = saved === "true";
   toggle.onchange = () => {
     if (layer === "aurora" || layer === "es") request();
     else if (layer === "heard") void refreshHeard();
     else repaint();
-    localStorage.setItem(key, String(toggle.checked));
+    store.setItem(key, String(toggle.checked));
   };
 }
 // Optional station details for the chance of being heard. They never leave the browser.
@@ -310,9 +311,9 @@ const gear = ["watts", "txMode", "antenna", "antennaHeight", "wireLength"].map((
 );
 for (const field of gear) {
   const key = `station.${field.id}`;
-  field.value = localStorage.getItem(key) || field.value;
+  field.value = store.getItem(key) || field.value;
   field.oninput = () => {
-    localStorage.setItem(key, field.value);
+    store.setItem(key, field.value);
     recolour(field instanceof HTMLInputElement);
   };
 }
@@ -326,7 +327,7 @@ function myStation(): Station {
 // The station to colour the map and chart by, or nothing for path support.
 function shading() {
   const mine = myStation();
-  return localStorage.getItem("map.mode") === "chance" && mine.watts ? mine : undefined;
+  return store.getItem("map.mode") === "chance" && mine.watts ? mine : undefined;
 }
 // What the map was last requested for.
 let shaded: string | undefined;
@@ -349,11 +350,11 @@ function recolour(typing = false) {
   else if (frame?.id === id) showPath(frame);
 }
 el("bySupport").onclick = () => {
-  localStorage.setItem("map.mode", "support");
+  store.setItem("map.mode", "support");
   recolour();
 };
 el("byChance").onclick = () => {
-  localStorage.setItem("map.mode", "chance");
+  store.setItem("map.mode", "chance");
   recolour();
   if (shading()) return;
   // The colours follow as soon as the power is known.
@@ -379,7 +380,8 @@ function showBasis() {
   if (!frame || frame.id !== id) return;
   const old = saved(frame.collected, Date.now(), navigator.onLine);
   text("status", frame.pending ? "Refining…" : (old ?? basis(frame, time)));
-  if (!pinned && offset.valueAsNumber === 0) text("mode", old ? "Saved data" : "Live");
+  if (!pinned && offset.valueAsNumber === 0)
+    text("mode", old ? (frame.collected ? "Saved data" : "Typical") : "Live");
 }
 window.addEventListener("offline", showBasis);
 window.addEventListener("online", () => {
@@ -493,7 +495,7 @@ function locate(auto: boolean, to?: string) {
       if (token !== locating) return;
       const p = { lat: coords.latitude, lon: coords.longitude };
       const grid = locator(p);
-      localStorage.setItem("lastGpsGrid", grid);
+      store.setItem("lastGpsGrid", grid);
       if (!auto) {
         input("coords").value = `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
       } else if (waitingForLocation || grid !== homeGrid) {
@@ -517,8 +519,8 @@ el("settings").onsubmit = (e) => {
     return;
   }
   locating++;
-  if (input("remember").checked) localStorage.station = input("coords").value;
-  else localStorage.removeItem("station");
+  if (input("remember").checked) store.setItem("station", input("coords").value);
+  else store.removeItem("station");
   map.magnify(0);
   const entered = input("coords").value.trim().toUpperCase();
   center(p, entered.includes(",") ? locator(p) : entered);
@@ -663,10 +665,10 @@ let warningTimer = 0;
 function openLink() {
   locating++;
   const { state, invalid } = parseLink(new URL(location.href));
-  const savedValue = (localStorage.station ?? "").trim().toUpperCase();
+  const savedValue = (store.getItem("station") ?? "").trim().toUpperCase();
   const saved = station(savedValue);
   const linked = station(state.grid ?? "");
-  const lastGrid = localStorage.getItem("lastGpsGrid") ?? "";
+  const lastGrid = store.getItem("lastGpsGrid") ?? "";
   const cached = /^[A-R]{2}\d{2}[A-X]{2}$/.test(lastGrid) ? station(lastGrid) : undefined;
   const point = linked ?? saved;
   input("remember").checked = !linked && Boolean(saved);
@@ -699,7 +701,7 @@ function openLink() {
       if (token === locating && waitingForLocation) center(demo, "Riga · Demo", destination);
     }, 15000);
   }
-  tune(state.mhz ?? (Number(localStorage.frequency) || 7.074), false);
+  tune(state.mhz ?? (Number(store.getItem("frequency")) || 7.074), false);
   timeline();
   clearTimeout(warningTimer);
   el("invalid").hidden = invalid.length === 0;

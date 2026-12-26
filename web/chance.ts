@@ -1,7 +1,7 @@
 import { bands, nearest } from "./bands.ts";
 
 // Chance that a typical multiband WSPR receiver near the destination decodes the station at least
-// once in ten minutes. Fitted to 1.7 million heard and unheard pairs from 22 November to
+// once in ten minutes. Fitted to 590,000 heard and unheard pairs from 22 November to
 // 21 December 2026 and checked on receivers left out of the fit. See "Chance of being heard" in the README.
 export type Station = {
   watts?: number;

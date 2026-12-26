@@ -156,13 +156,24 @@ async function grid<T>(
 // The newest snapshot also serves forecasts and carries a week of flux history. Without a
 // connection the last one received stands in. The model fades its corrections with age.
 async function newest(now: number, signal: AbortSignal): Promise<Ionosphere | undefined> {
+  const deadline = Date.now() + patience;
   const found = await grid("ion", 10, now, ionosphere, signal);
   if (found) {
     void (async () => set("ionosphere", found))().catch(() => {});
     return found;
   }
-  const last = await (async () => get<Ionosphere>("ionosphere"))().catch(() => undefined);
-  return last && last.time <= now ? { ...last, es: undefined } : undefined;
+  const kept = await (async () => get<Ionosphere>("ionosphere"))().catch(() => undefined);
+  const last = kept && kept.time <= now ? { ...kept, es: undefined } : undefined;
+  if (navigator.onLine === false) return last;
+  // The collector may have stopped. The server keeps its snapshots for 30 hours.
+  const slot = Math.floor((now - settling) / (10 * minute)) * 10 * minute;
+  for (const hours of [1, 3, 6, 12, 24]) {
+    const time = slot - hours * 60 * minute;
+    if (last && last.time >= time) break;
+    const older = await read(`ion/${time}`, time, ionosphere, signal, deadline);
+    if (older) return { ...older, es: undefined };
+  }
+  return last;
 }
 
 const isLive = (time: number, now: number) => time > now - 10 * minute;

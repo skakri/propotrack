@@ -57,7 +57,8 @@ export function mergeKp(table: Kp[], storms: Warning[], hp: Reading[], now: numb
       return observed === "observed" && age >= 0 && age < 180 * minute;
     });
   const live = hp
-    .filter(({ time, kp }) => time <= now && now - time < 180 * minute && kp >= 0)
+    // NOAA lists a finished interval a little late, so its first half hour is over three hours old.
+    .filter(({ time, kp }) => time <= now && now - time < 240 * minute && kp >= 0)
     .reverse()
     .flatMap(({ time, kp }, i, all): Kp[] => {
       const time_tag = new Date(time).toISOString().slice(0, 19);

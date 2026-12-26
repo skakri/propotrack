@@ -115,11 +115,17 @@ test("the live value is the higher of the last two half hours, across a 3 h boun
   assert.equal(planetary(rows, at("24T19:29"))?.observed, "Hp30");
   assert.equal(planetary(rows, at("24T19:30"))?.kp, 4.67);
 });
+test("half hours stand in for an interval that NOAA has not listed yet", () => {
+  const table = forecast.filter(({ time_tag }) => !time_tag.startsWith("2026-12-24T15"));
+  const hp = { datetime: ["2026-12-24T15:00:00Z", "2026-12-24T17:30:00Z"], Hp30: [5, 2] };
+  const rows = JSON.stringify(mergeKp(table, [], readings(hp), at("24T18:20")));
+  assert.equal(planetary(rows, at("24T15:10"))?.kp, 5);
+});
 test("missing, stale or malformed readings leave NOAA's values", () => {
   const now = at("24T18:20");
   const plain = mergeKp(forecast, [], [], now);
   assert.equal(plain.length, forecast.length);
-  const old = { datetime: ["2026-12-24T15:00:00Z"], Hp30: [6] };
+  const old = { datetime: ["2026-12-24T14:00:00Z"], Hp30: [6] };
   assert.deepEqual(mergeKp(forecast, [], readings(old), now), plain);
   const odd = { datetime: ["2026-12-24T18:00:00Z"], Hp30: [-1] };
   assert.deepEqual(mergeKp(forecast, [], readings(odd), now), plain);

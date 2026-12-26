@@ -52,7 +52,9 @@ try {
     });
     await page.goto("http://127.0.0.1:4193/#grid=KO26&band=40m");
     const ready = () =>
-      page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
+      page.waitForFunction(() =>
+        document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
+      );
     const renderer = () => page.textContent("#renderer");
     await ready();
     const worker = page.workers().find((w) => w.url().includes("render-"));

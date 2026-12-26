@@ -17,7 +17,9 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const ready = () =>
-    page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
+    page.waitForFunction(() =>
+      document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
+    );
   const url = process.env.MAP_URL ?? "http://127.0.0.1:4173";
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await mobile.addInitScript(() => {
@@ -39,7 +41,7 @@ try {
   assert.deepEqual(await mobile.evaluate(() => window.jobs), []);
   await mobile.evaluate(() => window.resolveLocation());
   await mobile.waitForFunction(() =>
-    document.querySelector("#status").textContent.startsWith("CCIR"),
+    document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
   );
   assert.deepEqual(await mobile.evaluate(() => window.jobs), [51.5]);
   assert.equal(await mobile.inputValue("#frequency"), "21.074");
@@ -47,7 +49,7 @@ try {
   assert.equal(await mobile.evaluate(() => localStorage.lastGpsGrid), grid);
   await mobile.reload();
   await mobile.waitForFunction(() =>
-    document.querySelector("#status").textContent.startsWith("CCIR"),
+    document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
   );
   assert.equal(await mobile.innerText("#locator"), `${grid} · Last`);
   await mobile.evaluate(() => window.resolveLocation(51.501));
@@ -110,7 +112,9 @@ try {
   };
   const picture = (visitor) => visitor.evaluate(() => document.querySelector("#logo").toDataURL());
   const shown = (visitor) =>
-    visitor.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
+    visitor.waitForFunction(() =>
+      document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
+    );
   const waiting = await unanswered();
   await waiting.waitForFunction(
     () => getComputedStyle(document.querySelector("#still")).visibility === "hidden",
@@ -199,6 +203,19 @@ try {
   await header.click("h1 a");
   await header.waitForURL((address) => address.pathname === "/" && !address.hash);
   await header.close();
+  // The map also starts in a browser that blocks site data.
+  const strict = await browser.newPage();
+  strict.on("pageerror", (error) => errors.push(error.message));
+  await strict.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("denied", "SecurityError");
+      },
+    });
+  });
+  await strict.goto(`${url}#grid=KO26&band=40m`);
+  await shown(strict);
+  await strict.close();
   const impatient = await unanswered({ reducedMotion: "reduce" });
   assert.ok(await impatient.isVisible("#still"));
   const blank = await picture(impatient);
@@ -281,7 +298,9 @@ try {
     });
   await scrub.goto(`${url}#grid=KO26&band=40m`);
   const settled = () =>
-    scrub.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
+    scrub.waitForFunction(() =>
+      document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
+    );
   await settled();
   for (const minutes of ["-600", "-300", "240", "900"]) {
     await scrub.locator("#offset").fill(minutes);
@@ -311,7 +330,9 @@ try {
   }
   // Pinching zooms the map around the fingers and never counts as a tap.
   const drawn = () =>
-    touch.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
+    touch.waitForFunction(() =>
+      document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
+    );
   await drawn();
   // Chrome drops touches for about half a second after these steps, and the map is ready sooner.
   await touch.waitForTimeout(800);
@@ -376,7 +397,7 @@ try {
   });
   await live.goto(`${url}#grid=KO26&band=40m`);
   await live.waitForFunction(() =>
-    document.querySelector("#status").textContent.startsWith("CCIR"),
+    document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
   );
   const image = () => live.evaluate(() => document.querySelector("#map").toDataURL());
   const plain = await image();
@@ -403,7 +424,9 @@ try {
   tall.on("pageerror", (error) => errors.push(error.message));
   await tall.goto(`${url}#grid=KO26&band=40m`);
   const calm = () =>
-    tall.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
+    tall.waitForFunction(() =>
+      document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
+    );
   await calm();
   const plot = () => tall.locator("#map").boundingBox();
   const radius = () => tall.getAttribute("#map", "data-radius");
@@ -500,7 +523,7 @@ try {
   const pressed2 = () => mine.innerText('#modes [aria-pressed="true"]');
   const settledMap = async () => {
     await mine.waitForFunction(() =>
-      document.querySelector("#status").textContent.startsWith("CCIR"),
+      document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
     );
     await mine.waitForFunction(
       () => document.querySelectorAll("#matrix button:enabled").length === 490,
@@ -730,7 +753,8 @@ try {
   await page.keyboard.press("Escape");
   await page.click("#now");
   await ready();
-  assert.equal(await page.textContent("#mode"), "Live");
+  // The test server has no data.
+  assert.match(await page.textContent("#mode"), /^(Live|Typical)$/);
   await page.goto(`${site}?grid=IO91wm&band=30m`);
   await ready();
   assert.equal(await page.innerText("#locator"), "IO91WM");

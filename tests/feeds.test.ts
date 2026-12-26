@@ -120,7 +120,7 @@ test("range rings get closer with zoom, and labels always sit on a ring", () => 
 test("saved data is named with its age, and never passes for live", () => {
   const hour = 60 * minute;
   assert.equal(saved(time - 30 * minute, time, true), undefined);
-  assert.equal(saved(undefined, time, true), undefined);
+  assert.equal(saved(undefined, time, true), "No recent data · typical conditions");
   assert.equal(saved(time - 2 * hour, time, true), "Old data 04:00 UTC");
   assert.equal(saved(time - 5 * minute, time, false), "Offline · data 05:55 UTC");
   assert.equal(saved(time - 30 * hour, time, false), "Offline · data 19 Dec 00:00 UTC");

@@ -28,6 +28,7 @@ import { mapLink, parseLink } from "./links";
 import { flowing } from "./logo";
 import { chart } from "./map";
 import { store } from "./store";
+import { suggest } from "./suggest";
 import type { Frame, Job, Point } from "./types";
 
 createIcons({
@@ -569,7 +570,9 @@ to.onchange = () => {
   if (!code) return;
   const point = station(code);
   if (!point) {
-    to.setCustomValidity("Enter a grid such as JO62, or latitude and longitude.");
+    to.setCustomValidity(
+      "Choose a place from the list, or enter a grid such as JO62 or latitude and longitude.",
+    );
     // The message takes the focus, which would undo leaving the field.
     if (document.activeElement === to) to.reportValidity();
     return;
@@ -584,6 +587,15 @@ to.onchange = () => {
   destination = label;
   to.blur();
 };
+suggest(to, el("toPlaces"), ({ grid }) => {
+  to.value = grid;
+  to.setCustomValidity("");
+  to.dispatchEvent(new Event("change"));
+});
+suggest(input("coords"), el("coordsPlaces"), ({ label, grid }) => {
+  input("coords").value = grid;
+  text("locationHint", `${label} · ${grid}`);
+});
 
 let locating = 0;
 function locate(auto: boolean, to?: string) {
@@ -619,7 +631,10 @@ el("settings").onsubmit = (e) => {
   e.preventDefault();
   const p = station(input("coords").value);
   if (!p) {
-    text("locationHint", "Enter a 4 or 6 character locator or valid coordinates.");
+    text(
+      "locationHint",
+      "Choose a place from the list, or enter a 4 or 6 character grid or coordinates.",
+    );
     return;
   }
   locating++;

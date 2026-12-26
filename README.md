@@ -41,11 +41,17 @@ Reload the map after collection. For frontend development alone, `npm run dev` s
 
 ## Opening the map
 
-Open at **Now** and the last selected frequency. Centre on a saved station or request browser location on first use. The browser caches only the last six-character GPS grid for automatic startup. When no saved or linked station takes priority, the map opens at the grid centre marked Last while GPS updates. A fix in the same grid keeps that centre and preserves the view. If GPS fails, the last grid stays visible or the map opens in Riga demo mode when no grid is cached. Select the station button to enter a Maidenhead locator or coordinates. Keep coordinates in the browser. Only remember a station when the user chooses to save it.
+Open at **Now** and the last selected frequency. Centre on a saved station or request browser location on first use. The browser caches only the last six-character GPS grid for automatic startup. When no saved or linked station takes priority, the map opens at the grid centre marked Last while GPS updates. A fix in the same grid keeps that centre and preserves the view. If GPS fails, the last grid stays visible or the map opens in Riga demo mode when no grid is cached. Select the station button to enter a place, Maidenhead locator or coordinates. Keep coordinates in the browser. Only remember a station when the user chooses to save it.
 
-Use an azimuthal equidistant view with distance rings, bearings, coastlines and day/night shading. Show the selected frequency in MHz with band presets, a slider and precise numeric entry. A second slider spans −24 h to +24 h with a **Now** button, explicit UTC date and time, and source freshness. Click the map or press the crosshair in the header and type a grid or coordinates to select one. Selecting a destination shows bearing, range, limiting MUF, loss and hop count for the selected mode.
+Use an azimuthal equidistant view with distance rings, bearings, coastlines and day/night shading. Show the selected frequency in MHz with band presets, a slider and precise numeric entry. A second slider spans −24 h to +24 h with a **Now** button, explicit UTC date and time, and source freshness. Click the map or press the crosshair in the header and type a place, grid or coordinates to select one. Selecting a destination shows bearing, range, limiting MUF, loss and hop count for the selected mode.
 
 The browser remembers short-path support, day and night, aurora, Sporadic E and range ring settings across visits. Shared links keep the viewer’s layer preferences.
+
+### Finding a place
+
+Both fields accept a place name, such as `kekava` or `springfield, us`, and offer matches with their grids. The list has about 43,000 places from [GeoNames](https://www.geonames.org/): those over 10,000 people, capitals and regional seats, with English names and local names in Latin letters. It is downloaded when a field first gets the focus and searched in the browser, so nothing typed leaves the device. The service worker does not save it, so place search works offline only while the browser still has its copy. Grids and coordinates always work.
+
+To renew `data/places.txt`, unpack `cities5000.zip` and `alternateNamesV2.zip` from the [GeoNames export](https://download.geonames.org/export/dump/) into a folder with `admin1CodesASCII.txt` and `countryInfo.txt`, then run `node --experimental-strip-types tools/places.mjs <folder>`.
 
 ### Sharing a view
 

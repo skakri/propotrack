@@ -8,7 +8,8 @@ function offline() {
     name: "offline",
     apply: "build" as const,
     closeBundle() {
-      const skip = /^(sw\.js|_headers|.*\.png)$/;
+      // The places are downloaded when someone first looks for one.
+      const skip = /^(sw\.js|_headers|.*\.png|places-.*\.txt)$/;
       const files = readdirSync("dist", { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile() && !skip.test(entry.name))
         .map((entry) => `${entry.parentPath}/${entry.name}`.slice("dist".length))

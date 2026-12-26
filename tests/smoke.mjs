@@ -263,6 +263,64 @@ try {
   await typed.click("#dismiss");
   assert.equal(await typed.inputValue("#to"), "");
   await typed.close();
+  // Places are downloaded once, when a field first gets the focus, and always chosen from a list.
+  const finder = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  finder.on("pageerror", (error) => errors.push(error.message));
+  let downloads = 0;
+  let broken = true;
+  await finder.route(/places-.*\.txt$/, (route) => {
+    downloads++;
+    return broken ? route.abort() : route.continue();
+  });
+  await finder.goto(`${url}#grid=KO26&band=40m`);
+  await shown(finder);
+  assert.equal(downloads, 0);
+  const offers = (id, words) =>
+    finder.waitForFunction(
+      ([id, words]) => document.querySelector(id).textContent.includes(words),
+      [id, words],
+    );
+  await finder.click("#target");
+  await finder.fill("#to", "sigul");
+  await offers("#toPlaces", "Place search unavailable");
+  await finder.fill("#to", "");
+  await finder.keyboard.press("Escape");
+  await finder.evaluate(() => document.activeElement.blur());
+  broken = false;
+  await finder.click("#target");
+  await finder.fill("#to", "springfield, us");
+  await offers("#toPlaces", "Springfield, Illinois, United States EM59ET");
+  assert.equal(
+    await finder.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    true,
+  );
+  // The first press only shows which place the second one takes.
+  await finder.press("#to", "Enter");
+  assert.equal(await finder.inputValue("#to"), "springfield, us");
+  assert.equal(await finder.locator('#toPlaces [aria-selected="true"]').count(), 1);
+  await finder.fill("#to", "sigul");
+  await finder.click("#toPlaces li");
+  await finder.waitForSelector("#path:visible");
+  assert.match(await finder.innerText("#path"), /^KO27KD/);
+  assert.equal(await finder.inputValue("#to"), "KO27KD");
+  assert.ok(await finder.isHidden("#toPlaces"));
+  assert.notEqual(await finder.evaluate(() => document.activeElement.id), "to");
+  await finder.click("#station");
+  await finder.fill("#coords", "wien, austria");
+  await offers("#coordsPlaces", "Wien (Vienna), Austria JN88EF");
+  // Escape closes the list and then the dialog.
+  await finder.press("#coords", "Escape");
+  assert.ok(await finder.isHidden("#coordsPlaces"));
+  assert.ok(await finder.isVisible("#settings"));
+  await finder.fill("#coords", "wien, austria");
+  await finder.press("#coords", "ArrowDown");
+  await finder.press("#coords", "Enter");
+  assert.equal(await finder.inputValue("#coords"), "JN88EF");
+  assert.match(await finder.innerText("#locationHint"), /Vienna/);
+  await finder.click("#settings .primary");
+  assert.equal(await finder.innerText("#locator"), "JN88EF");
+  assert.equal(downloads, 2);
+  await finder.close();
   // The map also starts in a browser that blocks site data.
   const strict = await browser.newPage();
   strict.on("pageerror", (error) => errors.push(error.message));

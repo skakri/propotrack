@@ -48,9 +48,9 @@
           id="to"
           type="search"
           aria-label="Destination"
-          placeholder="Grid or lat, lon"
+          placeholder="Place or grid"
           autocomplete="off"
-          autocapitalize="characters"
+          autocapitalize="off"
           spellcheck="false"
           enterkeyhint="go"
         >
@@ -58,6 +58,7 @@
       <button type="button" id="share" aria-label="Share map" title="Share map">
         <i data-lucide="link-2"></i><span>Share</span>
       </button>
+      <div id="toPlaces" class="places" hidden></div>
     </header>
     <main>
       <section id="plot" class="loading" aria-label="Propagation map">
@@ -281,12 +282,15 @@
           <i data-lucide="locate-fixed"></i> Use my location
         </button>
         <label
-          >Maidenhead grid or latitude, longitude<input
+          >Place, Maidenhead grid or latitude, longitude<input
             id="coords"
             required
-            placeholder="KO26 or 56.95, 24.10"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Riga, KO26 or 56.95, 24.10"
           ></label
         >
+        <div id="coordsPlaces" class="places" hidden></div>
         <label>Remember station<input id="remember" type="checkbox"></label>
         <button class="primary" type="submit">Set station</button>
       </form>

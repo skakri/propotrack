@@ -67,6 +67,33 @@ try {
   await mobile.evaluate(() => window.denyLocation());
   await mobile.waitForFunction(() => window.jobs.length > 0);
   assert.equal(await mobile.innerText("#locator"), "Riga · Demo");
+  // A click asks for the map at once. Dragging a slider waits until it rests.
+  const sentBy = await mobile.evaluate(async () => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const count = async (change) => {
+      await wait(200);
+      window.jobs.length = 0;
+      change();
+      await wait(30);
+      const soon = window.jobs.length;
+      await wait(200);
+      return [soon, window.jobs.length];
+    };
+    const drag = (id) => () => {
+      const slider = document.querySelector(id);
+      for (let i = 0; i < 5; i++) {
+        slider.stepUp();
+        slider.dispatchEvent(new Event("input"));
+      }
+    };
+    return {
+      band: await count(() => document.querySelector("#b20").click()),
+      time: await count(drag("#offset")),
+      now: await count(() => document.querySelector("#now").click()),
+      dial: await count(drag("#dial")),
+    };
+  });
+  assert.deepEqual(sentBy, { band: [1, 1], time: [0, 1], now: [1, 1], dial: [0, 1] });
   await mobile.close();
   // Nobody has answered the location question yet.
   const unanswered = async (options = {}) => {

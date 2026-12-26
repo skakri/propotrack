@@ -14,7 +14,8 @@ function context(canvas: HTMLCanvasElement) {
 export function chart(
   canvas: HTMLCanvasElement,
   select: (pick?: number[]) => void,
-  refine: () => void,
+  // `settled` after a click, when no further movement follows.
+  refine: (settled?: boolean) => void,
 ) {
   const ctx = context(canvas);
   const raster = document.createElement("canvas");
@@ -289,7 +290,7 @@ export function chart(
         if (follow !== step) return;
         follow = undefined;
         step();
-        refine();
+        refine(true);
       });
   }
   function keep(before: number) {
@@ -343,7 +344,7 @@ export function chart(
       }
       zoomTo(next);
       gliding = t < 1 ? requestAnimationFrame(frame) : 0;
-      if (!gliding) refine();
+      if (!gliding) refine(true);
     };
     gliding = requestAnimationFrame(frame);
   }

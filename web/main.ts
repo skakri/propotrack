@@ -105,7 +105,7 @@ const map = chart(
     updatePanel(true);
     request();
   },
-  () => request(true),
+  (settled) => request(true, !settled),
 );
 const panel = forecast(
   (frequency, hour) => {
@@ -122,14 +122,18 @@ const panel = forecast(
     request();
   },
 );
-let started = false;
+// Whether a job is due without waiting.
+let urgent = false;
 // The part of the map in the last job, unless another job is due.
 let sent: string | undefined;
 const part = () => JSON.stringify([map.visible()]);
-function request(moving = false) {
-  // Loading the coastline or resizing can leave the view as it was.
-  if (moving && sent === part()) return;
+// Dragging and typing wait until they rest. Clicks do not.
+function request(moving = false, wait = moving) {
+  // An urgent job takes the newest view anyway. Loading the coastline or resizing can leave the view
+  // as it was.
+  if (moving && (urgent || sent === part())) return;
   sent = undefined;
+  urgent = false;
   id++;
   clearTimeout(timer);
   esPath.disabled = true;
@@ -138,10 +142,10 @@ function request(moving = false) {
   if (!moving) el("path").hidden = true;
   panel.mark(nearest(mhz)[1], offset.valueAsNumber / 60);
   shaded = JSON.stringify(shading());
-  // Wait for the slider to rest, but not for the first map.
-  const rest = started ? 90 : 0;
+  urgent = !wait;
+  const rest = wait ? 90 : 0;
   timer = window.setTimeout(() => {
-    started = true;
+    urgent = false;
     sent = part();
     const job: Job = {
       ...home,
@@ -158,7 +162,7 @@ function request(moving = false) {
   }, rest);
 }
 
-function tune(value: number, save = true) {
+function tune(value: number, save = true, wait = false) {
   mhz = Math.max(1.8, Math.min(30, value || 7.074));
   mhz = Number(mhz.toFixed(3));
   frequency.value = mhz.toFixed(3);
@@ -167,7 +171,7 @@ function tune(value: number, save = true) {
   const [closest] = nearest(mhz);
   for (const [band] of bands) el(`b${band}`).setAttribute("aria-pressed", String(band === closest));
   showHeard();
-  request();
+  request(false, wait);
 }
 
 for (const [band, f] of bands) {
@@ -178,8 +182,8 @@ for (const [band, f] of bands) {
   el("bands").append(button);
 }
 frequency.onchange = () => tune(frequency.valueAsNumber);
-dial.oninput = () => tune(dial.valueAsNumber);
-function timeline() {
+dial.oninput = () => tune(dial.valueAsNumber, true, true);
+function timeline(wait = false) {
   const delta = offset.valueAsNumber;
   time = now + delta * minute;
   text("anchor", pinned ? "Pinned" : "Now");
@@ -199,9 +203,9 @@ function timeline() {
   );
   offset.setAttribute("aria-valuetext", new Date(time).toUTCString());
   void refreshHeard();
-  request();
+  request(false, wait);
 }
-offset.oninput = timeline;
+offset.oninput = () => timeline(true);
 el("now").onclick = () => {
   pinned = false;
   now = Date.now();
@@ -309,7 +313,7 @@ for (const field of gear) {
   field.value = localStorage.getItem(key) || field.value;
   field.oninput = () => {
     localStorage.setItem(key, field.value);
-    recolour();
+    recolour(field instanceof HTMLInputElement);
   };
 }
 function myStation(): Station {
@@ -326,7 +330,7 @@ function shading() {
 }
 // What the map was last requested for.
 let shaded: string | undefined;
-function recolour() {
+function recolour(typing = false) {
   const mine = shading();
   el("bySupport").setAttribute("aria-pressed", String(!mine));
   el("byChance").setAttribute("aria-pressed", String(Boolean(mine)));
@@ -341,7 +345,7 @@ function recolour() {
   };
   hide("antennaHeight", !type || type === "vertical");
   hide("wireLength", type !== "wire");
-  if (JSON.stringify(mine) !== shaded) request();
+  if (JSON.stringify(mine) !== shaded) request(false, typing);
   else if (frame?.id === id) showPath(frame);
 }
 el("bySupport").onclick = () => {

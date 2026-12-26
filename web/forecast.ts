@@ -201,6 +201,8 @@ export function forecast(
     active = undefined;
     focusCell = undefined;
     if (!pick) return fold(false, unfold);
+    // A refresh gives the focus back once the new cell is there.
+    let held = [...cells].find(([, cell]) => cell === document.activeElement)?.[0];
     cells.clear();
     results = [];
     start = now;
@@ -277,13 +279,22 @@ export function forecast(
     worker = task;
     task.postMessage({ home, pick, now, yearly });
     task.onerror = () => {
-      sample.textContent = "Forecast unavailable";
+      // Most likely a release has replaced the file since the page was opened.
+      sample.textContent = "The chart could not load. Reload the page.";
       drawn = undefined;
     };
     task.onmessage = ({ data }: MessageEvent<Prediction>) => {
       if (task !== worker) return;
       results.push(data);
       paint(data);
+      const cell = cells.get(held ?? "");
+      if (cell && !cell.disabled) {
+        held = undefined;
+        if (document.activeElement === document.body) {
+          tabStop(cell);
+          cell.focus({ preventScroll: true });
+        }
+      }
       if (yearly ? results.length === cells.size : data.hour === 0) hint();
     };
     return motion;

@@ -486,8 +486,10 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
   text("fluxSource", data.effective ? effective : data.flux ? "Forecast" : "Assumed");
   text("kp", data.kp?.toFixed(2) ?? "—");
   text("kpSource", data.source ?? "Unavailable");
-  text("drap", data.drap ? utc(data.drap) : "—");
-  text("drapSource", data.drap ? (data.absorption ?? "UTC") : "Unavailable");
+  const { drap, absorption } = data;
+  const flares = !absorption ? "Quiet" : absorption.endsWith("late") ? "Late" : "Raised";
+  text("drap", drap ? flares : "—");
+  text("drapSource", drap ? (absorption ?? `${utc(drap)} UTC`) : "Unavailable");
   text(
     "oval",
     input("aurora").checked ? (data.forecast ? `${utc(data.forecast)} UTC` : "Unavailable") : "",
@@ -526,7 +528,7 @@ function showPath(data: Frame) {
           bearing.toFixed(0) +
           "°",
         `Support ${score.toFixed(2)} · ${hops} hop${hops === 1 ? "" : "s"}`,
-        `F2 MUF ${muf.toFixed(1)} MHz · ${loss.toFixed(1)} dB loss`,
+        `F2 MUF ${muf.toFixed(1)} MHz · ${loss.toFixed(1)} dB extra loss`,
         ...(input("es").checked && data.esMuf
           ? [
               `Es MUF ≈ ${Math.round(data.esMuf)} MHz · ${mhz <= data.esMuf ? "possible" : "below dial"}`,

@@ -640,6 +640,38 @@ try {
     await side.close();
   }
 
+  // The refresh every five minutes rebuilds the chart under the focused cell.
+  const keys = await browser.newPage();
+  keys.on("pageerror", (error) => errors.push(error.message));
+  await keys.clock.install();
+  await keys.goto(`${url}#grid=KO26&to=JO62&band=40m`);
+  const complete = () =>
+    keys.waitForFunction(
+      () => document.querySelectorAll("#matrix button:enabled").length === 490,
+      null,
+      { polling: 100 },
+    );
+  await keys.clock.runFor(3000);
+  await complete();
+  const focused = '#matrix [data-band="20"][data-hour="6"]';
+  await keys.focus(focused);
+  await keys.evaluate((id) => {
+    document.querySelector(id).id = "before";
+  }, focused);
+  await keys.clock.runFor(301000);
+  await complete();
+  assert.equal(await keys.locator("#before").count(), 0);
+  assert.ok(await keys.evaluate((id) => document.activeElement?.matches(id), focused));
+  await keys.close();
+  // A release removes the old files. An open page without an offline copy says what helps.
+  const stale = await browser.newPage();
+  await stale.route(/predict-.*\.js$/, (route) => route.fulfill({ status: 404 }));
+  await stale.goto(`${url}#grid=KO26&to=JO62&band=40m`);
+  await stale.waitForFunction(() =>
+    document.querySelector("#sample").textContent.includes("Reload the page"),
+  );
+  await stale.close();
+
   // The beacon whose turn it is changes every ten seconds, without a new calculation.
   const turns = await browser.newPage({ viewport: { width: 1300, height: 900 } });
   turns.on("pageerror", (error) => errors.push(error.message));

@@ -363,12 +363,14 @@
       <p>
         History reconstructs conditions from available snapshots. The live Kp is the half-hourly
         Hp30 index from <a href="https://kp.gfz.de/en/">GFZ Potsdam</a>. Hours ahead use NOAA's
-        predicted Kp, raised while a NOAA storm warning is active, and omit flare absorption.
-        Missing Kp and D-RAP adjustments are skipped. SFI is the effective flux KC2G fits to recent
-        ionosonde data, held at its last value for the hours ahead, then the monthly NOAA
-        prediction, then 120. NOAA GloTEC and GIRO ionosondes adjust the F2 layer where they have
-        data. The adjustment fades over the hours ahead. Violet shows NOAA auroral activity
-        independently.
+        predicted Kp, raised while a NOAA storm warning is active, and omit flare absorption. D-RAP
+        is NOAA's model of absorption by solar flares and proton events: Quiet, Raised or Late when
+        its X-ray data are old. Missing Kp and D-RAP adjustments are skipped. Extra loss is
+        absorption plus 2 dB for each further hop, not the whole loss of the path. SFI is the
+        effective flux KC2G fits to recent ionosonde data, held at its last value for the hours
+        ahead, then the monthly NOAA prediction, then 120. NOAA GloTEC and GIRO ionosondes adjust
+        the F2 layer where they have data. The adjustment fades over the hours ahead. Violet shows
+        NOAA auroral activity independently.
       </p>
       <p>
         After one visit the map also opens offline. It then uses the last data it received and shows

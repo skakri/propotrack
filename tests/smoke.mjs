@@ -556,6 +556,78 @@ try {
   assert.equal(await turn(), "Only at Now");
   await turns.close();
 
+  // The year on the selected path, for the tuned band.
+  const planner = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  planner.on("pageerror", (error) => errors.push(error.message));
+  await planner.clock.setFixedTime(new Date("2026-12-26T12:02:15Z"));
+  // NOAA's forecast of the solar cycle, falling by one a month.
+  await planner.route("**/api/solar", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify(
+        Array.from({ length: 15 }, (_, i) => ({
+          "time-tag": new Date(Date.UTC(2026, 10 + i)).toISOString().slice(0, 7),
+          "predicted_f10.7": 122 - i,
+        })),
+      ),
+    }),
+  );
+  await planner.goto(`${url}#grid=KO26&to=FN30&band=20m`);
+  await planner.click("#yearly");
+  const filled = (count) =>
+    planner.waitForFunction(
+      (count) => document.querySelectorAll("#matrix button:enabled").length === count,
+      count,
+      { timeout: 30000 },
+    );
+  await filled(288);
+  assert.match(await planner.innerText("#chartTitle"), /20m/i);
+  assert.match(
+    await planner.innerText("#sample"),
+    /^Middle of each month · SFI 110–121, NOAA forecast/,
+  );
+  assert.match(
+    await planner.locator('#matrix [data-month="6"][data-hour="20"]').getAttribute("title"),
+    /SFI 115$/,
+  );
+  const months = await planner.evaluate(() =>
+    [...document.querySelectorAll("#matrix .row")].map((label) => label.textContent),
+  );
+  assert.deepEqual(months.slice(0, 3), ["UTC", "Dec", "Jan"]);
+  assert.equal(months.length, 13);
+  const support = (month, hour) =>
+    planner.evaluate(
+      ([month, hour]) =>
+        Number(
+          /Support ([\d.]+)/.exec(
+            document.querySelector(`#matrix [data-month="${month}"][data-hour="${hour}"]`).title,
+          )[1],
+        ),
+      [month, hour],
+    );
+  // 20 m over the North Atlantic closes on December nights and stays open on June evenings.
+  assert.ok((await support(12, 2)) < 0.1);
+  assert.ok((await support(6, 20)) > (await support(12, 20)) + 0.2);
+  const tints = () =>
+    planner.evaluate(() =>
+      [...document.querySelectorAll("#matrix button")].map((c) => c.style.background).join(),
+    );
+  const twenty = await tints();
+  await planner.click("#b40");
+  assert.match(await planner.innerText("#chartTitle"), /40m/i);
+  assert.equal(await planner.locator("#matrix button:enabled").count(), 288);
+  assert.notEqual(await tints(), twenty);
+  // It fits a phone without scrolling sideways.
+  assert.ok(
+    await planner.evaluate(() => {
+      const { scrollWidth, clientWidth } = document.querySelector("#scroll");
+      return scrollWidth <= clientWidth;
+    }),
+  );
+  await planner.click("#daily");
+  await filled(490);
+  await planner.close();
+
   // Opening the chart makes the map shorter. It keeps its scale and the point in the middle.
   const tall = await browser.newPage({ viewport: { width: 1300, height: 900 } });
   tall.on("pageerror", (error) => errors.push(error.message));
@@ -637,7 +709,12 @@ try {
   }
   // A destination that would end up below the shorter map is moved into view.
   await tall.click("#home");
-  await tall.waitForSelector('#map[data-resolution="global"]');
+  // A click during the glide home would stop it halfway.
+  await tall.waitForFunction(() => {
+    const map = document.querySelector("#map");
+    const whole = Math.min(map.clientWidth, map.clientHeight) / 2 - 36;
+    return map.dataset.resolution === "global" && Math.abs(map.dataset.radius - whole) < 0.1;
+  });
   const low = place(await clickAt(0.5, 0.93));
   await still();
   const { width, height } = await plot();

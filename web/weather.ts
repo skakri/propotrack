@@ -210,6 +210,9 @@ export async function weather(
   };
 }
 
+// NOAA's monthly forecast of the solar cycle. It is smoothed, like the index the CCIR maps expect.
+export const cycle = (signal: AbortSignal) => read("solar", Date.now(), solarSeries, signal);
+
 // The same inputs as weather() for every hour of the chart, which spans 24 hours either side of
 // `centre`. The multi-day products are resolved once and each archive comes in one request.
 export async function series(centre: number, signal: AbortSignal) {

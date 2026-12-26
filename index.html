@@ -89,7 +89,11 @@
       </section>
       <section id="forecast" hidden aria-labelledby="chartTitle">
         <div class="forecast-head">
-          <h2 id="chartTitle">Being heard · 48h</h2>
+          <h2 id="chartTitle">Being heard</h2>
+          <fieldset id="spans" aria-label="Period of the chart">
+            <button type="button" id="daily" aria-pressed="true">48 h</button
+            ><button type="button" id="yearly" aria-pressed="false">Year</button>
+          </fieldset>
           <span id="sample"></span>
           <button type="button" aria-label="Clear destination" id="dismiss">
             <i data-lucide="x"></i>
@@ -329,6 +333,11 @@
         column of the chart for every band with contacts. Reports come from
         <a href="https://wspr.live/">wspr.live</a> and
         <a href="https://www.wsprnet.org/">WSPRnet</a> and do not change the model.
+      </p>
+      <p>
+        Year turns the chart into a planner: every hour of the coming twelve months for the tuned
+        band on the selected path. It uses typical conditions for the middle of each month at Kp 2,
+        and the solar flux that NOAA forecasts for it.
       </p>
       <p>
         Beacons shows the 18 stations of the

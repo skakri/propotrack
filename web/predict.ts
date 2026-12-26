@@ -4,12 +4,37 @@ import { toPath } from "./chance";
 import { minute } from "./feeds";
 import { model } from "./model";
 import type { Point } from "./types";
-import { series } from "./weather";
+import { cycle, series } from "./weather";
 
 const ready = init();
-type Query = { home: Point; pick: number[]; now: number };
+type Query = { home: Point; pick: number[]; now: number; yearly: boolean };
+// Nobody knows the weather of a coming month. This is a quiet to normal day.
+const usual = 2;
 globalThis.onmessage = async ({ data }: MessageEvent<Query>) => {
-  const { home, pick, now } = data;
+  const { home, pick, now, yearly } = data;
+  const inspect = (time: number, conditions: Parameters<typeof model>[2]) => {
+    const engine = model(home, time, conditions);
+    const infos = bands.map(([, mhz]) => engine.inspect(pick[0], pick[1], mhz));
+    engine.free();
+    return {
+      scores: infos.map((info) => info[2]),
+      paths: infos.map((info) => toPath(Math.hypot(...pick), info)),
+    };
+  };
+  if (yearly) {
+    const today = new Date();
+    const [predicted] = await Promise.all([cycle(new AbortController().signal), ready]);
+    for (let row = 0; row < 12; row++) {
+      for (let hour = 0; hour < 24; hour++) {
+        const time = Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + row, 15, hour);
+        const month = new Date(time).getUTCMonth() + 1;
+        const flux = predicted?.(time);
+        const result = inspect(time, { flux, kp: usual });
+        postMessage({ month, hour, ...result, kp: usual, flux } satisfies Prediction);
+      }
+    }
+    return;
+  }
   const [conditions] = await Promise.all([series(now, new AbortController().signal), ready]);
   // Draw the live and future columns first, even when the archive is unavailable.
   const order = [...hours.slice(24), ...hours.slice(0, 24).reverse()];
@@ -17,12 +42,8 @@ globalThis.onmessage = async ({ data }: MessageEvent<Query>) => {
     for (let hour = order.shift(); hour !== undefined; hour = order.shift()) {
       const time = now + hour * 60 * minute;
       const { flux, kp, drap, ion } = await conditions(time);
-      const engine = model(home, time, { flux, kp, drap: drap?.grid, ion });
-      const infos = bands.map(([, mhz]) => engine.inspect(pick[0], pick[1], mhz));
-      const scores = infos.map((info) => info[2]);
-      const paths = infos.map((info) => toPath(Math.hypot(...pick), info));
-      engine.free();
-      postMessage({ hour, scores, paths, kp, flux, drap: drap?.valid } satisfies Prediction);
+      const result = inspect(time, { flux, kp, drap: drap?.grid, ion });
+      postMessage({ hour, ...result, kp, flux, drap: drap?.valid } satisfies Prediction);
     }
   }
   await Promise.all(Array.from({ length: 4 }, run));

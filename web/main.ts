@@ -126,6 +126,10 @@ const panel = forecast(
     timeline();
   },
   () => leave(),
+  () => {
+    updatePanel();
+    panel.mark(nearest(mhz)[1], offset.valueAsNumber / 60);
+  },
 );
 function leave() {
   pick = undefined;

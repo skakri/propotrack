@@ -121,6 +121,10 @@ The live value is [Hp30](https://kp.gfz.de/en/) from GFZ Potsdam, a half-hourly 
 
 `/api/heard/<slot>` lists pairs of Maidenhead fields with WSPR contacts in the 20 minutes before the slot, from [wspr.live](https://wspr.live/). One fixed query covers the whole world, takes a fraction of a second and returns about 7 KB. The edge keeps the answer for ten minutes, so visitors never reach wspr.live directly, and nothing is written to KV. A failure is remembered for one minute. Only pairs with at least three stations at each end are returned, without callsigns. The browser picks the links to its own field, which it never sends. A selected path uses the same answer: the readout names the pairs between its two fields on the tuned band, and a dot marks every band with contacts in the Now column of the chart. No reports does not mean a closed band. A visitor costs one Worker request per ten minutes while the layer is on or a path is selected. wspr.live allows free, non-commercial projects.
 
+### Year planner
+
+**Year** in the chart of a selected path shows every UTC hour of the coming twelve months on the tuned band. It uses the monthly CCIR maps with the sun of the 15th, Kp 2 and the solar flux of NOAA's solar cycle forecast for that month, without live corrections. All bands are calculated at once, so tuning only recolours it.
+
 ### Beacons
 
 The 18 beacons of the [NCDXF/IARU International Beacon Project](https://www.ncdxf.org/beacon/) take turns of ten seconds on 14.100, 18.110, 21.150, 24.930 and 28.200 MHz. The optional layer marks them all and highlights the one scheduled on the tuned band, from the published order and the clock of the device. It needs no connection. Some beacons are silent for long periods, so it says "scheduled" and never "on air". A click near a beacon selects its path. `web/beacons.ts` holds the order and places.

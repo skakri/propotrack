@@ -21,6 +21,8 @@ export function nearest(mhz: number) {
 
 export const hours = Array.from({ length: 49 }, (_, i) => i - 24);
 export type Prediction = {
+  // Set in the chart of the year, from 1 for January.
+  month?: number;
   hour: number;
   scores: number[];
   paths: Path[];

@@ -61,6 +61,8 @@ export function forecast(choose: (mhz: number, hour: number) => void, close: () 
   let start = 0;
   // Set while the chart shows the chance of being heard.
   let station: Station | undefined;
+  // Real contacts on this path now, by band. They mark the Now column.
+  let proof: ((mhz: number) => string | undefined) | undefined;
   function paint({ hour, scores, paths, kp, flux, drap }: Prediction) {
     const stamp = date.format(start + hour * 60 * minute);
     const details = `Kp ${kp ?? "unavailable"} · SFI ${flux ?? "120 assumed"} · ${drap ? "D-RAP" : "No D-RAP"}`;
@@ -70,8 +72,10 @@ export function forecast(choose: (mhz: number, hour: number) => void, close: () 
       const support = `Support ${scores[i].toFixed(2)}`;
       const p = station && chance(station, mhz, paths[i]);
       const heard = p === undefined ? "Too close to estimate" : `Heard ${describe(p)}`;
+      const pairs = hour === 0 ? proof?.(mhz) : undefined;
+      cell.classList.toggle("proof", Boolean(pairs));
       cell.style.background = color(station ? chanceShade(p) : scores[i]);
-      cell.title = `${band}m · ${stamp} UTC · ${station ? `${heard} · ` : ""}${support} · ${details}`;
+      cell.title = `${band}m · ${stamp} UTC · ${station ? `${heard} · ` : ""}${support} · ${pairs ? `WSPR now ${pairs} · ` : ""}${details}`;
       cell.ariaLabel = cell.title;
       cell.disabled = false;
     });
@@ -80,6 +84,18 @@ export function forecast(choose: (mhz: number, hour: number) => void, close: () 
     station = next;
     title.textContent = `${station ? "Being heard" : "Path support"} · 48h`;
     results.forEach(paint);
+  };
+  const hint = () => {
+    sample.textContent = `Select a cell to tune the map${matrix.querySelector(".proof") ? " · Dot: WSPR now" : ""}`;
+  };
+  const confirm = (next?: typeof proof) => {
+    const all = (pairs?: typeof proof) => bands.map(([, mhz]) => pairs?.(mhz)).join();
+    if (all(proof) === all(next)) return;
+    proof = next;
+    const present = results.find(({ hour }) => hour === 0);
+    if (!present) return;
+    paint(present);
+    hint();
   };
   // Unfold or fold the chart. Its first columns are calculated in the meantime.
   let folding: { motion: Animation; open: boolean } | undefined;
@@ -190,9 +206,9 @@ export function forecast(choose: (mhz: number, hour: number) => void, close: () 
       if (task !== worker) return;
       results.push(data);
       paint(data);
-      if (data.hour === 0) sample.textContent = "Select a cell to tune the map";
+      if (data.hour === 0) hint();
     };
     return motion;
   };
-  return { mark, show, by };
+  return { mark, show, by, confirm };
 }

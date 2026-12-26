@@ -119,7 +119,7 @@ The live value is [Hp30](https://kp.gfz.de/en/) from GFZ Potsdam, a half-hourly 
 
 ### Heard now
 
-`/api/heard/<slot>` lists pairs of Maidenhead fields with WSPR contacts in the 20 minutes before the slot, from [wspr.live](https://wspr.live/). One fixed query covers the whole world, takes a fraction of a second and returns about 7 KB. The edge keeps the answer for ten minutes, so visitors never reach wspr.live directly, and nothing is written to KV. A failure is remembered for one minute. Only pairs with at least three stations at each end are returned, without callsigns. The browser picks the links to its own field, which it never sends. A visitor costs one Worker request per ten minutes while the layer is on. wspr.live allows free, non-commercial projects.
+`/api/heard/<slot>` lists pairs of Maidenhead fields with WSPR contacts in the 20 minutes before the slot, from [wspr.live](https://wspr.live/). One fixed query covers the whole world, takes a fraction of a second and returns about 7 KB. The edge keeps the answer for ten minutes, so visitors never reach wspr.live directly, and nothing is written to KV. A failure is remembered for one minute. Only pairs with at least three stations at each end are returned, without callsigns. The browser picks the links to its own field, which it never sends. A selected path uses the same answer: the readout names the pairs between its two fields on the tuned band, and a dot marks every band with contacts in the Now column of the chart. No reports does not mean a closed band. A visitor costs one Worker request per ten minutes while the layer is on or a path is selected. wspr.live allows free, non-commercial projects.
 
 ### Chance of being heard
 

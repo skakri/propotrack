@@ -633,6 +633,15 @@ label:has(#coords) {
   color: var(--accent);
   box-shadow: inset 0 0 0 1px #ffdb9fb0;
 }
+#matrix button.proof::after {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin: auto;
+  border-radius: 50%;
+  background: white;
+}
 #matrix button:is(:hover, :focus-visible, [aria-current]) {
   outline: 2px solid white;
   z-index: 1;

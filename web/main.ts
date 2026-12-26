@@ -104,6 +104,7 @@ function showDestination() {
 }
 function updatePanel(unfold = false) {
   showDestination();
+  void refreshHeard();
   map.hold(() => panel.show(home, pick, now, pinned, unfold));
 }
 const map = chart(
@@ -261,10 +262,29 @@ function showHeard() {
             : "Unavailable",
   );
   el("heardStatus").title = fields.map((f) => `${f.field} ${amount(f.count)}`).join(", ");
+  if (frame?.id === id) showPath(frame);
+}
+// What WSPR stations achieved between the two fields of the selected path, on every band.
+function proof() {
+  const from = homeGrid.slice(0, 2);
+  const to = destination?.slice(0, 2);
+  if (pinned || !reports || !to || to === from || Date.now() - reports.slot > 60 * minute) {
+    panel.confirm();
+    return [];
+  }
+  const { csv } = reports;
+  const pairs = (mhz: number) => {
+    const link = links(csv, mhz, homeGrid).find(({ field }) => field === to);
+    return link && `${amount(link.count)} pairs`;
+  };
+  panel.confirm(pairs);
+  return offset.valueAsNumber === 0
+    ? [`WSPR now ${from}–${to} · ${pairs(mhz) ?? "no reports"}`]
+    : [];
 }
 async function refreshHeard() {
   const slot = heardSlot(Date.now());
-  const wanted = input("heard").checked && !pinned && offset.valueAsNumber === 0;
+  const wanted = (input("heard").checked || pick) && !pinned && offset.valueAsNumber === 0;
   if (!wanted || document.hidden || asking || reports?.slot === slot || Date.now() < retry)
     return showHeard();
   asking = true;
@@ -472,6 +492,7 @@ function showPath(data: Frame) {
             ]
           : []),
         ...heardChance(data, Math.hypot(...pick)),
+        ...proof(),
       ].join("\n"),
     );
   }

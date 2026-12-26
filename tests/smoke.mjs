@@ -478,6 +478,49 @@ try {
   assert.match(await live.innerText("#heardStatus"), /^No reports · /);
   assert.equal(asked, 1);
   await live.close();
+  // A selected path compares the estimate with the same reports, even with the layer off.
+  const proof = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  proof.on("pageerror", (error) => errors.push(error.message));
+  await proof.route("**/api/heard/*", (route) =>
+    route.fulfill({
+      contentType: "text/csv",
+      body: '7,"JO","KO",12\n14,"JO","KO",31\n14,"FN","KO",31\n',
+    }),
+  );
+  await proof.goto(`${url}#grid=KO26&to=JO62&band=40m`);
+  const says = (line) =>
+    proof.waitForFunction(
+      (line) => document.querySelector("#path").textContent.includes(line),
+      line,
+      { timeout: 10000 },
+    );
+  await says("WSPR now KO–JO · 10–29 pairs");
+  const dots = () =>
+    proof.evaluate(() =>
+      [...document.querySelectorAll("#matrix .proof")].map((c) => [c.dataset.band, c.dataset.hour]),
+    );
+  await proof.waitForSelector("#matrix .proof");
+  assert.deepEqual(await dots(), [
+    ["40", "0"],
+    ["20", "0"],
+  ]);
+  await proof.waitForFunction(() =>
+    document.querySelector("#matrix .proof")?.title.includes("WSPR now 10–29 pairs"),
+  );
+  assert.match(await proof.innerText("#sample"), /Dot: WSPR now/);
+  await proof.click("#b10");
+  await says("WSPR now KO–JO · no reports");
+  // The reports say nothing about another hour, but the chart still has its Now column.
+  await proof.locator("#offset").press("ArrowRight");
+  await proof.waitForFunction(() => !document.querySelector("#path").textContent.includes("WSPR"));
+  assert.equal((await dots()).length, 2);
+  // Contacts within one field are not collected.
+  await proof.click("#target");
+  await proof.fill("#to", "KO33");
+  await proof.press("#to", "Enter");
+  await proof.waitForFunction(() => /^KO33/.test(document.querySelector("#path").textContent));
+  assert.deepEqual(await dots(), []);
+  await proof.close();
 
   // Opening the chart makes the map shorter. It keeps its scale and the point in the middle.
   const tall = await browser.newPage({ viewport: { width: 1300, height: 900 } });

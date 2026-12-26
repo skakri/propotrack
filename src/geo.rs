@@ -117,6 +117,14 @@ pub fn add((s, c): Turn, (a, b): Turn) -> Turn {
 }
 
 impl Ray {
+    // The nearest path within the data for the chance of being heard. See chance.ts.
+    pub fn clamped(&self) -> Self {
+        Self {
+            distance: self.distance.clamp(200.01, 0.999 * RIM),
+            ..*self
+        }
+    }
+
     pub fn turn(&self, f: f64) -> Turn {
         (self.distance * f / R).sin_cos()
     }

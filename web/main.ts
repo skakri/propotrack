@@ -348,10 +348,10 @@ el("byChance").onclick = () => {
 // openLink() makes the first request.
 shaded = JSON.stringify(shading());
 recolour();
-function heardChance({ info, calm }: Frame, km: number) {
+function heardChance({ info }: Frame, km: number) {
   const mine = myStation();
   if (!mine.watts || !info) return [];
-  const path = toPath(km, info, calm);
+  const path = toPath(km, info);
   const p = chance(mine, mhz, path);
   if (p === undefined) return ["Too close to estimate a chance"];
   const gain = Math.round(antenna(mine, mhz, km, path.hops));

@@ -63,7 +63,7 @@ try {
       const region = new Float64Array([lat, lon, 9, 3.4]);
       if (kp > 4) engine.assimilate(1, time, none, none, time, region);
       const t0 = performance.now();
-      const reference = engine.rows(mhz, width, 0, height, oval, window);
+      const reference = engine.rows(mhz, width, 0, height, oval, window, none);
       const wasm = Math.round(performance.now() - t0);
       const times = [];
       let result;
@@ -82,8 +82,6 @@ try {
         if (i % 4 === 0 && delta > 4) bad++;
       }
       // The chance of being heard against chance() at every pixel, with and without flares.
-      const calm = new Engine(lat, lon, month, time, 120, kp, none);
-      if (kp > 4) calm.assimilate(1, time, none, none, time, region);
       const heard = { mean: 0, max: 0, bad: 0, most: 0 };
       if (size < 200) {
         const station = { watts: 100, mode: "FT8", type: "wire", height: 3, length: 20 };
@@ -104,7 +102,7 @@ try {
           const far = Math.min(rim * 0.999, Math.max(200.01, km));
           x *= far / km;
           y *= far / km;
-          const path = toPath(far, engine.inspect(x, y, mhz), calm.inspect(x, y, mhz));
+          const path = toPath(far, engine.inspect(x, y, mhz));
           const expected = scale(chance(station, mhz, path)) * 255;
           const delta = Math.abs(drawn[i * 4] - expected);
           heard.mean += delta / width / height;
@@ -113,7 +111,6 @@ try {
           if (delta > 4) heard.bad++;
         }
       }
-      calm.free();
       rows.push({
         heard,
         width,

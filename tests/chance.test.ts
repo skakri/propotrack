@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { antenna, chance, chanceTable, columns, describe, limit, normal } from "../web/chance.ts";
+import { antenna, chance, chanceTable, colour, describe, limit, scale } from "../web/chance.ts";
 
 const path = (km: number, hops: number, loss: number, muf: number) => ({ km, hops, loss, muf });
 const watts = (dbm: number) => 10 ** (dbm / 10 - 3);
@@ -77,31 +77,24 @@ test("a closed band gets almost no chance, also on short paths", () => {
   assert.ok(at(3.573) > at(7.074) && at(7.074) > at(14.074));
 });
 
-test("the table for the graphics chip gives the same chance", () => {
-  // The same steps as heard() in propagation.wgsl.
-  const read = (table: Float32Array, row: number, x: number) => {
-    const at = Math.min(columns - 1, Math.max(0, x * (columns - 1)));
-    const i = Math.min(columns - 2, Math.floor(at));
-    const start = row * columns + i;
-    return table[start] + (table[start + 1] - table[start]) * (at - i);
-  };
+test("colouring from the table gives the same chance", () => {
   for (const type of [undefined, "wire", "dipole", "beam", "vertical"])
     for (const mhz of [1.84, 7.074, 14.074, 28.074]) {
       const station = { watts: 15, mode: "FT4", type, height: 3, length: 20 };
-      const { table, loss: weight } = chanceTable(station, mhz);
+      const table = chanceTable(station, mhz);
+      assert.ok(table);
       for (const km of [200.01, 900, 2400, 7777, 19990])
         for (const hops of [1, 3, 8])
           for (const loss of [0, 12, 95])
             for (const muf of [2.1, 6.9, 7.2, 25]) {
-              const fair = Math.min(loss, 80);
-              const z =
-                read(table, hops, km / limit.km) +
-                read(table, 0, mhz / muf / limit.ratio) +
-                weight[0] * fair +
-                weight[1] * fair ** 2 -
-                5 * weight[2];
+              const pixel = Uint8Array.of(9, 9, 9, 255);
+              // One pixel at this distance.
+              const view = { left: km / limit.km, top: 0, width: 0, height: 0 };
+              colour(pixel, Float32Array.of(muf, loss, hops, 5), table, mhz, 1, view);
               const p = chance(station, mhz, { km, hops, loss, muf, flare: 5 }) ?? Number.NaN;
-              assert.ok(Math.abs(normal(z) - p) < 0.005, `${type} ${mhz} ${km} ${hops} ${muf}`);
+              const off = Math.abs(pixel[0] - scale(p) * 255);
+              assert.ok(off < 2.5, `${type} ${mhz} ${km} ${hops} ${muf} ${off}`);
+              assert.deepEqual([...pixel.slice(1)], [9, 9, 255]);
             }
     }
 });

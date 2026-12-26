@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Engine, initSync } from "../pkg/propotrack.js";
+import { chance, chanceTable, colour, scale, toPath } from "../web/chance.ts";
+import { rim } from "../web/geo.ts";
 
 initSync({ module: readFileSync("pkg/propotrack_bg.wasm") });
 test("Wasm matches FT8YL at the JavaScript boundary", () => {
@@ -29,8 +31,16 @@ test("D-RAP adds loss and OVATION only changes the aurora channel", () => {
   const quiet = model(new Float32Array());
   const flare = model(new Float32Array(8100).fill(10));
   assert.ok(flare.inspect(500, 200, 7)[4] > quiet.inspect(500, 200, 7)[4]);
-  const base = quiet.rows(7, 3, 1, 2, new Uint8Array(), new Float64Array());
-  const overlay = quiet.rows(7, 3, 1, 2, new Uint8Array(360 * 181).fill(55), new Float64Array());
+  const base = quiet.rows(7, 3, 1, 2, new Uint8Array(), new Float64Array(), new Float32Array());
+  const overlay = quiet.rows(
+    7,
+    3,
+    1,
+    2,
+    new Uint8Array(360 * 181).fill(55),
+    new Float64Array(),
+    new Float32Array(),
+  );
   assert.equal(overlay[6], 216);
   assert.equal(overlay[4], base[4]);
   quiet.free();
@@ -43,7 +53,15 @@ test("aurora blends between NOAA's whole degrees, also across Greenwich", () => 
   // About 0.05° per pixel, centred on the station.
   const strip = (oval: Uint8Array, view: number[], size: number, rows: number) => {
     const engine = new Engine(60, 0, 12, time, 120, 2, new Float32Array());
-    const pixels = engine.rows(7, size, 0, rows, oval, new Float64Array([...view, rows]));
+    const pixels = engine.rows(
+      7,
+      size,
+      0,
+      rows,
+      oval,
+      new Float64Array([...view, rows]),
+      new Float32Array(),
+    );
     engine.free();
     return Array.from({ length: size * rows }, (_, i) => pixels[i * 4 + 2]);
   };
@@ -67,12 +85,48 @@ test("aurora blends between NOAA's whole degrees, also across Greenwich", () => 
 test("rectangular detail tiles match the same pixels on a full-resolution globe", () => {
   const engine = new Engine(56.95, 24.1, 12, Date.UTC(2026, 11, 20, 8), 120, 2, new Float32Array());
   const oval = new Uint8Array();
-  const globe = engine.rows(7.074, 64, 0, 64, oval, new Float64Array());
+  const globe = engine.rows(7.074, 64, 0, 64, oval, new Float64Array(), new Float32Array());
   const window = new Float64Array([-0.5, -0.75, 1, 0.5, 16]);
-  const detail = engine.rows(7.074, 32, 0, 16, oval, window);
+  const detail = engine.rows(7.074, 32, 0, 16, oval, window, new Float32Array());
   for (let row = 0; row < 16; row++) {
     const start = ((row + 8) * 64 + 16) * 4;
     assert.deepEqual(detail.slice(row * 128, (row + 1) * 128), globe.slice(start, start + 128));
+  }
+  engine.free();
+});
+
+test("the map keeps the path of every pixel for the chance of being heard", () => {
+  const drap = Float32Array.from({ length: 8100 }, (_, i) => (i % 90) / 9);
+  const time = Date.UTC(2026, 5, 20, 3);
+  const engine = new Engine(-33.9, 151.2, 6, time, 150, 6, drap);
+  const station = { watts: 50, mode: "FT8", type: "vertical" };
+  const mhz = 14.074;
+  const table = chanceTable(station, mhz);
+  assert.ok(table);
+  for (const view of [
+    { left: -1, top: -1, width: 2, height: 2 },
+    { left: -0.02, top: -0.02, width: 0.04, height: 0.04 },
+  ]) {
+    const size = 48;
+    const paths = new Float32Array(size * size * 4);
+    const window = new Float64Array([view.left, view.top, view.width, view.height, size]);
+    const pixels = engine.rows(mhz, size, 0, size, new Uint8Array(), window, paths);
+    const before = pixels.slice();
+    colour(pixels, paths, table, mhz, size, view);
+    let seen = 0;
+    for (let i = 0; i < size * size; i++) {
+      assert.deepEqual(pixels.slice(4 * i + 1, 4 * i + 4), before.slice(4 * i + 1, 4 * i + 4));
+      if (!pixels[4 * i + 3]) continue;
+      const x = (view.left + (((i % size) + 0.5) * view.width) / size) * rim;
+      const y = -(view.top + ((Math.floor(i / size) + 0.5) * view.height) / size) * rim;
+      const distance = Math.hypot(x, y);
+      const km = Math.min(0.999 * rim, Math.max(200.01, distance));
+      const info = engine.inspect((x * km) / distance, (y * km) / distance, mhz);
+      const p = chance(station, mhz, toPath(km, info)) ?? Number.NaN;
+      assert.ok(Math.abs(pixels[4 * i] - scale(p) * 255) < 2, `${x} ${y}`);
+      seen++;
+    }
+    assert.ok(seen > 1500);
   }
   engine.free();
 });

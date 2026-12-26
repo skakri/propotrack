@@ -13,7 +13,7 @@ pub struct Model {
     pub light: &'static [f64],
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Copy, Default, Debug)]
 pub struct Mode {
     pub support: f64,
     pub muf: f64,
@@ -136,16 +136,17 @@ impl Model {
         flare * flare.sqrt()
     }
 
-    fn vertical(&self, ray: &Ray, turn: Turn, mhz: f64, quiet: f64) -> f64 {
+    // Loss of a vertical crossing with flares and without them.
+    fn vertical(&self, ray: &Ray, turn: Turn, mhz: f64, quiet: f64) -> [f64; 2] {
         let cos = ray.sunlight(turn);
         let mut loss = 0.;
         if cos > DARK {
             loss = quiet * daylight(self.light, cos);
         }
         if self.flares {
-            loss += self.flare(ray.point(turn), mhz);
+            return [loss + self.flare(ray.point(turn), mhz), loss];
         }
-        loss
+        [loss; 2]
     }
 
     // Loss only grows along the path, so a sum above `limit` can stop early.
@@ -157,7 +158,7 @@ impl Model {
         n: usize,
         (s, c): Turn,
         limit: f64,
-    ) -> f64 {
+    ) -> [f64; 2] {
         let hop = ray.distance.max(50.) / n as f64;
         let elevation = (c - R / (R + 300.)).atan2(s);
         let sin = R * elevation.cos() / (R + 90.);
@@ -167,11 +168,15 @@ impl Model {
         let step = ray.turn(1. / n as f64);
         let mut up = ray.turn(offset / n as f64);
         let mut down = ray.turn((1. - offset) / n as f64);
-        let mut loss = 2. * (n - 1) as f64;
+        let mut loss = [2. * (n - 1) as f64; 2];
         for _ in 0..n {
-            loss += secant
-                * (self.vertical(ray, up, mhz, quiet) + self.vertical(ray, down, mhz, quiet));
-            if loss >= limit {
+            let near = self.vertical(ray, up, mhz, quiet);
+            let far = self.vertical(ray, down, mhz, quiet);
+            for i in 0..2 {
+                loss[i] += secant * (near[i] + far[i]);
+            }
+            // Flares only add to it.
+            if loss[1] >= limit {
                 break;
             }
             up = add(up, step);
@@ -180,7 +185,8 @@ impl Model {
         loss
     }
 
-    pub fn best(&self, ray: &Ray, mhz: f64) -> Mode {
+    /// The strongest mode with flares and the strongest one without them.
+    pub fn best(&self, ray: &Ray, mhz: f64) -> [Mode; 2] {
         let quiet = 677.2 * (1. + 0.0037 * self.ion.r12) / ((mhz + 1.2).powf(1.98) + 10.2);
         let middle = ray.turn(0.5);
         let mid = ray.point(middle);
@@ -191,7 +197,7 @@ impl Model {
         let first = ((ray.distance / limit).ceil() as usize).max(1);
         let deciles = self.ion.deciles(mid);
         let disturbance = ramp(self.kp, 4., 9.);
-        let mut best = Mode::default();
+        let mut best = [Mode::default(); 2];
         'modes: for n in first..=8 {
             let hop = ray.distance.max(50.) / n as f64;
             let mut muf = f64::INFINITY;
@@ -209,7 +215,8 @@ impl Model {
                 turn = add(turn, step);
                 muf = muf.min(hop_muf(layer, half));
                 // More reflections can only lower this upper bound.
-                if best.hops != 0 && probability(mhz / muf, deciles) <= best.support {
+                let bound = probability(mhz / muf, deciles);
+                if best.iter().all(|b| b.hops != 0 && bound <= b.support) {
                     continue 'modes;
                 }
                 if disturbance > 0. {
@@ -218,22 +225,25 @@ impl Model {
             }
             let chance = probability(mhz / muf, deciles);
             // The first mode is always reported, so it needs its full loss.
-            let limit = if best.hops == 0 { f64::INFINITY } else { 45. };
-            let loss = self.absorption(ray, mhz, quiet, n, half, limit);
-            if best.hops != 0 && loss >= 45. {
-                continue;
-            }
+            let limit = if best[0].hops == 0 {
+                f64::INFINITY
+            } else {
+                45.
+            };
+            let losses = self.absorption(ray, mhz, quiet, n, half, limit);
             let storm = 1. - disturbance * (0.10 + 0.40 * exposure);
-            let support = chance * (1. - ramp(loss, 30., 45.)) * storm;
-            if best.hops == 0 || support > best.support {
-                best = Mode {
-                    support,
-                    muf,
-                    loss,
-                    hops: n,
-                };
+            for (best, loss) in best.iter_mut().zip(losses) {
+                let support = chance * (1. - ramp(loss, 30., 45.)) * storm;
+                if best.hops == 0 || support > best.support {
+                    *best = Mode {
+                        support,
+                        muf,
+                        loss,
+                        hops: n,
+                    };
+                }
             }
-            if support >= 1. {
+            if best.iter().all(|b| b.support >= 1.) {
                 break;
             }
         }

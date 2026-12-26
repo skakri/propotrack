@@ -22,8 +22,6 @@ export type Frame = {
   view?: Viewport;
   pending: boolean;
   info?: Float64Array;
-  // The same path without flare absorption.
-  calm?: Float64Array;
   flux?: number;
   effective: boolean;
   // When the server collected the newest ionosphere data.

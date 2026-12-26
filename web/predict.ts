@@ -18,14 +18,9 @@ globalThis.onmessage = async ({ data }: MessageEvent<Query>) => {
       const time = now + hour * 60 * minute;
       const { flux, kp, drap, ion } = await conditions(time);
       const engine = model(home, time, { flux, kp, drap: drap?.grid, ion });
-      const flares = drap?.grid.some((f) => f > 0);
-      const calm = flares ? model(home, time, { flux, kp, ion }) : engine;
       const infos = bands.map(([, mhz]) => engine.inspect(pick[0], pick[1], mhz));
       const scores = infos.map((info) => info[2]);
-      const paths = infos.map((info, i) =>
-        toPath(Math.hypot(...pick), info, calm.inspect(pick[0], pick[1], bands[i][1])),
-      );
-      if (flares) calm.free();
+      const paths = infos.map((info) => toPath(Math.hypot(...pick), info));
       engine.free();
       postMessage({ hour, scores, paths, kp, flux, drap: drap?.valid } satisfies Prediction);
     }

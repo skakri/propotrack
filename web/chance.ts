@@ -12,10 +12,10 @@ export type Station = {
 };
 export type Path = { km: number; hops: number; loss: number; muf: number; flare?: number };
 
-// From Engine.inspect(), with and without flares.
-export function toPath(km: number, info: ArrayLike<number>, calm = info): Path {
-  const [, , , muf, loss, hops] = Array.from(calm);
-  return { km, muf, loss, hops, flare: Math.max(0, info[4] - loss) };
+// From Engine.inspect(), which gives the path with flares and then without them.
+export function toPath(km: number, info: ArrayLike<number>): Path {
+  const [, , , , lost, , muf, loss, hops] = Array.from(info);
+  return { km, muf, loss, hops, flare: Math.max(0, lost - loss) };
 }
 // Share of the colour scale, which ends where the check stops supporting higher estimates.
 export const scale = (p: number) => Math.min(1, p / 0.6);
@@ -65,7 +65,7 @@ function interpolate(xs: number[], ys: number[], x: number) {
 }
 
 // Zelen and Severo's approximation, good to 1e-7.
-export function normal(z: number): number {
+function normal(z: number): number {
   if (z < 0) return 1 - normal(-z);
   const t = 1 / (1 + 0.2316419 * z);
   const sum =
@@ -161,6 +161,41 @@ export function chanceTable(station: Station, mhz: number): ChanceTable | undefi
   });
   const [linear, square] = absorption[bands.indexOf(nearest(mhz))];
   return { table, loss: [linear / 10 / spread, square / 100 / spread, 1 / spread] };
+}
+
+// The same steps as heard() in propagation.wgsl, for maps drawn without a graphics chip. Replaces the
+// support of every pixel, using the paths that Engine.rows() found on the way.
+export function colour(
+  pixels: Uint8Array,
+  paths: Float32Array,
+  { table, loss: [linear, square, flare] }: ChanceTable,
+  mhz: number,
+  width: number,
+  view = { left: -1, top: -1, width: 2, height: 2 },
+) {
+  const height = pixels.length / 4 / width;
+  function read(row: number, x: number) {
+    const at = Math.min(1, x) * (columns - 1);
+    const i = Math.min(columns - 2, Math.floor(at));
+    const a = table[row * columns + i];
+    return a + (table[row * columns + i + 1] - a) * (at - i);
+  }
+  for (let i = 0; i < pixels.length; i += 4) {
+    const hops = paths[i + 2];
+    // Outside the map.
+    if (!hops) continue;
+    const x = view.left + (((i / 4) % width) + 0.5) * (view.width / width);
+    const y = view.top + (Math.floor(i / 4 / width) + 0.5) * (view.height / height);
+    const far = Math.max(200.01 / limit.km, Math.min(0.999, Math.sqrt(x * x + y * y)));
+    const fair = Math.min(paths[i + 1], 80);
+    const z =
+      read(hops, far) +
+      read(0, mhz / paths[i] / limit.ratio) +
+      linear * fair +
+      square * fair * fair -
+      flare * paths[i + 3];
+    pixels[i] = Math.round(scale(normal(z)) * 255);
+  }
 }
 
 // Above 60% the check found the estimate too optimistic.

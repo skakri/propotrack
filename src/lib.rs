@@ -107,14 +107,25 @@ impl Engine {
         es::estimate(&self.from.ray(x, y), regions)
     }
 
+    // Position, support, and the MUF, loss and hops of the strongest mode, first with flares and then
+    // without them.
     pub fn inspect(&self, x: f64, y: f64, mhz: f64) -> Vec<f64> {
         let ray = self.from.ray(x, y);
         let p = ray.at(1.);
-        let m = self.model.best(&ray, mhz);
-        vec![p.lat, p.lon, m.support, m.muf, m.loss, m.hops as f64]
+        let [m, calm] = self.model.best(&ray, mhz);
+        let mut info = vec![p.lat, p.lon, m.support];
+        info.extend(
+            [m, calm]
+                .iter()
+                .flat_map(|m| [m.muf, m.loss, m.hops as f64]),
+        );
+        info
     }
 
-    // RGBA channels carry support, night, aurora and coverage for Canvas compositing.
+    // RGBA channels carry support, night, aurora and coverage for Canvas compositing. Unless empty,
+    // `paths` receives MUF, loss and hops without flares and the loss that flares add, for colour()
+    // in chance.ts.
+    #[allow(clippy::too_many_arguments)]
     pub fn rows(
         &self,
         mhz: f64,
@@ -123,7 +134,9 @@ impl Engine {
         end: usize,
         aurora: &[u8],
         window: &[f64],
+        paths: &mut [f32],
     ) -> Vec<u8> {
+        let mut paths = paths.chunks_exact_mut(4);
         // Render arbitrary rectangles in the same projection as the global preview.
         let (left, top, width, height, rows) = match window {
             &[x, y, w, h, count] => (x, y, w, h, count),
@@ -135,6 +148,7 @@ impl Engine {
             for col in 0..size {
                 let x = left + (col as f64 + 0.5) * width / size as f64;
                 let ray = self.from.ray(x * RIM, -y * RIM);
+                let path = paths.next();
                 if ray.distance > RIM {
                     pixels.extend([0; 4]);
                     continue;
@@ -146,7 +160,20 @@ impl Engine {
                     .acos()
                     .to_degrees();
                 let night = ((zenith - 85.) / 20.).clamp(0., 1.);
-                let score = self.model.best(&ray, mhz).support;
+                let modes = self.model.best(&ray, mhz);
+                let score = modes[0].support;
+                if let Some(path) = path {
+                    let near = ray.clamped();
+                    let [live, calm] = if near.distance == ray.distance {
+                        modes
+                    } else {
+                        self.model.best(&near, mhz)
+                    };
+                    let flare = (live.loss - calm.loss).max(0.);
+                    path.copy_from_slice(
+                        &[calm.muf, calm.loss, calm.hops as f64, flare].map(|v| v as f32),
+                    );
+                }
                 pixels.extend([
                     (score * 255.).round() as u8,
                     (night * 255.) as u8,
@@ -197,6 +224,33 @@ mod tests {
             let out = engine.as_ref().unwrap().inspect(v[3], v[4], v[2]);
             for (actual, expected) in out[2..].iter().zip(&v[5..]) {
                 assert!((actual - expected).abs() < 1e-6, "{line}: {out:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn one_look_gives_the_path_with_and_without_flares() {
+        let flare: Vec<f32> = (0..8100).map(|i| (i % 90) as f32 / 3.).collect();
+        for (lat, lon, month, kp) in [
+            (56.95, 24.1, 12, 2.),
+            (-33.9, 151.2, 12, 6.),
+            (0., -78.5, 3, 9.),
+            (70., -160., 6, 4.5),
+        ] {
+            let time = 1797768000000.;
+            let engine = |drap: &[f32]| Engine::new(lat, lon, month, time, 120., kp, drap);
+            let (live, calm) = (engine(&flare), engine(&[]));
+            for i in 0..400 {
+                let (x, y) = (
+                    (i % 20) as f64 * 1390. - 13200.,
+                    (i / 20) as f64 * 1390. - 13200.,
+                );
+                for mhz in [1.84, 7.074, 21.074] {
+                    let (a, b) = (live.inspect(x, y, mhz), calm.inspect(x, y, mhz));
+                    assert_eq!(a[6..], b[3..6]);
+                    assert_eq!(b[6..], b[3..6]);
+                    assert!(a[4] >= a[7] || a[5] != a[8]);
+                }
             }
         }
     }

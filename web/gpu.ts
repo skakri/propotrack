@@ -155,7 +155,15 @@ async function verify(gpu: Accelerator) {
     const oval = new Uint8Array();
     const size = 32;
     const actual = await gpu.render({ engine, oval, mhz: 7.074, width: size, height: size });
-    const expected = engine.rows(7.074, size, 0, size, oval, new Float64Array());
+    const expected = engine.rows(
+      7.074,
+      size,
+      0,
+      size,
+      oval,
+      new Float64Array(),
+      new Float32Array(),
+    );
     let error = 0;
     for (let i = 0; i < expected.length; i += 4) {
       if (actual[i + 3] !== expected[i + 3]) throw Error("GPU coverage mismatch");

@@ -268,7 +268,9 @@ export default {
       url.pathname.slice(5),
       "stream",
     );
-    if (!data.value) return new Response(null, { status: 404 });
+    // Not collected yet, or a gap. The browser looks further back.
+    if (!data.value)
+      return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
     const response = new Response(data.value, {
       headers: {
         "Content-Type": name === "drap" ? "text/plain" : "application/json",

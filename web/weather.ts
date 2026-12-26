@@ -18,6 +18,8 @@ type Snapshot = { body: string; time: number; fetched?: number };
 const reuse = 4 * minute;
 // A map without the newest data beats no map. Looking back shares one allowance.
 const patience = 3000;
+// How long the server takes to collect a new slot and spread it (see "scheduled" in worker/index.ts).
+const settling = 3 * minute;
 // Bounded ring in IndexedDB, one entry per slot of the last 30 hours. Aurora is on by default and
 // takes 0.9 MB, so only the last one stays. The HTTP cache covers a short look back.
 const place = (name: string, slot?: string) =>
@@ -135,7 +137,7 @@ async function grid<T>(
     // A cold edge may have a missing or stale latest key. Try the archive.
   }
   const step = period * minute;
-  const slot = Math.floor(Math.min(now, time) / step) * step;
+  const slot = Math.floor(Math.min(now - settling, time) / step) * step;
   if (known?.has(`${name}/${slot}`)) {
     const item = known.get(`${name}/${slot}`);
     if (!item) return;

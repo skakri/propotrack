@@ -97,6 +97,23 @@ test("map and chart use the same inputs, also around missing slots", async (t) =
     );
 });
 
+test("a new slot is not asked for before the server has had time to fill it", async (t) => {
+  const requests = serve(t);
+  const slot = floor(now, 10) + 10 * minute;
+  for (const [age, wanted] of [
+    [0, slot - 10 * minute],
+    [1, slot - 10 * minute],
+    [9, slot],
+  ]) {
+    t.mock.timers.setTime(slot + age * minute);
+    requests.length = 0;
+    await weather(Date.now(), true, false, signal);
+    const asked = requests.filter((key) => /^(ion|aurora)\//.test(key));
+    assert.ok(asked.includes(`ion/${wanted}`) && asked.includes(`aurora/${wanted}`), `${age} min`);
+    assert.ok(!asked.some((key) => Number(key.split("/")[1]) > wanted), `${age} min`);
+  }
+});
+
 test("a stalled server holds the map up for one timeout, not one per slot", async (t) => {
   t.mock.method(
     globalThis,

@@ -318,6 +318,29 @@ test("one request returns the chart's past day, looking back like the map does",
   }
 });
 
+test("data that is not there is an empty answer, and only a wrong address is an error", async () => {
+  const original = globalThis.caches;
+  globalThis.caches = { default: { async match() {}, async put() {} } };
+  const env = {
+    WEATHER: { getWithMetadata: async () => ({ value: null, metadata: null }) },
+  };
+  const ask = (path: string) =>
+    worker.fetch(new Request(`https://example.test/api/${path}`), env, { waitUntil() {} });
+  const slot = Math.floor(Date.now() / 600000) * 600000;
+  try {
+    for (const path of ["kp", `ion/${slot}`, `aurora/${slot}`, `drap/${slot}`]) {
+      const response = await ask(path);
+      assert.equal(response.status, 204, path);
+      // The data may arrive any moment.
+      assert.equal(response.headers.get("Cache-Control"), "no-store");
+    }
+    for (const path of ["ion", `ion/${slot + 1}`, `ion/${slot + 600000}`, "other"])
+      assert.equal((await ask(path)).status, 404, path);
+  } finally {
+    globalThis.caches = original;
+  }
+});
+
 test("live reports are one cached query for everyone and carry no callsigns", async (t) => {
   const minute = 60000;
   const slot = Math.floor((Date.now() - 6 * minute) / (10 * minute)) * 10 * minute;

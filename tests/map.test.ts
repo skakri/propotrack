@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { outlines } from "../web/geo.ts";
+import { tint } from "../web/raster.ts";
 import { turns } from "../web/turns.ts";
 
 test("coastlines keep their shape with far fewer points", () => {
@@ -58,4 +59,14 @@ test("a render waits for the one before and skips superseded ones", async () => 
   await assert.rejects(second, { name: "AbortError" });
   await third;
   assert.deepEqual(order, ["first", "third"]);
+});
+test("night darkens the background and not the data", () => {
+  const shift = (support: number) => {
+    const sum = (night: number) => tint(support, night, 0).reduce((a, b) => a + b);
+    return 1 - sum(1) / sum(0);
+  };
+  assert.ok(Math.abs(shift(0) - 0.4) < 0.01);
+  assert.ok(shift(1) < 0.05, String(shift(1)));
+  // Aurora stays on top of both.
+  assert.deepEqual(tint(1, 1, 1), [208, 99, 243]);
 });

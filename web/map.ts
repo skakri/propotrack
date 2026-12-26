@@ -1,5 +1,6 @@
 import { outlines, project, rad, rim } from "./geo";
 import { amount, type Link, outline } from "./heard";
+import { tint } from "./raster";
 import type { Frame, Point } from "./types";
 import { spacing, viewport } from "./viewport";
 
@@ -254,16 +255,8 @@ export function chart(
     const image = bitmap.createImageData(size, target.height);
     for (let i = 0; i < pixels.length; i += 4) {
       const value = support ? pixels[i] / 255 : 0;
-      const strength = Math.sqrt(value) * 0.85;
-      const t = Math.max(0, Math.min(1, (value - 0.28) / 0.58));
-      const shade = night ? 1 - (pixels[i + 1] / 255) * 0.4 : 1;
-      const aurora = pixels[i + 2] / 255;
-      const channel = (base: number, weak: number, strong: number, pink: number) =>
-        ((1 - strength) * base + strength * (weak + (strong - weak) * t)) * shade * (1 - aurora) +
-        pink * aurora;
-      image.data[i] = channel(49, 240, 40, 208);
-      image.data[i + 1] = channel(62, 157, 204, 99);
-      image.data[i + 2] = channel(68, 45, 144, 243);
+      const shade = night ? pixels[i + 1] / 255 : 0;
+      image.data.set(tint(value, shade, pixels[i + 2] / 255), i);
       image.data[i + 3] = pixels[i + 3];
     }
     bitmap.putImageData(image, 0, 0);

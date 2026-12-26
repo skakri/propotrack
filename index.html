@@ -138,6 +138,13 @@
             Fields with live WSPR contacts to yours, in either direction. No mark means no reports.
             The band may still be open.
           </div>
+          <label
+            >Beacons <small id="beaconStatus"></small><input id="beacons" type="checkbox"></label
+          >
+          <div class="esKey">
+            The 18 NCDXF beacons on 20–10 m, 100 W CW. The bright one is scheduled now. Some may be
+            off the air.
+          </div>
           <label>Range rings<input id="rings" type="checkbox" checked></label>
         </section>
         <section>
@@ -322,6 +329,13 @@
         column of the chart for every band with contacts. Reports come from
         <a href="https://wspr.live/">wspr.live</a> and
         <a href="https://www.wsprnet.org/">WSPRnet</a> and do not change the model.
+      </p>
+      <p>
+        Beacons shows the 18 stations of the
+        <a href="https://www.ncdxf.org/beacon/">NCDXF/IARU International Beacon Project</a>. They
+        take turns of ten seconds on 14.100, 18.110, 21.150, 24.930 and 28.200 MHz. The highlighted
+        one follows the published schedule and your device's clock, not a received signal. Tap a
+        beacon to see its path.
       </p>
       <p>
         Chance of being heard estimates how often a typical WSPR receiver near the destination would

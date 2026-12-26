@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide";
 import { bands, nearest } from "./bands";
+import { beacons, scheduled } from "./beacons";
 import { card } from "./card";
 import { antenna, chance, describe, type Station, toPath } from "./chance";
 import { basis, minute, saved } from "./feeds";
@@ -183,6 +184,7 @@ function tune(value: number, save = true, wait = false) {
   const [closest] = nearest(mhz);
   for (const [band] of bands) el(`b${band}`).setAttribute("aria-pressed", String(band === closest));
   showHeard();
+  showBeacons();
   request(false, wait);
 }
 
@@ -215,6 +217,7 @@ function timeline(wait = false) {
   );
   offset.setAttribute("aria-valuetext", new Date(time).toUTCString());
   void refreshHeard();
+  showBeacons();
   request(false, wait);
 }
 offset.oninput = () => timeline(true);
@@ -300,6 +303,38 @@ async function refreshHeard() {
   asking = false;
   showHeard();
 }
+let turn = "";
+function showBeacons() {
+  const on = input("beacons").checked && !waitingForLocation;
+  const live = !pinned && offset.valueAsNumber === 0;
+  const active = on && live ? scheduled(Date.now(), mhz) : undefined;
+  const next = [on, live, mhz, active?.call, home.lat, home.lon].join();
+  if (next === turn) return;
+  turn = next;
+  text(
+    "beaconStatus",
+    !on
+      ? ""
+      : !live
+        ? "Only at Now"
+        : active
+          ? `${active.call} · ${active.mhz.toFixed(3)}`
+          : "20–10 m only",
+  );
+  map.beacons(
+    on
+      ? beacons.map(({ call, grid }) => ({
+          call,
+          place: project(home, station(grid) as Point),
+          active: call === active?.call,
+        }))
+      : [],
+  );
+}
+// Their turns change every ten seconds.
+setInterval(() => {
+  if (!document.hidden) showBeacons();
+}, 1000);
 setInterval(refreshLive, 5 * minute);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && Date.now() - now >= 5 * minute) refreshLive();
@@ -323,7 +358,7 @@ function repaint() {
 }
 
 // Restore before openLink() schedules the first weather request.
-for (const layer of ["support", "night", "aurora", "es", "heard", "rings"]) {
+for (const layer of ["support", "night", "aurora", "es", "heard", "beacons", "rings"]) {
   const toggle = input(layer);
   const key = `map.layer.${layer}`;
   const saved = store.getItem(key);
@@ -331,6 +366,7 @@ for (const layer of ["support", "night", "aurora", "es", "heard", "rings"]) {
   toggle.onchange = () => {
     if (layer === "aurora" || layer === "es") request();
     else if (layer === "heard") void refreshHeard();
+    else if (layer === "beacons") showBeacons();
     else repaint();
     store.setItem(key, String(toggle.checked));
   };
@@ -513,6 +549,7 @@ function center(point: Point, label = locator(point), to?: string) {
   text("locator", label);
   input("coords").value = `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
   void map.center(home, pick);
+  showBeacons();
   showHeard();
   request();
 }

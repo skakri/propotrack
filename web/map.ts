@@ -46,6 +46,7 @@ export function chart(
   function reachable() {
     return markers.filter((marker) => marker.endpoint);
   }
+  let beacons: { call: string; place: number[]; active: boolean }[] = [];
   let selected: number[] | undefined;
   function drawField({ field, count }: Link) {
     const corners = outline(field);
@@ -189,6 +190,23 @@ export function chart(
         }
       }
       ctx.restore();
+    }
+    for (const { call, place, active } of beacons) {
+      const x = (place[0] * r) / rim;
+      const y = (-place[1] * r) / rim;
+      ctx.fillStyle = active ? "#ffba69" : "#fff7ddcc";
+      ctx.strokeStyle = "#101416";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x, y, active ? 5 : 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fill();
+      if (!active && zoom < 2) continue;
+      const width = Math.ceil(ctx.measureText(call).width) + 8;
+      ctx.fillStyle = "#101416ed";
+      ctx.fillRect(x - width / 2, y - 22, width, 14);
+      ctx.fillStyle = active ? "#ffba69" : "#fff7dd";
+      ctx.fillText(call, x, y - 15);
     }
     if (selected) {
       const x = (selected[0] * r) / rim,
@@ -401,6 +419,14 @@ export function chart(
           selected = marker.endpoint;
         }
       }
+      let reach = 12;
+      for (const { place } of beacons) {
+        const distance = radius * Math.hypot(x - place[0] / rim, y - place[1] / rim);
+        if (distance < reach) {
+          reach = distance;
+          selected = place;
+        }
+      }
       select(selected);
       draw();
     }
@@ -462,6 +488,10 @@ export function chart(
     magnify,
     glide,
     paint,
+    beacons(next: typeof beacons) {
+      beacons = next;
+      draw();
+    },
     heard(links: Link[]) {
       heard = links;
       draw();

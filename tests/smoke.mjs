@@ -522,6 +522,40 @@ try {
   assert.deepEqual(await dots(), []);
   await proof.close();
 
+  // The beacon whose turn it is changes every ten seconds, without a new calculation.
+  const turns = await browser.newPage({ viewport: { width: 1300, height: 900 } });
+  turns.on("pageerror", (error) => errors.push(error.message));
+  await turns.clock.install({ time: new Date("2026-12-26T12:02:15Z") });
+  await turns.goto(`${url}#grid=KO26&band=20m`);
+  await shown(turns);
+  const globe = () => turns.evaluate(() => document.querySelector("#map").toDataURL());
+  const bare = await globe();
+  await turns.check("#beacons");
+  const turn = () => turns.innerText("#beaconStatus");
+  assert.match(await turn(), /^OH2B · 14\.100/);
+  const first = await globe();
+  assert.notEqual(first, bare);
+  await turns.clock.runFor(10000);
+  assert.match(await turn(), /^CS3B · 14\.100/);
+  assert.notEqual(await globe(), first);
+  // A click near a beacon selects exactly that place. CS3B lies 3835 km west and 1536 km south.
+  const globeBox = await turns.locator("#map").boundingBox();
+  const scale = (Math.min(globeBox.width, globeBox.height) / 2 - 36) / 20016;
+  await turns.click("#map", {
+    position: {
+      x: globeBox.width / 2 - 3835 * scale + 6,
+      y: globeBox.height / 2 + 1536 * scale + 5,
+    },
+  });
+  await turns.waitForSelector("#path:visible");
+  assert.match(await turns.innerText("#path"), /^IM12OR/);
+  await turns.click("#b40");
+  assert.equal(await turn(), "20–10 m only");
+  await turns.click("#b20");
+  await turns.locator("#offset").press("ArrowRight");
+  assert.equal(await turn(), "Only at Now");
+  await turns.close();
+
   // Opening the chart makes the map shorter. It keeps its scale and the point in the middle.
   const tall = await browser.newPage({ viewport: { width: 1300, height: 900 } });
   tall.on("pageerror", (error) => errors.push(error.message));
@@ -711,6 +745,7 @@ try {
     aurora: true,
     es: false,
     heard: false,
+    beacons: false,
     rings: true,
   };
   const changed = {
@@ -719,6 +754,7 @@ try {
     aurora: false,
     es: true,
     heard: false,
+    beacons: false,
     rings: false,
   };
   assert.deepEqual(await layers(page), defaults);

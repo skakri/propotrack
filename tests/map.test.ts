@@ -79,3 +79,10 @@ test("night darkens the background and not the data", () => {
   tint(Uint8Array.of(255, 255, 0, 255), plain, false, false);
   assert.deepEqual([...plain], [49, 62, 68, 255]);
 });
+
+test("neighbouring levels look alike, so that faint data has no edges", () => {
+  const levels = Uint8Array.from({ length: 1024 }, (_, i) => [i >> 2, 0, 0, 255][i % 4]);
+  const out = new Uint8ClampedArray(1024);
+  tint(levels, out, true, false);
+  for (let i = 4; i < 1024; i++) assert.ok(Math.abs(out[i] - out[i - 4]) <= 3, `level ${i >> 2}`);
+});

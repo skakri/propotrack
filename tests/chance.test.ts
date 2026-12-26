@@ -92,7 +92,7 @@ test("colouring from the table gives the same chance", () => {
               const view = { left: km / limit.km, top: 0, width: 0, height: 0 };
               colour(pixel, Float32Array.of(muf, loss, hops, 5), table, mhz, 1, view);
               const p = chance(station, mhz, { km, hops, loss, muf, flare: 5 }) ?? Number.NaN;
-              const off = Math.abs(pixel[0] - scale(p) * 255);
+              const off = Math.abs(pixel[0] - Math.sqrt(scale(p)) * 255);
               assert.ok(off < 2.5, `${type} ${mhz} ${km} ${hops} ${muf} ${off}`);
               assert.deepEqual([...pixel.slice(1)], [9, 9, 255]);
             }

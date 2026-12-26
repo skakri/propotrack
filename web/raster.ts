@@ -22,7 +22,7 @@ export function parameters({ engine, mhz, width, height, view, shade, drap }: Ra
   return new Float32Array([...model, ...window, width, height, mhz, quiet, ...heard]);
 }
 
-// Map colours for support, night and aurora, which run from 0 to 255 in the first three channels.
+// Map colours for the square root of support, night and aurora, which run from 0 to 255 in the first three channels.
 // Night lies under the data, so that a colour means the same on both sides of the terminator.
 export function tint(pixels: Uint8Array, out: Uint8ClampedArray, support: boolean, night: boolean) {
   const [base, weak, strong, pink] = [
@@ -35,8 +35,8 @@ export function tint(pixels: Uint8Array, out: Uint8ClampedArray, support: boolea
   const under = new Float64Array(256);
   const over = new Float64Array(3 * 256);
   for (let v = 0; v < 256; v++) {
-    const strength = Math.sqrt(v / 255) * 0.85;
-    const t = Math.max(0, Math.min(1, (v / 255 - 0.28) / 0.58));
+    const strength = (v / 255) * 0.85;
+    const t = Math.max(0, Math.min(1, ((v / 255) ** 2 - 0.28) / 0.58));
     under[v] = 1 - strength;
     for (let c = 0; c < 3; c++) over[3 * v + c] = strength * (weak[c] + (strong[c] - weak[c]) * t);
   }

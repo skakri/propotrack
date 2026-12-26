@@ -194,7 +194,7 @@ export function colour(
       linear * fair +
       square * fair * fair -
       flare * paths[i + 3];
-    pixels[i] = Math.round(scale(normal(z)) * 255);
+    pixels[i] = Math.round(Math.sqrt(scale(normal(z))) * 255);
   }
 }
 

@@ -123,7 +123,7 @@ test("the map keeps the path of every pixel for the chance of being heard", () =
       const km = Math.min(0.999 * rim, Math.max(200.01, distance));
       const info = engine.inspect((x * km) / distance, (y * km) / distance, mhz);
       const p = chance(station, mhz, toPath(km, info)) ?? Number.NaN;
-      assert.ok(Math.abs(pixels[4 * i] - scale(p) * 255) < 2, `${x} ${y}`);
+      assert.ok(Math.abs(pixels[4 * i] - Math.sqrt(scale(p)) * 255) < 2, `${x} ${y}`);
       seen++;
     }
     assert.ok(seen > 1500);

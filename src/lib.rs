@@ -175,7 +175,8 @@ impl Engine {
                     );
                 }
                 pixels.extend([
-                    (score * 255.).round() as u8,
+                    // The map shows the square root. Rounding that keeps faint steps invisible.
+                    (score.sqrt() * 255.).round() as u8,
                     (night * 255.) as u8,
                     glow(aurora, p.lat, p.lon),
                     255,

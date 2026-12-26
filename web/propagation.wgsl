@@ -219,5 +219,5 @@ fn pixel(id: vec2u) -> u32 {
     let night = saturate((zenith(q)-85.)/20.);
     var score: f32;
     if p.heard.w > 0. { score = heard(ray); } else { score = strongest(ray,true).support; }
-    return u32(round(score*255.)) | (u32(night*255.)<<8u) | (glow(q)<<16u) | 0xff000000u;
+    return u32(round(sqrt(max(score,0.))*255.)) | (u32(night*255.)<<8u) | (glow(q)<<16u) | 0xff000000u;
 }

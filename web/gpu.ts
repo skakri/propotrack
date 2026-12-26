@@ -188,7 +188,7 @@ async function verify(gpu: Accelerator) {
       const x = (line.left + ((i + 0.5) * line.width) / size) * rim;
       const y = -(line.top + line.height / 2) * rim;
       const path = toPath(Math.hypot(x, y), engine.inspect(x, y, mhz));
-      error += Math.abs(drawn[i * 4] - scale(chance(station, mhz, path) ?? 0) * 255);
+      error += Math.abs(drawn[i * 4] - Math.sqrt(scale(chance(station, mhz, path) ?? 0)) * 255);
     }
     if (error > size * 2) throw Error("GPU chance mismatch");
     return gpu;

@@ -103,7 +103,7 @@ try {
           x *= far / km;
           y *= far / km;
           const path = toPath(far, engine.inspect(x, y, mhz));
-          const expected = scale(chance(station, mhz, path)) * 255;
+          const expected = Math.sqrt(scale(chance(station, mhz, path))) * 255;
           const delta = Math.abs(drawn[i * 4] - expected);
           heard.mean += delta / width / height;
           heard.max = Math.max(heard.max, delta);

@@ -6,6 +6,9 @@ const server = process.env.MAP_URL
   ? null
   : await preview({ preview: { host: "127.0.0.1", port: 4173, strictPort: true } });
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || undefined });
+// Playwright cannot intercept what a service worker requests. tests/offline.mjs covers it.
+const newPage = browser.newPage.bind(browser);
+browser.newPage = (options) => newPage({ serviceWorkers: "block", ...options });
 try {
   const page = await browser.newPage({
     permissions: ["geolocation"],

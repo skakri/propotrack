@@ -27,7 +27,7 @@ GPUAdapter.prototype.requestDevice=async function(...args){
 }`;
 try {
   for (const [name, setup] of Object.entries(cases)) {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ serviceWorkers: "block" });
     // 15 m closes at night, so these checks need the same daytime hour on every run.
     await page.clock.setFixedTime(new Date().setUTCHours(10, 0, 0, 0));
     const errors = [];

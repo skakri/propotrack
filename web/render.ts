@@ -154,7 +154,7 @@ async function render(job: Job, signal: AbortSignal) {
     previous = key;
   }
 
-  const { flux, effective, kp, drap, forecast, es, ion } = conditions;
+  const { flux, effective, collected, kp, drap, forecast, es, ion } = conditions;
   const esMuf =
     pick && es
       ? engine.es_muf(
@@ -222,6 +222,7 @@ async function render(job: Job, signal: AbortSignal) {
       size,
       flux,
       effective,
+      collected,
       f2: ion?.f2?.time,
       observed: ion?.regions?.length ? ion.time : undefined,
       kp: kp?.kp,

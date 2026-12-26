@@ -2,6 +2,7 @@ import { get, set, setMany } from "idb-keyval";
 import {
   absorption,
   effectiveFlux,
+  type Ionosphere,
   ionosphere,
   kpSeries,
   minute,
@@ -149,6 +150,18 @@ async function grid<T>(
   }
 }
 
+// The newest snapshot also serves forecasts and carries a week of flux history. Without a
+// connection the last one received stands in. The model fades its corrections with age.
+async function newest(now: number, signal: AbortSignal): Promise<Ionosphere | undefined> {
+  const found = await grid("ion", 10, now, ionosphere, signal);
+  if (found) {
+    void (async () => set("ionosphere", found))().catch(() => {});
+    return found;
+  }
+  const last = await (async () => get<Ionosphere>("ionosphere"))().catch(() => undefined);
+  return last && last.time <= now ? { ...last, es: undefined } : undefined;
+}
+
 const isLive = (time: number, now: number) => time > now - 10 * minute;
 // Its correction has faded to 2% by then.
 const usable = <T extends { time: number }>(ion: T | undefined, time: number) =>
@@ -161,20 +174,20 @@ export async function weather(
   signal: AbortSignal,
 ) {
   const now = Date.now();
-  // The newest snapshot also serves forecasts and carries a week of flux history.
-  const newest = grid("ion", 10, now, ionosphere, signal);
+  const last = newest(now, signal);
   const [predicted, kp, drap, forecast, latest, ion] = await Promise.all([
     read("solar", time, solar, signal),
     read("kp", time, planetary, signal),
     time <= now ? grid("drap", 5, time, absorption, signal) : undefined,
     aurora ? grid("aurora", 10, time, oval, signal) : undefined,
-    newest,
-    isLive(time, now) ? newest : grid("ion", 10, time, ionosphere, signal),
+    last,
+    isLive(time, now) ? last : grid("ion", 10, time, ionosphere, signal),
   ]);
   const effective = effectiveFlux(latest?.flux, time);
   return {
     flux: effective ?? predicted,
     effective: effective !== undefined,
+    collected: latest?.time,
     kp,
     drap,
     forecast,
@@ -195,7 +208,7 @@ export async function series(centre: number, signal: AbortSignal) {
   const [flux, kp, latest] = await Promise.all([
     read("solar", centre, solarSeries, signal),
     read("kp", centre, kpSeries, signal),
-    grid("ion", 10, now, ionosphere, signal),
+    newest(now, signal),
   ]);
   return async (time: number) => {
     const live = isLive(time, now);

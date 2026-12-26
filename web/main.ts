@@ -17,7 +17,7 @@ import {
 } from "lucide";
 import { bands, nearest } from "./bands";
 import { antenna, chance, describe, type Station, toPath } from "./chance";
-import { basis, minute } from "./feeds";
+import { basis, minute, saved } from "./feeds";
 import { forecast } from "./forecast";
 import { locator, project, rad, station } from "./geo";
 import { amount, heardSlot, links } from "./heard";
@@ -364,6 +364,18 @@ function heardChance({ info, calm }: Frame, km: number) {
   return [`${mine.mode} at ${mine.watts} W · heard ${describe(p)}`];
 }
 
+function showBasis() {
+  if (!frame || frame.id !== id) return;
+  const old = saved(frame.collected, Date.now(), navigator.onLine);
+  text("status", frame.pending ? "Refining…" : (old ?? basis(frame, time)));
+  if (!pinned && offset.valueAsNumber === 0) text("mode", old ? "Saved data" : "Live");
+}
+window.addEventListener("offline", showBasis);
+window.addEventListener("online", () => {
+  showBasis();
+  refreshLive();
+});
+
 worker.onerror = () => {
   loading(false);
   text("status", "Model failed to load");
@@ -379,7 +391,7 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
   text("renderer", `${data.backend} · ${data.size} × ${data.pixels.length / (data.size * 4)}`);
   el("map").dataset.resolution = data.view ? "detail" : "global";
   repaint();
-  text("status", data.pending ? "Refining…" : basis(data, time));
+  showBasis();
   text("flux", (data.flux ?? 120).toFixed(0));
   // Nobody forecasts the effective flux, so the hours ahead keep its last value.
   const effective = time > Date.now() ? "Held" : "Effective";
@@ -614,3 +626,9 @@ function openLink() {
 window.addEventListener("hashchange", openLink);
 loading(true);
 openLink();
+
+// Lets the map open without a connection.
+if (import.meta.env.PROD)
+  window.addEventListener("load", () => {
+    navigator.serviceWorker?.register("/sw.js").catch(() => {});
+  });

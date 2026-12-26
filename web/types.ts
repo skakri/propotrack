@@ -26,6 +26,8 @@ export type Frame = {
   calm?: Float64Array;
   flux?: number;
   effective: boolean;
+  // When the server collected the newest ionosphere data.
+  collected?: number;
   f2?: number;
   observed?: number;
   kp?: number;

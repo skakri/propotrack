@@ -21,7 +21,7 @@
     "check": "npm run lint && cargo test --locked && npm run build && node --experimental-strip-types --test tests/*.test.ts",
     "benchmark:gpu": "npm run wasm && node tests/gpu.mjs",
     "test:renderers": "node tests/renderers.mjs",
-    "smoke": "node tests/smoke.mjs",
+    "smoke": "node tests/smoke.mjs && node tests/offline.mjs",
     "preview": "wrangler dev --test-scheduled",
     "shader": "cargo run --locked --manifest-path tools/shader/Cargo.toml --target-dir target"
   },

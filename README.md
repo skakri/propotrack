@@ -77,6 +77,12 @@ Rust computes the same CCIR grids and supplies the same P.1239 factors to all th
 
 After a build, `npm run test:renderers` simulates missing and denied WebGPU access in Playwright. On a machine with a hardware adapter available to the test browser, `TEST_GPU=1 npm run test:renderers` also destroys the device and verifies recovery. Run `npm run benchmark:gpu` to compare raster values and timings on nine fixtures. Set `WEBGL=1 HEADED=1` for WebGL 2 benchmarks or delayed startup tests with a graphical browser. The benchmark includes GPU readback, excludes canvas painting and reports pipeline creation separately. The test scripts accept `CHROME_CHANNEL` and space-separated `GPU_FLAGS` for local browser configuration. The application uses the browser's normal settings.
 
+### Without a connection
+
+After one visit online the map opens and calculates without a connection. `web/sw.js` keeps the page, scripts, model and coastlines, about 0.8 MB. `vite.config.ts` lists them after each build and derives a version from their content. The page itself always comes from the server when it answers within four seconds, so a new release shows at once. The saved copy is for when it does not.
+
+Measurements come from IndexedDB. The last ionosphere snapshot stands in for a missing one: its local corrections fade with age, and its effective flux holds for three days. Predicted Kp reaches as far as NOAA's table. After that only the season, the sun and the monthly flux remain. The status line shows "Offline" with the time of the data, "Old data" when the server has stopped collecting, or "typical conditions" when nothing recent is left. Flare absorption, sporadic E, aurora and Heard now need fresh data.
+
 ## Architecture
 
 - **Rust library** with native tests, compiled to wasm32-unknown-unknown via wasm-bindgen. The engine ports FT8YL's projection, solar geometry, CCIR ionosphere, P.1239 deciles, F2 mode comparison, absorption, Kp weighting and raster generation. Source notices are under `public/`.

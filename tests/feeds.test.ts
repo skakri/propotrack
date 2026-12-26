@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { absorption, basis, minute, oval, planetary, solar } from "../web/feeds.ts";
+import { absorption, basis, minute, oval, planetary, saved, solar } from "../web/feeds.ts";
 import { locator, station } from "../web/geo.ts";
 import { dimensions, spacing, viewport } from "../web/viewport.ts";
 
@@ -116,4 +116,14 @@ test("range rings get closer with zoom, and labels always sit on a ring", () => 
     const { step, labels } = spacing(radius / rim);
     assert.equal(labels % step, 0);
   }
+});
+test("saved data is named with its age, and never passes for live", () => {
+  const hour = 60 * minute;
+  assert.equal(saved(time - 30 * minute, time, true), undefined);
+  assert.equal(saved(undefined, time, true), undefined);
+  assert.equal(saved(time - 2 * hour, time, true), "Old data 04:00 UTC");
+  assert.equal(saved(time - 5 * minute, time, false), "Offline · data 05:55 UTC");
+  assert.equal(saved(time - 30 * hour, time, false), "Offline · data 19 Dec 00:00 UTC");
+  assert.equal(saved(time - 73 * hour, time, false), "Offline · typical conditions");
+  assert.equal(saved(undefined, time, false), "Offline · typical conditions");
 });

@@ -43,6 +43,10 @@ type Raster = {
 const rasters = new Map<string, Raster>();
 let engine: Engine;
 let conditions: Awaited<ReturnType<typeof weather>>;
+// The newest weather request. Jobs for the same time and place share it.
+let incoming:
+  | { key: string; abort: AbortController; result: ReturnType<typeof weather> }
+  | undefined;
 
 const turn = turns();
 async function drawGpu(renderer: Accelerator, input: RasterInput) {
@@ -94,12 +98,17 @@ async function drawWasm(
 }
 
 async function render(job: Job, signal: AbortSignal) {
-  await ready;
   const { time, lat, lon, mhz, pick, id } = job;
   const key = [lat, lon, time, job.aurora, job.es].join("/");
   if (previous !== key) {
-    const result = await weather(time, job.aurora, job.es, signal);
+    if (incoming?.key !== key) {
+      incoming?.abort.abort();
+      const abort = new AbortController();
+      incoming = { key, abort, result: weather(time, job.aurora, job.es, abort.signal) };
+    }
+    const [result] = await Promise.all([incoming.result, ready]);
     signal.throwIfAborted();
+    incoming = undefined;
     conditions = result;
     engine?.free();
     engine = model({ lat, lon }, time, {

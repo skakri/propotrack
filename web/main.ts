@@ -122,7 +122,14 @@ const panel = forecast(
     request();
   },
 );
+let started = false;
+// The part of the map in the last job, unless another job is due.
+let sent: string | undefined;
+const part = () => JSON.stringify([map.visible()]);
 function request(moving = false) {
+  // Loading the coastline or resizing can leave the view as it was.
+  if (moving && sent === part()) return;
+  sent = undefined;
   id++;
   clearTimeout(timer);
   esPath.disabled = true;
@@ -131,7 +138,11 @@ function request(moving = false) {
   if (!moving) el("path").hidden = true;
   panel.mark(nearest(mhz)[1], offset.valueAsNumber / 60);
   shaded = JSON.stringify(shading());
+  // Wait for the slider to rest, but not for the first map.
+  const rest = started ? 90 : 0;
   timer = window.setTimeout(() => {
+    started = true;
+    sent = part();
     const job: Job = {
       ...home,
       id,
@@ -144,7 +155,7 @@ function request(moving = false) {
       aurora: input("aurora").checked,
     };
     worker.postMessage(job);
-  }, 90);
+  }, rest);
 }
 
 function tune(value: number, save = true) {

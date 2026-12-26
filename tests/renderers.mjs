@@ -39,11 +39,17 @@ try {
       const response = await route.fetch();
       await route.fulfill({ response, body: `${setup};\n${await response.text()}` });
     });
-    await page.route("**/api/solar", (route) =>
-      route.fulfill({
+    await page.route("**/api/solar", async (route) => {
+      // The graphics chip is ready before a slow answer and restarts the first map.
+      if (name === "hardware") await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.fulfill({
         json: [{ "time-tag": new Date().toISOString().slice(0, 7), "predicted_f10.7": 135 }],
-      }),
-    );
+      });
+    });
+    let asked = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/solar")) asked++;
+    });
     await page.goto("http://127.0.0.1:4193/#grid=KO26&band=40m");
     const ready = () =>
       page.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
@@ -62,6 +68,7 @@ try {
       continue;
     }
     if (name === "hardware") {
+      assert.equal(asked, 1);
       await page.click("#b30");
       await ready();
       assert.match(await renderer(), /^WebGPU · 640 × 640/);

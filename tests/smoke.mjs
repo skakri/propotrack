@@ -286,6 +286,8 @@ try {
   const drawn = () =>
     touch.waitForFunction(() => document.querySelector("#status").textContent.startsWith("CCIR"));
   await drawn();
+  // Chrome drops touches for about half a second after these steps, and the map is ready sooner.
+  await touch.waitForTimeout(800);
   const area = await touch.locator("#map").boundingBox();
   const cdp = await touch.context().newCDPSession(touch);
   const pinch = async (from, to) => {

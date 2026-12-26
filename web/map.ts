@@ -463,11 +463,13 @@ export function chart(
       selected = destination;
       raster.width = 0;
       patch = undefined;
-      paths = outlines(await data, p);
       stop();
       // Keep the zoom, unless that could hide the destination of a link.
       if (destination) zoom = 1;
       dx = dy = 0;
+      // The first job asks for the visible part before anything is drawn.
+      radius = fit() * zoom;
+      paths = outlines(await data, p);
       draw();
       refine();
     },

@@ -4,6 +4,7 @@ struct Parameters {
     sun: vec4f,  // declination in radians, longitude in degrees, R12, Kp
     view: vec4f, // left, top, width, height in units of map radius
     raster: vec4f, // columns, rows, MHz, quiet-day loss scale
+    heard: vec4f, // loss, loss squared, flare loss, 0 support / 1 chance / 2 chance with flares
 }
 @group(0) @binding(0) var<uniform> p: Parameters;
 const PI = 3.141592653589793;
@@ -115,15 +116,16 @@ fn hopMuf(ion: vec2f, hop: f32) -> f32 {
     return ion.x * length(vec2f(R*sin(a),rise)) / rise;
 }
 
-fn vertical(q: vec2f) -> f32 {
+fn vertical(q: vec2f, flares: bool) -> f32 {
     let chi = zenith(q);
     let quiet = p.raster.w * pow(max(0.,cos(radians(0.881*chi))),1.3);
     let cell = vec2u(clamp(floor(vec2f((q.x+180.)/4., (90.-q.y)/2.)),vec2f(0.),vec2f(89.)));
-    let flare = readDrap(cell.y*90u+cell.x) / p.raster.z;
+    var flare = 0.;
+    if flares { flare = readDrap(cell.y*90u+cell.x) / p.raster.z; }
     return select(quiet,0.,chi>=102.) + flare*sqrt(flare);
 }
 
-fn loss(ray: Ray, n: u32, hop: f32) -> f32 {
+fn loss(ray: Ray, n: u32, hop: f32, flares: bool) -> f32 {
     let a = hop / (2.*R);
     let elevation = atan2(cos(a)-R/(R+300.),sin(a));
     let incidence = asin(R*cos(elevation)/(R+90.));
@@ -132,18 +134,25 @@ fn loss(ray: Ray, n: u32, hop: f32) -> f32 {
     for (var i=0u; i<n; i++) {
         let up = at(ray,(f32(i)+offset)/f32(n));
         let down = at(ray,(f32(i)+1.-offset)/f32(n));
-        total += 0.5/cos(incidence)*(vertical(up)+vertical(down));
+        total += 0.5/cos(incidence)*(vertical(up,flares)+vertical(down,flares));
     }
     return total;
 }
 
-fn support(ray: Ray) -> f32 {
+struct Mode {
+    support: f32,
+    muf: f32,
+    loss: f32,
+    hops: u32,
+}
+
+fn strongest(ray: Ray, flares: bool) -> Mode {
     let mid = at(ray,0.5);
     let distance = ray.angle * R;
     let first = max(1u,u32(ceil(distance/maxHop(mid))));
     let bounds = deciles(mid);
     let storm = smoothstep(4.,9.,p.sun.w);
-    var best = 0.;
+    var best = Mode(0.,1e6,0.,0u);
     for (var n=first; n<=8u; n++) {
         let hop = max(50.,distance)/f32(n);
         var muf = 1e6;
@@ -151,16 +160,42 @@ fn support(ray: Ray) -> f32 {
         for (var i=0u; i<n; i++) {
             let q = at(ray,(f32(i)+0.5)/f32(n));
             muf = min(muf,hopMuf(layer(q),hop));
-            if probability(muf,bounds) <= best { break; }
+            if best.hops > 0u && probability(muf,bounds) <= best.support { break; }
             if storm > 0. { exposure = max(exposure,smoothstep(45.,70.,abs(dip(q)))); }
         }
         let chance = probability(muf,bounds);
-        if chance <= best { continue; }
-        let absorption = 1. - smoothstep(30.,45.,loss(ray,n,hop));
-        best = max(best,chance*absorption*(1.-storm*(0.1+0.4*exposure)));
-        if best >= 1. { break; }
+        if best.hops > 0u && chance <= best.support { continue; }
+        let lost = loss(ray,n,hop,flares);
+        let score = chance*(1.-smoothstep(30.,45.,lost))*(1.-storm*(0.1+0.4*exposure));
+        // Like path.rs, keep the first mode even when it has no support.
+        if best.hops == 0u || score > best.support { best = Mode(score,muf,lost,n); }
+        if score >= 1. { break; }
     }
     return best;
+}
+
+fn lookup(row: u32, x: f32) -> f32 {
+    let at = clamp(x,0.,1.) * 1023.;
+    let base = min(floor(at),1022.);
+    let i = row*1024u + u32(base);
+    return mix(readHeard(i),readHeard(i+1u),at-base);
+}
+
+// Chance of being heard, from the table made by chanceTable() in chance.ts. Colours end at 60%.
+fn heard(ray: Ray) -> f32 {
+    // Stay within the range of the data and the edge of the map.
+    let path = Ray(ray.bearing,clamp(ray.angle,200.01/R,0.999*PI));
+    let calm = strongest(path,false);
+    var flare = 0.;
+    if p.heard.w > 1. { flare = max(0.,strongest(path,true).loss - calm.loss); }
+    let fair = min(calm.loss,80.);
+    let z = lookup(calm.hops,path.angle/PI) + lookup(0u,p.raster.z/calm.muf/2.6)
+        + p.heard.x*fair + p.heard.y*fair*fair - p.heard.z*flare;
+    // Zelen and Severo's approximation of the normal distribution.
+    let t = 1./(1.+0.2316419*abs(z));
+    let sum = t*(0.31938153+t*(-0.356563782+t*(1.781477937+t*(-1.821255978+t*1.330274429))));
+    let tail = exp(-z*z/2.)/sqrt(2.*PI)*sum;
+    return min(1.,select(1.-tail,tail,z<0.)/0.6);
 }
 
 // OVATION gives whole percents per degree. Blend them, with 65% as full colour.
@@ -182,5 +217,7 @@ fn pixel(id: vec2u) -> u32 {
     let ray = Ray(xy/max(radius,1e-12),radius*PI);
     let q = at(ray,1.);
     let night = saturate((zenith(q)-85.)/20.);
-    return u32(round(support(ray)*255.)) | (u32(night*255.)<<8u) | (glow(q)<<16u) | 0xff000000u;
+    var score: f32;
+    if p.heard.w > 0. { score = heard(ray); } else { score = strongest(ray,true).support; }
+    return u32(round(score*255.)) | (u32(night*255.)<<8u) | (glow(q)<<16u) | 0xff000000u;
 }

@@ -1,5 +1,7 @@
 import { Engine } from "../pkg/propotrack";
+import { chance, chanceTable, columns, scale, toPath } from "./chance";
 import compute from "./compute.wgsl?raw";
+import { rim } from "./geo";
 import shader from "./propagation.wgsl?raw";
 import { parameters, type RasterInput } from "./raster";
 import { detailSize } from "./viewport";
@@ -41,7 +43,7 @@ export class GpuRaster {
     const create = (size: number, usage = storage) => device.createBuffer({ size, usage });
     // Binding order follows propagation.wgsl. All grids are f32 except OVATION (u32).
     this.buffers = [
-      create(64, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST),
+      create(80, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST),
       create(37 * 73 * 8),
       create(91 * 91 * 4),
       create(2 * 19 * 24 * 8),
@@ -54,15 +56,17 @@ export class GpuRaster {
       GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
     );
     this.readback = create(this.output.size, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
+    this.chances = create(9 * columns * 4);
     this.group = device.createBindGroup({
       layout: pipeline.getBindGroupLayout(0),
-      entries: [...this.buffers, this.output].map((buffer, binding) => ({
+      entries: [...this.buffers, this.output, this.chances].map((buffer, binding) => ({
         binding,
         resource: { buffer },
       })),
     });
   }
 
+  private readonly chances: GPUBuffer;
   private readonly output: GPUBuffer;
   private readonly readback: GPUBuffer;
   close() {
@@ -93,6 +97,7 @@ export class GpuRaster {
       );
       this.previous = engine;
     }
+    if (input.shade) device.queue.writeBuffer(this.chances, 0, input.shade.table.slice());
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginComputePass();
     pass.setPipeline(this.pipeline);
@@ -157,6 +162,27 @@ async function verify(gpu: Accelerator) {
       error += Math.abs(actual[i] - expected[i]);
     }
     if (error > size * size * 0.5) throw Error("GPU model mismatch");
+    // The chance of being heard along one line, on a day without flares.
+    const [mhz, station] = [7.074, { watts: 20 }];
+    const shade = chanceTable(station, mhz);
+    const line = { left: 0.02, top: -0.3, width: 0.6, height: 0.01 };
+    const drawn = await gpu.render({
+      engine,
+      oval,
+      mhz,
+      width: size,
+      height: 1,
+      view: line,
+      shade,
+    });
+    error = 0;
+    for (let i = 0; i < size; i++) {
+      const x = (line.left + ((i + 0.5) * line.width) / size) * rim;
+      const y = -(line.top + line.height / 2) * rim;
+      const path = toPath(Math.hypot(x, y), engine.inspect(x, y, mhz));
+      error += Math.abs(drawn[i * 4] - scale(chance(station, mhz, path) ?? 0) * 255);
+    }
+    if (error > size * 2) throw Error("GPU chance mismatch");
     return gpu;
   } catch (error) {
     gpu.close();

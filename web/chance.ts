@@ -65,7 +65,7 @@ function interpolate(xs: number[], ys: number[], x: number) {
 }
 
 // Zelen and Severo's approximation, good to 1e-7.
-function normal(z: number): number {
+export function normal(z: number): number {
   if (z < 0) return 1 - normal(-z);
   const t = 1 / (1 + 0.2316419 * z);
   const sum =
@@ -110,26 +110,57 @@ export function antenna(
   return Math.max(-20, Math.min(12, gain));
 }
 
+const usable = ({ watts, mode = "FT8" }: Station) => watts && watts > 0 && mode in modes;
+
+// The parts of the margin over the weakest usable signal, in dB.
+const start = (station: Station, mhz: number, km: number, hops: number) =>
+  10 * Math.log10((station.watts ?? 0) * 1000) +
+  interpolate(kilometres, distance[bands.indexOf(nearest(mhz))], km) +
+  antenna(station, mhz, km, hops) -
+  modes[station.mode ?? "FT8"];
+function over(mhz: number, ratio: number) {
+  const band = bands.indexOf(nearest(mhz));
+  return interpolate(ratios, reach[band < 3 ? 0 : band < 5 ? 1 : 2], ratio);
+}
+
 export function chance(
   station: Station,
   mhz: number,
   { km, hops, loss, muf, flare = 0 }: Path,
 ): number | undefined {
-  const { watts, mode = "FT8" } = station;
   // The data hold no paths below 200 km.
-  if (!watts || !(watts > 0) || !(mode in modes) || km < 200 || hops < 1) return;
-  const band = bands.indexOf(nearest(mhz));
+  if (!usable(station) || km < 200 || hops < 1) return;
+  const [linear, square] = absorption[bands.indexOf(nearest(mhz))];
   const tens = Math.min(loss, 80) / 10;
-  const snr =
-    10 * Math.log10(watts * 1000) +
-    interpolate(kilometres, distance[band], km) +
-    absorption[band][0] * tens +
-    absorption[band][1] * tens ** 2 +
-    interpolate(ratios, reach[band < 3 ? 0 : band < 5 ? 1 : 2], mhz / muf) -
+  const margin =
+    start(station, mhz, km, hops) +
+    linear * tens +
+    square * tens ** 2 +
+    over(mhz, mhz / muf) -
     // The fit saw no flares, so their loss counts in full.
-    flare +
-    antenna(station, mhz, km, hops);
-  return normal((snr - modes[mode]) / spread);
+    flare;
+  return normal(margin / spread);
+}
+
+// The same model for the graphics chip, which finds the path itself (see heard() in
+// propagation.wgsl). Everything is in units of the spread. The first row holds the part from
+// frequency over MUF, up to limit.ratio. The others hold the start by distance, one row for each
+// number of hops.
+export const columns = 1024;
+export const limit = { ratio: 2.6, km: Math.PI * 6371.393 };
+export type ChanceTable = { table: Float32Array; loss: [number, number, number] };
+export function chanceTable(station: Station, mhz: number): ChanceTable | undefined {
+  if (!usable(station)) return;
+  const table = Float32Array.from({ length: 9 * columns }, (_, i) => {
+    const hops = Math.floor(i / columns);
+    const x = (i % columns) / (columns - 1);
+    const margin = hops
+      ? start(station, mhz, Math.max(200, x * limit.km), hops)
+      : over(mhz, x * limit.ratio);
+    return margin / spread;
+  });
+  const [linear, square] = absorption[bands.indexOf(nearest(mhz))];
+  return { table, loss: [linear / 10 / spread, square / 100 / spread, 1 / spread] };
 }
 
 // Above 60% the check found the estimate too optimistic.

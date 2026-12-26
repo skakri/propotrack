@@ -69,6 +69,32 @@ try {
       await page.waitForSelector('#map[data-resolution="detail"]');
       await ready();
       assert.match(await renderer(), /^WebGPU · .*840/);
+      // Going back to a view that was already drawn must not draw it again.
+      await page.evaluate(() => {
+        const watts = document.querySelector("#watts");
+        watts.value = "20";
+        watts.dispatchEvent(new Event("input"));
+      });
+      await worker.evaluate(() => {
+        globalThis.draws = 0;
+        const submit = GPUQueue.prototype.submit;
+        GPUQueue.prototype.submit = function (...args) {
+          globalThis.draws++;
+          return submit.apply(this, args);
+        };
+      });
+      const draws = async (mode) => {
+        await worker.evaluate(() => {
+          globalThis.draws = 0;
+        });
+        await page.click(`#${mode}`);
+        await ready();
+        return worker.evaluate(() => globalThis.draws);
+      };
+      assert.equal(await draws("byChance"), 2);
+      assert.equal(await draws("bySupport"), 0);
+      assert.equal(await draws("byChance"), 0);
+      await draws("bySupport");
       await worker.evaluate(() => globalThis.testDevice.destroy());
       await page.click("#home");
       await ready();

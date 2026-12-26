@@ -1,4 +1,5 @@
 import type { Engine } from "../pkg/propotrack";
+import type { ChanceTable } from "./chance";
 import type { Viewport } from "./viewport";
 export interface RasterInput {
   engine: Engine;
@@ -8,13 +9,17 @@ export interface RasterInput {
   width: number;
   height: number;
   view?: Viewport;
+  // Draw the chance of being heard instead of path support. Only graphics chips do this.
+  shade?: ChanceTable;
 }
 
-export function parameters({ engine, mhz, width, height, view }: RasterInput) {
+export function parameters({ engine, mhz, width, height, view, shade, drap }: RasterInput) {
   const model = engine.parameters();
   const quiet = (677.2 * (1 + 0.0037 * model[6])) / ((mhz + 1.2) ** 1.98 + 10.2);
   const window = view ? [view.left, view.top, view.width, view.height] : [-1, -1, 2, 2];
-  return new Float32Array([...model, ...window, width, height, mhz, quiet]);
+  const flares = drap?.some((f) => f > 0) ? 2 : 1;
+  const heard = shade ? [...shade.loss, flares] : [0, 0, 0, 0];
+  return new Float32Array([...model, ...window, width, height, mhz, quiet, ...heard]);
 }
 
 // Map colour for support, night and aurora from 0 to 1. Night lies under the data, so that a colour

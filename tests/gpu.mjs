@@ -19,6 +19,7 @@ try {
   const results = await page.evaluate(async (webgl) => {
     const { default: init, Engine } = await import("/pkg/propotrack.js");
     const { GpuRaster } = await import("/web/gpu.ts");
+    const { chance, chanceTable, scale, toPath } = await import("/web/chance.ts");
     await init();
     const adapter = await navigator.gpu?.requestAdapter();
     if (!adapter && !webgl) throw Error("No WebGPU adapter for parity tests");
@@ -80,7 +81,41 @@ try {
         max[i % 4] = Math.max(max[i % 4], delta);
         if (i % 4 === 0 && delta > 4) bad++;
       }
+      // The chance of being heard against chance() at every pixel, with and without flares.
+      const calm = new Engine(lat, lon, month, time, 120, kp, none);
+      if (kp > 4) calm.assimilate(1, time, none, none, time, region);
+      const heard = { mean: 0, max: 0, bad: 0, most: 0 };
+      if (size < 200) {
+        const station = { watts: 100, mode: "FT8", type: "wire", height: 3, length: 20 };
+        const shade = chanceTable(station, mhz);
+        const drawn = await gpu.render({ engine, mhz, drap, oval, width, height, view, shade });
+        const {
+          left,
+          top,
+          width: w,
+          height: h,
+        } = view ?? { left: -1, top: -1, width: 2, height: 2 };
+        const rim = Math.PI * 6371.393;
+        for (let i = 0; i < width * height; i++) {
+          let x = (left + (((i % width) + 0.5) * w) / width) * rim || 1;
+          let y = -(top + ((Math.floor(i / width) + 0.5) * h) / height) * rim;
+          const km = Math.hypot(x, y);
+          if (km > rim) continue;
+          const far = Math.min(rim * 0.999, Math.max(200.01, km));
+          x *= far / km;
+          y *= far / km;
+          const path = toPath(far, engine.inspect(x, y, mhz), calm.inspect(x, y, mhz));
+          const expected = scale(chance(station, mhz, path)) * 255;
+          const delta = Math.abs(drawn[i * 4] - expected);
+          heard.mean += delta / width / height;
+          heard.max = Math.max(heard.max, delta);
+          heard.most = Math.max(heard.most, expected);
+          if (delta > 4) heard.bad++;
+        }
+      }
+      calm.free();
       rows.push({
+        heard,
         width,
         height,
         mhz,
@@ -104,6 +139,7 @@ try {
   for (const row of results.rows) {
     assert.equal(row.max[3], 0);
     assert.ok(row.mean[1] < 0.5 && row.mean[2] < 0.5);
+    assert.ok(row.heard.mean < 1 && row.heard.bad < row.width * row.height * 0.005);
     assert.ok(row.mean[0] < 0.5 && row.bad < row.width * row.height * 0.005);
   }
 } finally {

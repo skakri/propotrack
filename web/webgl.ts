@@ -1,5 +1,6 @@
 import shader from "../pkg/propagation.glsl?raw";
 import { Engine } from "../pkg/propotrack";
+import { columns } from "./chance";
 import { parameters, type RasterInput } from "./raster";
 import { detailSize } from "./viewport";
 
@@ -57,7 +58,7 @@ export class GlRaster {
       throw Error(gl.getProgramInfoLog(program) ?? "Link failed");
     gl.useProgram(program);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, gl.createBuffer());
-    gl.bufferData(gl.UNIFORM_BUFFER, 64, gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.UNIFORM_BUFFER, 80, gl.DYNAMIC_DRAW);
     gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
     const output = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, output);
@@ -66,7 +67,7 @@ export class GlRaster {
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
       throw Error("Integer framebuffer unavailable");
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    for (let i = 1; i <= 5; i++) {
+    for (const i of [1, 2, 3, 4, 5, 7]) {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -74,6 +75,7 @@ export class GlRaster {
       gl.uniform1i(gl.getUniformLocation(program, `grid${i}`), i);
     }
     this.upload(2, 91, gl.R32F, gl.RED, Engine.magnetic_grid());
+    this.upload(7, columns, gl.R32F, gl.RED, new Float32Array(9 * columns));
   }
 
   private upload(
@@ -109,6 +111,7 @@ export class GlRaster {
       this.upload(5, 181, gl.R8UI, gl.RED_INTEGER, oval.length ? oval : new Uint8Array(360 * 181));
       this.previous = engine;
     }
+    if (input.shade) this.upload(7, columns, gl.R32F, gl.RED, input.shade.table);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, parameters(input));
     gl.viewport(0, 0, width, height);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

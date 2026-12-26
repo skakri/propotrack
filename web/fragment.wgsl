@@ -18,6 +18,10 @@ fn readDrap(i: u32) -> f32 {
 fn readOval(i: u32) -> u32 {
     return textureLoad(oval, vec2i(vec2u(i % 181u, i / 181u)), 0).x;
 }
+@group(0) @binding(7) var chances: texture_2d<f32>;
+fn readHeard(i: u32) -> f32 {
+    return textureLoad(chances, vec2i(vec2u(i % 1024u, i / 1024u)), 0).x;
+}
 
 @fragment
 fn main(@builtin(position) pos: vec4f) -> @location(0) vec4u {

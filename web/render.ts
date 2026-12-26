@@ -1,5 +1,5 @@
 import init, { Engine } from "../pkg/propotrack";
-import { chance, type Station, scale, toPath } from "./chance";
+import { chance, chanceTable, type Station, scale, toPath } from "./chance";
 import { rim } from "./geo";
 import { type Accelerator, initializeGpu } from "./gpu";
 import { model } from "./model";
@@ -22,7 +22,7 @@ void ready
     report(reason);
     // The initial Wasm frame may have finished before GPU compilation.
     if (renderer && currentJob) {
-      lastRaster = "";
+      rasters.clear();
       start(currentJob);
     }
   })
@@ -32,8 +32,10 @@ void ready
   });
 let abort = new AbortController();
 let previous: string;
-let lastRaster: string;
-let finalRaster: { pixels: Uint8Array; size: number; backend: Frame["backend"] };
+// Finished drawings for the current time, place and weather: path support and the chance of being
+// heard, each for the whole map and the zoomed part.
+type Raster = { pixels: Uint8Array; size: number; shaded: boolean; backend: Frame["backend"] };
+const rasters = new Map<string, Raster>();
 let engine: Engine;
 // The same model without flares, for the chance of being heard. Kept until the weather changes.
 let calmEngine: Engine | undefined;
@@ -151,6 +153,7 @@ async function render(job: Job, signal: AbortSignal) {
       drap: result.drap?.grid,
       ion: result.ion,
     });
+    rasters.clear();
     previous = key;
   }
 
@@ -164,15 +167,18 @@ async function render(job: Job, signal: AbortSignal) {
         )
       : undefined;
   // The chance of being heard treats flare absorption separately.
-  let calm: Float64Array | undefined;
-  if ((pick || job.shade) && drap?.grid.some((f) => f > 0))
-    calmEngine ??= model({ lat, lon }, time, { flux, kp: kp?.kp, ion });
-  const quiet = calmEngine;
-  if (pick && quiet) calm = quiet.inspect(pick[0], pick[1], mhz);
+  function withoutFlares() {
+    if (drap?.grid.some((f) => f > 0))
+      calmEngine ??= model({ lat, lon }, time, { flux, kp: kp?.kp, ion });
+    return calmEngine;
+  }
+  const calm = pick && withoutFlares()?.inspect(pick[0], pick[1], mhz);
   const oval = forecast?.grid ?? new Uint8Array();
-  const rasterKey = [key, mhz].join("/");
+  // A graphics chip works out the chance together with the map. Otherwise it is added afterwards.
+  const shade = gpu && job.shade && chanceTable(job.shade, mhz);
+  const rasterKey = (view?: Job["view"]) => JSON.stringify([mhz, shade && job.shade, view]);
   const stages: (number | NonNullable<Job["view"]>)[] =
-    lastRaster === rasterKey || gpu ? [320] : [80, 320];
+    gpu || rasters.has(rasterKey()) ? [320] : [80, 320];
   if (job.view) stages.push(job.view);
   for (const stage of stages) {
     const view = typeof stage === "number" ? undefined : stage;
@@ -180,19 +186,23 @@ async function render(job: Job, signal: AbortSignal) {
     let size = width;
     let backend: Frame["backend"] = "Wasm";
     let pixels: Uint8Array | undefined;
-    if (!view && lastRaster === rasterKey) {
-      pixels = finalRaster.pixels.slice();
-      size = finalRaster.size;
-      backend = finalRaster.backend;
+    let shaded = false;
+    const drawn = stage === 80 ? undefined : rasters.get(rasterKey(view));
+    if (drawn) {
+      ({ size, backend, shaded } = drawn);
+      pixels = drawn.pixels.slice();
     } else {
-      const input = { engine, mhz, drap: drap?.grid, oval, width, height, view };
+      const input = { engine, mhz, drap: drap?.grid, oval, width, height, view, shade };
       if (gpu && stage !== 80) {
         const renderer = gpu;
         pixels = await turn(signal, () =>
           drawGpu(renderer, { ...input, width: width * 2, height: height * 2 }),
         );
         signal.throwIfAborted();
-        if (pixels) backend = renderer.name;
+        if (pixels) {
+          backend = renderer.name;
+          shaded = Boolean(shade);
+        }
       }
       if (pixels) {
         size = width * 2;
@@ -200,12 +210,14 @@ async function render(job: Job, signal: AbortSignal) {
         pixels = await drawWasm(input, signal);
         signal.throwIfAborted();
       }
-      if (stage === 320) {
-        lastRaster = rasterKey;
-        finalRaster = { pixels: pixels.slice(), size, backend };
+      if (stage !== 80) {
+        rasters.set(rasterKey(view), { pixels: pixels.slice(), size, backend, shaded });
+        // The oldest goes first.
+        if (rasters.size > 4) rasters.delete(rasters.keys().next().value ?? "");
       }
     }
-    if (job.shade) {
+    if (job.shade && !shaded) {
+      const quiet = withoutFlares();
       const engines = { quiet: quiet ?? engine, live: quiet && engine };
       await shadeChance(pixels, size, view, { station: job.shade, mhz, ...engines }, signal);
     }

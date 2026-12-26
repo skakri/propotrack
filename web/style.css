@@ -78,6 +78,7 @@ button:hover {
 }
 h2 svg,
 footer svg,
+#target svg,
 #station svg:first-child,
 a {
   color: var(--accent);
@@ -259,6 +260,45 @@ label {
   justify-content: space-between;
   font-size: 14px;
 }
+/* Only the icon, until it is pressed or holds a destination. */
+#target {
+  gap: 0;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid #414346;
+  background: #242729;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#target:is(:hover, :focus-within, :has(input:not(:placeholder-shown))) {
+  border-color: var(--accent);
+}
+#target:has(input:invalid) {
+  border-color: #ff8f7a;
+}
+#to {
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: 14px var(--mono);
+  transition: width 0.15s;
+}
+#to:focus {
+  width: 19ch;
+  margin-left: 8px;
+  /* iPhones zoom in on smaller text. */
+  font-size: 16px;
+}
+#to:not(:focus, :placeholder-shown) {
+  width: 7ch;
+  margin-left: 8px;
+}
+#to:not(:focus)::-webkit-search-cancel-button {
+  display: none;
+}
 label + label {
   margin-top: 14px;
 }
@@ -412,6 +452,14 @@ label:has(#coords) {
   h1 {
     font-size: 18px;
     gap: 5px;
+  }
+  /* The open field needs the room, and closed there is only space for the icon. */
+  header:has(#to:focus) h1 {
+    display: none;
+  }
+  #to:not(:focus, :placeholder-shown) {
+    width: 0;
+    margin: 0;
   }
   h1 span {
     width: 24px;

@@ -203,6 +203,66 @@ try {
   await header.click("h1 a");
   await header.waitForURL((address) => address.pathname === "/" && !address.hash);
   await header.close();
+  // A typed destination does the same as a click on the map, and follows one.
+  const typed = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  typed.on("pageerror", (error) => errors.push(error.message));
+  await typed.goto(`${url}#grid=KO26&band=40m`);
+  await shown(typed);
+  const wide = () => typed.evaluate(() => document.querySelector("#to").offsetWidth);
+  const fits = () => typed.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  // Only an icon until it is pressed.
+  assert.equal(await wide(), 0);
+  await typed.setViewportSize({ width: 320, height: 640 });
+  await typed.click("#target");
+  await typed.waitForFunction(() => document.querySelector("#to").offsetWidth > 100);
+  assert.ok(await fits());
+  await typed.setViewportSize({ width: 390, height: 844 });
+  await typed.keyboard.press("Escape");
+  const enter = async (place) => {
+    await typed.click("#target");
+    await typed.fill("#to", place);
+    await typed.waitForFunction(() => document.querySelector("#to").offsetWidth > 100);
+    assert.ok(await fits());
+    await typed.press("#to", "Enter");
+  };
+  for (let i = 0; i < 8; i++) await typed.click("#plus");
+  await enter("fn31");
+  await typed.waitForSelector("#path:visible");
+  assert.match(await typed.innerText("#path"), /^FN31\w\w · 6[5-9]\d\d km/);
+  assert.equal(await typed.inputValue("#to"), "FN31");
+  await typed.waitForFunction(() => document.querySelector("#to").offsetWidth === 0);
+  assert.ok(await typed.isVisible("#forecast"));
+  // The map zooms out to show it and scrolls into view.
+  assert.equal(await typed.getAttribute("#map", "data-resolution"), "global");
+  const top = () =>
+    typed.evaluate(() => document.querySelector("#plot").getBoundingClientRect().top);
+  assert.ok((await top()) >= -1);
+  await typed.click("#share");
+  assert.match(await typed.inputValue("#permalink"), /to=FN31&/);
+  await typed.keyboard.press("Escape");
+  // A mistake keeps the path and says what to enter.
+  await enter("nowhere");
+  assert.equal(await typed.evaluate(() => document.querySelector("#to").checkValidity()), false);
+  assert.equal(
+    await typed.evaluate(() => getComputedStyle(document.querySelector("#target")).borderTopColor),
+    "rgb(255, 143, 122)",
+  );
+  assert.match(await typed.innerText("#path"), /^FN31/);
+  await enter("-33.9, 151.2");
+  await typed.waitForFunction(() => /^QF56/.test(document.querySelector("#path").textContent));
+  await typed.click("#target");
+  await typed.fill("#to", "");
+  assert.ok(await typed.isHidden("#path"));
+  await typed.fill("#to", "typo");
+  const middle = await typed.locator("#map").boundingBox();
+  await typed.click("#map", { position: { x: middle.width / 2 + 40, y: middle.height / 2 } });
+  await typed.waitForSelector("#path:visible");
+  const there = (await typed.innerText("#path")).slice(0, 6);
+  assert.equal(await typed.inputValue("#to"), there);
+  assert.ok(await typed.evaluate(() => document.querySelector("#to").checkValidity()));
+  await typed.click("#dismiss");
+  assert.equal(await typed.inputValue("#to"), "");
+  await typed.close();
   // The map also starts in a browser that blocks site data.
   const strict = await browser.newPage();
   strict.on("pageerror", (error) => errors.push(error.message));

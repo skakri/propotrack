@@ -445,6 +445,15 @@ export function chart(
       zoom = Math.max(zoom, 6);
       draw();
     },
+    // Like a click there, wherever it is.
+    choose(point: number[]) {
+      const x = (point[0] / rim) * radius + dx;
+      const y = (-point[1] / rim) * radius + dy;
+      if (Math.abs(x) > canvas.clientWidth / 2 || Math.abs(y) > canvas.clientHeight / 2) magnify(0);
+      selected = point;
+      select(selected);
+      draw();
+    },
     clear() {
       selected = undefined;
       draw();

@@ -1,6 +1,7 @@
 import {
   Antenna,
   ChevronDown,
+  Crosshair,
   createIcons,
   History,
   Info,
@@ -33,6 +34,7 @@ createIcons({
     Antenna,
     MapPin,
     ChevronDown,
+    Crosshair,
     Plus,
     Minus,
     Scan,
@@ -94,7 +96,14 @@ let frame: Frame | undefined;
 let pinned = false;
 let homeGrid = locator(home);
 let destination: string | undefined;
+// Shows where the path goes, but never replaces what is being typed.
+function showDestination() {
+  if (document.activeElement === el("to")) return;
+  input("to").value = destination ?? "";
+  input("to").setCustomValidity("");
+}
 function updatePanel(unfold = false) {
+  showDestination();
   map.hold(() => panel.show(home, pick, now, pinned, unfold));
 }
 const map = chart(
@@ -114,15 +123,16 @@ const panel = forecast(
     tune(frequency);
     timeline();
   },
-  () => {
-    pick = undefined;
-    destination = undefined;
-    el<HTMLButtonElement>("share").disabled = false;
-    map.clear();
-    updatePanel(true);
-    request();
-  },
+  () => leave(),
 );
+function leave() {
+  pick = undefined;
+  destination = undefined;
+  el<HTMLButtonElement>("share").disabled = false;
+  map.clear();
+  updatePanel(true);
+  request();
+}
 // Whether a job is due without waiting.
 let urgent = false;
 // The part of the map in the last job, unless another job is due.
@@ -441,6 +451,7 @@ function showPath(data: Frame) {
   if (data.info && pick) {
     const [lat, lon, score, muf, loss, hops] = data.info;
     destination ??= locator({ lat, lon });
+    showDestination();
     el<HTMLButtonElement>("share").disabled = false;
     const bearing = (Math.atan2(pick[0], pick[1]) / rad + 360) % 360;
     el("path").hidden = false;
@@ -484,6 +495,33 @@ function center(point: Point, label = locator(point), to?: string) {
   showHeard();
   request();
 }
+
+const to = input("to");
+to.oninput = () => {
+  to.setCustomValidity("");
+  if (!to.value && pick) leave();
+};
+// Enter or leaving the field.
+to.onchange = () => {
+  const code = to.value.trim().toUpperCase();
+  if (!code) return;
+  const point = station(code);
+  if (!point) {
+    to.setCustomValidity("Enter a grid such as JO62, or latitude and longitude.");
+    // The message takes the focus, which would undo leaving the field.
+    if (document.activeElement === to) to.reportValidity();
+    return;
+  }
+  const label = code.includes(",") ? locator(point) : code;
+  to.value = label;
+  if (!waitingForLocation) {
+    map.choose(project(home, point));
+    el("plot").scrollIntoView({ block: "nearest" });
+  }
+  // Without a location yet, the path follows once the map has a centre.
+  destination = label;
+  to.blur();
+};
 
 let locating = 0;
 function locate(auto: boolean, to?: string) {

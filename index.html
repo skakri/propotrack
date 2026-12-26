@@ -43,6 +43,18 @@
         <i data-lucide="map-pin"></i><span id="locator">Station</span
         ><i data-lucide="chevron-down"></i>
       </button>
+      <label id="target" title="Destination">
+        <i data-lucide="crosshair"></i><input
+          id="to"
+          type="search"
+          aria-label="Destination"
+          placeholder="Grid or lat, lon"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          enterkeyhint="go"
+        >
+      </label>
       <button type="button" id="share" aria-label="Share map" title="Share map">
         <i data-lucide="link-2"></i><span>Share</span>
       </button>
@@ -275,8 +287,9 @@
         </button>
       </h2>
       <p>
-        Choose a frequency and time, then select a point to inspect the strongest modelled F2 path.
-        Distance rings are 5,000 km apart. Zoom with the wheel or buttons, then drag to pan.
+        Choose a frequency and time, then select a point or type a destination to inspect the
+        strongest modelled F2 path. Distance rings are 5,000 km apart. Zoom with the wheel or
+        buttons, then drag to pan.
       </p>
       <p>
         The chart compares ten bands from 24 hours ago to 24 hours ahead. Each column represents one

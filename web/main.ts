@@ -799,7 +799,6 @@ function openLink() {
     center(point, label, state.to);
   } else if (cached) {
     center(cached, lastGrid, state.to);
-    text("locator", `${lastGrid} · Last`);
     locate(true, state.to);
   } else {
     // Don't calculate a demo map while the browser is acquiring a GPS fix.

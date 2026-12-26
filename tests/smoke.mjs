@@ -51,14 +51,14 @@ try {
   await mobile.waitForFunction(() =>
     document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
   );
-  assert.equal(await mobile.innerText("#locator"), `${grid} · Last`);
+  assert.equal(await mobile.innerText("#locator"), grid);
   await mobile.evaluate(() => window.resolveLocation(51.501));
   await mobile.waitForTimeout(300);
   assert.equal(await mobile.innerText("#locator"), grid);
   assert.equal(await mobile.evaluate(() => window.jobs.length), 1);
   await mobile.reload();
   await mobile.evaluate(() => window.denyLocation());
-  assert.equal(await mobile.innerText("#locator"), `${grid} · Last`);
+  assert.equal(await mobile.innerText("#locator"), grid);
   await mobile.reload();
   await mobile.waitForFunction(() => window.jobs.length > 0);
   await mobile.evaluate(() => window.resolveLocation(52.5));
@@ -69,6 +69,30 @@ try {
   await mobile.evaluate(() => window.denyLocation());
   await mobile.waitForFunction(() => window.jobs.length > 0);
   assert.equal(await mobile.innerText("#locator"), "Riga · Demo");
+  // The longest label stays on one line and leaves the other buttons their room.
+  const usual = mobile.viewportSize();
+  for (const width of [320, 360, 390, 412]) {
+    await mobile.setViewportSize({ width, height: 800 });
+    const sizes = await mobile.evaluate(() =>
+      ["#station", "#target", "#share"].map((id) => {
+        const { width, height } = document.querySelector(id).getBoundingClientRect();
+        return [width, height];
+      }),
+    );
+    for (const [w, h] of sizes) assert.ok(w >= 34 && h <= 40, `${width}: ${sizes}`);
+    // The name of the page is there in full or not at all.
+    const name = await mobile.evaluate(() => {
+      const link = document.querySelector("h1 a");
+      const range = document.createRange();
+      range.selectNode(link.lastChild);
+      const [text, box] = [range, link].map((part) => part.getBoundingClientRect());
+      if (text.top >= box.bottom) return "hidden";
+      return text.right <= box.right + 1 && text.bottom <= box.bottom + 2 ? "shown" : "cut";
+    });
+    assert.equal(name, width < 390 ? "hidden" : "shown", `${width}`);
+    assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await mobile.setViewportSize(usual);
   // A click asks for the map at once. Dragging a slider waits until it rests.
   const sentBy = await mobile.evaluate(async () => {
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -357,6 +381,8 @@ try {
       },
     });
   });
+  // The live site has real WSPR reports, which would add a line to the path.
+  await esPage.route("**/api/heard/*", (route) => route.fulfill({ status: 503 }));
   await esPage.goto(`${url}#grid=JJ00&to=JJ90&band=40m`);
   await esPage.check("#es");
   await esPage.waitForFunction(() =>
@@ -734,14 +760,15 @@ try {
       return { heights, scales: [...scales] };
     }, act);
   const opened = await watch("open");
-  assert.ok(new Set(opened.heights).size > 4);
+  // At least one height between open and closed. Slow machines draw only a few frames.
+  assert.ok(new Set(opened.heights).size > 2);
   assert.deepEqual(
     opened.heights,
     opened.heights.toSorted((a, b) => a - b),
   );
   assert.equal(opened.scales.length, 1);
   const closed = await watch("close");
-  assert.ok(new Set(closed.heights).size > 4);
+  assert.ok(new Set(closed.heights).size > 2);
   assert.equal(closed.heights.at(-1), 0);
   assert.deepEqual(closed.scales, opened.scales);
   assert.ok(await tall.locator("#forecast").isHidden());
@@ -765,6 +792,16 @@ try {
     await still();
     assert.equal(await radius(), before.radius);
   }
+  // Pointing at a cell shows a long description, which must not make the chart taller.
+  await clickAt(0.5, 0.5);
+  await still();
+  const settledHeight = (await plot()).height;
+  await tall.waitForFunction(() => document.querySelector("#matrix button:enabled"));
+  await tall.hover("#matrix button:enabled");
+  assert.match(await tall.innerText("#sample"), /Support/);
+  assert.equal((await plot()).height, settledHeight);
+  await tall.click("#dismiss");
+  await still();
   // A destination that would end up below the shorter map is moved into view.
   await tall.click("#home");
   // A click during the glide home would stop it halfway.

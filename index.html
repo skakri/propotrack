@@ -304,11 +304,14 @@
         chart by path support or by this chance.
       </p>
       <p>
-        History reconstructs conditions from available snapshots. Forecasts use predicted Kp when
-        available and omit flare absorption. Missing Kp and D-RAP adjustments are skipped. SFI is
-        the effective flux KC2G fits to recent ionosonde data, then the monthly NOAA prediction,
-        then 120. NOAA GloTEC and GIRO ionosondes adjust the F2 layer where they have data. The
-        adjustment fades over the hours ahead. Violet shows NOAA auroral activity independently.
+        History reconstructs conditions from available snapshots. The live Kp is the half-hourly
+        Hp30 index from <a href="https://kp.gfz.de/en/">GFZ Potsdam</a>. Hours ahead use NOAA's
+        predicted Kp, raised while a NOAA storm warning is active, and omit flare absorption.
+        Missing Kp and D-RAP adjustments are skipped. SFI is the effective flux KC2G fits to recent
+        ionosonde data, held at its last value for the hours ahead, then the monthly NOAA
+        prediction, then 120. NOAA GloTEC and GIRO ionosondes adjust the F2 layer where they have
+        data. The adjustment fades over the hours ahead. Violet shows NOAA auroral activity
+        independently.
       </p>
       <p>
         Map renderer · <strong id="renderer">Loading…</strong><br><small id="acceleration"

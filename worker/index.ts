@@ -1,6 +1,16 @@
 import { layers, regions } from "./es.ts";
 import { type F2, type Flux, fluxHistory, glotec } from "./f2.ts";
 import { heard } from "./heard.ts";
+import {
+  type Alert,
+  type Hp30,
+  type Kp,
+  mergeKp,
+  type Reading,
+  readings,
+  type Warning,
+  warnings,
+} from "./kp.ts";
 
 interface Env {
   WEATHER: KVNamespace;
@@ -118,6 +128,26 @@ async function collectIon(time: number, kv: KVNamespace) {
   report(results);
 }
 
+async function json<T>(name: string, url: string) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(patience) });
+  if (!response.ok) throw Error(`${name} ${response.status}`);
+  return response.json<T>();
+}
+
+// NOAA's table is required. Warnings and the live index only improve it.
+async function collectKp(table: Kp[], time: number, kv: KVNamespace) {
+  const stamp = (at: number) => `${new Date(at).toISOString().slice(0, 19)}Z`;
+  const range = `start=${stamp(time - 240 * minute)}&end=${stamp(time)}`;
+  const extras = await Promise.allSettled([
+    json<Alert[]>("alerts", "https://services.swpc.noaa.gov/products/alerts.json").then(warnings),
+    json<Hp30>("Hp30", `https://kp.gfz.de/app/json/?${range}&index=Hp30`).then(readings),
+  ]);
+  const [storms, live] = extras.map((r) => (r.status === "fulfilled" ? r.value : []));
+  const rows = mergeKp(table, storms as Warning[], live as Reading[], time);
+  await kv.put("kp", JSON.stringify(rows), { metadata: { time } });
+  report(extras);
+}
+
 async function collect(feed: (typeof feeds)[number], time: number, kv: KVNamespace) {
   if (feed.name === "ion") return collectIon(time, kv);
   const response = await fetch(`https://services.swpc.noaa.gov/${feed.path}`, {
@@ -131,11 +161,13 @@ async function collect(feed: (typeof feeds)[number], time: number, kv: KVNamespa
     throw Error(`Invalid ${feed.name}`);
   if (feed.name === "kp" || feed.name === "solar") {
     // These replace the only copy, and a cut-off file would last until the next collection.
+    let series: Kp[];
     try {
-      JSON.parse(sample);
+      series = JSON.parse(sample);
     } catch {
       throw Error(`Invalid ${feed.name}`);
     }
+    if (feed.name === "kp") return collectKp(series, time, kv);
   }
   const options = { metadata: { time } };
   if (feed.name === "aurora" || feed.name === "drap") {

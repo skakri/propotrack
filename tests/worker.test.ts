@@ -7,8 +7,14 @@ const main = "*/5 * * * *";
 const ion = "1-56/5 * * * *";
 
 function noaa(url: string) {
+  if (url.includes("alerts")) return Response.json([]);
+  if (url.includes("gfz")) return Response.json({ datetime: [], Hp30: [] });
   if (url.includes("k-index"))
-    return new Response(JSON.stringify([{ observed: "predicted" }]).padEnd(600));
+    return new Response(
+      JSON.stringify([{ time_tag: "2026-12-20T06:00:00", kp: 2, observed: "predicted" }]).padEnd(
+        600,
+      ),
+    );
   if (url.includes("solar-cycle"))
     return new Response(JSON.stringify([{ "predicted_f10.7": 120 }]).padEnd(600));
   return new Response('Valid At : "Forecast Time"'.padEnd(800000));
@@ -32,7 +38,7 @@ test("cold start fills all feeds and later ticks respect the KV budget", async (
   };
   const fetch = t.mock.method(globalThis, "fetch", async (url: string) => {
     if (url.endsWith("essn.json"))
-      return Response.json({ "24h": [{ time: start / 1000 - 600, ssn: 24.6, sfi: 81.74 }] });
+      return Response.json({ "24h": [{ time: start / 1000 - 600, ssn: 24.6 }] });
     if (url.includes("prop.kc2g.com"))
       return Response.json([
         {
@@ -57,17 +63,17 @@ test("cold start fills all feeds and later ticks respect the KV budget", async (
     );
   };
   await run(0);
-  assert.equal(fetch.mock.callCount(), 7);
+  assert.equal(fetch.mock.callCount(), 9);
   assert.ok(store.has("kp") && store.has("solar") && store.has("drap"));
   assert.ok(store.has(`drap/${start}`));
   await run(5);
-  assert.equal(fetch.mock.callCount(), 12);
-  await run(10);
   assert.equal(fetch.mock.callCount(), 14);
+  await run(10);
+  assert.equal(fetch.mock.callCount(), 18);
   const slot = start - 5 * 60000;
   assert.deepEqual(JSON.parse(store.get(`ion/${slot}`).body), {
     time: slot,
-    flux: [[start / 1000 - 600, 81.7]],
+    flux: [[start / 1000 - 600, 82.2]],
     cells: [{ lat: 50, lon: -10, muf: 22 }],
     regions: [],
   });
@@ -97,6 +103,29 @@ test("a failing feed is reported only after the other feeds are stored", async (
     /: kp 503$/,
   );
   assert.deepEqual([...store].sort(), [`aurora/${time}`, "drap", `drap/${time}`, "solar"]);
+});
+
+test("Kp is stored without the sources that failed", async (t) => {
+  const stored = new Map<string, string>();
+  const env = {
+    WEATHER: {
+      async put(key: string, body: string) {
+        stored.set(key, body);
+      },
+      async getWithMetadata() {
+        return { metadata: null, value: null };
+      },
+    },
+  };
+  t.mock.method(globalThis, "fetch", async (url: string) =>
+    url.includes("alerts") || url.includes("gfz") ? new Response(null, { status: 503 }) : noaa(url),
+  );
+  const time = Date.UTC(2026, 11, 20, 6);
+  await assert.rejects(
+    async () => worker.scheduled({ cron: main, scheduledTime: time }, env),
+    /alerts 503; Hp30 503/,
+  );
+  assert.equal(JSON.parse(stored.get("kp") ?? "").length, 1);
 });
 
 test("a truncated series is rejected and a silent server is abandoned", async (t) => {
@@ -145,14 +174,14 @@ test("the ionosphere snapshot keeps the sources that worked", async (t) => {
   };
   t.mock.method(globalThis, "fetch", async (url: string) =>
     url.endsWith("essn.json")
-      ? Response.json({ "24h": [{ time: time / 1000, sfi: 90 }] })
+      ? Response.json({ "24h": [{ time: time / 1000, ssn: 35 }] })
       : new Response(null, { status: 503 }),
   );
   await assert.rejects(
     async () => worker.scheduled({ cron: ion, scheduledTime: time }, env),
     /glotec 503.*stations 503/,
   );
-  assert.deepEqual(JSON.parse(stored), { time, flux: [[time / 1000, 90]] });
+  assert.deepEqual(JSON.parse(stored), { time, flux: [[time / 1000, 90.3]] });
 });
 
 test("a failed source carries over its last good value until it is too old", async (t) => {

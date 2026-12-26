@@ -1,0 +1,71 @@
+const minute = 60000;
+// Rows cover three hours unless `minutes` says otherwise. The browser takes the first that fits.
+export type Kp = { time_tag: string; kp: number; observed: string; minutes?: number };
+export type Alert = { issue_datetime: string; message: string };
+export type Hp30 = { datetime: string[]; Hp30: number[] };
+export type Warning = { level: number; from: number; to: number };
+export type Reading = { time: number; kp: number };
+
+const utc = (stamp: string) => Date.parse(`${stamp.replace(/Z$/, "")}Z`);
+
+// NOAA storm warnings in force. A later message can extend, correct, shorten or cancel one.
+export function warnings(alerts: Alert[]): Warning[] {
+  const active = new Map<string, Warning>();
+  for (const { message } of [...alerts].reverse()) {
+    const level = /WARNING: Geomagnetic K-index of (\d)/.exec(message)?.[1];
+    if (!level) continue;
+    const serial = (label: string) =>
+      `${level}/${new RegExp(`^${label}: (\\d+)`, "m").exec(message)?.[1]}`;
+    const date = (label: string) => {
+      const [, day, hours, minutes] =
+        new RegExp(`^${label}: (\\d{4} \\w{3} \\d\\d) (\\d\\d)(\\d\\d) UTC`, "m").exec(message) ??
+        [];
+      return Date.parse(`${day} ${hours}:${minutes} UTC`);
+    };
+    active.delete(serial("Extension to Serial Number"));
+    active.delete(serial("Cancel Serial Number"));
+    const from = date("Valid From");
+    const to = date("(?:Valid To|Now Valid Until)");
+    if (from < to) active.set(serial("Serial Number"), { level: Number(level), from, to });
+  }
+  return [...active.values()];
+}
+
+export const readings = ({ datetime, Hp30 }: Hp30): Reading[] =>
+  datetime.map((stamp, i) => ({ time: utc(stamp), kp: Hp30[i] }));
+
+// NOAA's table holds measured values for finished intervals and its forecast for the rest of the
+// day, all marked "estimated". Put GFZ's half-hourly Hp30 in front where NOAA has not measured,
+// and raise the hours ahead to any storm warning.
+export function mergeKp(table: Kp[], storms: Warning[], hp: Reading[], now: number): Kp[] {
+  const rows = table.map((row) => {
+    const start = utc(row.time_tag);
+    const end = start + 180 * minute;
+    if (row.observed === "observed" || end <= now) return row;
+    // ponytail: a warning for part of an interval raises all of it. Split rows if that misleads.
+    const level = Math.max(
+      ...storms.filter(({ from, to }) => from < end && to > start).map((storm) => storm.level),
+      0,
+    );
+    return level > row.kp
+      ? { ...row, kp: level, observed: "warning" }
+      : { ...row, observed: "predicted" };
+  });
+  const measured = (time: number) =>
+    table.some(({ time_tag, observed }) => {
+      const age = time - utc(time_tag);
+      return observed === "observed" && age >= 0 && age < 180 * minute;
+    });
+  const live = hp
+    .filter(({ time, kp }) => time <= now && now - time < 180 * minute && kp >= 0)
+    .reverse()
+    .flatMap(({ time, kp }, i, all): Kp[] => {
+      const time_tag = new Date(time).toISOString().slice(0, 19);
+      if (i) return measured(time) ? [] : [{ time_tag, kp, observed: "Hp30", minutes: 30 }];
+      // The newest half hour may still be in progress, and the next is up to an hour away.
+      if (now - time >= 90 * minute) return [];
+      const before = all[1]?.time === time - 30 * minute ? all[1].kp : 0;
+      return [{ time_tag, kp: Math.max(kp, before), observed: "Hp30", minutes: 90 }];
+    });
+  return [...live, ...rows];
+}

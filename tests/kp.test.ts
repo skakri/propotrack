@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { minute, planetary } from "../web/feeds.ts";
+import { mergeKp, readings, warnings } from "../worker/kp.ts";
+
+const at = (stamp: string) => Date.parse(`2026-12-${stamp}Z`);
+const row = (stamp: string, kp: number, observed: string) => ({
+  time_tag: `2026-12-${stamp}:00`,
+  kp,
+  observed,
+});
+// NOAA's own wording from the storm of 24 December 2026, newest first like the feed.
+const alert = (issued: string, ...lines: string[]) => ({
+  issue_datetime: `2026-12-${issued}:00.000`,
+  message: ["Space Weather Message Code: WARK0X", ...lines, ""].join("\r\n"),
+});
+const storm = [
+  alert(
+    "24 17:47",
+    "Serial Number: 675",
+    "WARNING: Geomagnetic K-index of 6 expected ",
+    "Valid From: 2026 Dec 24 1746 UTC",
+    "Valid To: 2026 Dec 24 2359 UTC",
+  ),
+  alert(
+    "24 08:07",
+    "Serial Number: 2067",
+    "ALERT: Geomagnetic K-index of 5 ",
+    "Threshold Reached: 2026 Dec 24 0806 UTC",
+  ),
+  alert(
+    "24 05:28",
+    "Serial Number: 2280",
+    "EXTENDED WARNING: Geomagnetic K-index of 5 expected",
+    "Extension to Serial Number: 2280",
+    "Valid From: 2026 Dec 23 1713 UTC",
+    "Now Valid Until: 2026 Dec 24 2100 UTC",
+  ),
+  alert(
+    "24 03:54",
+    "Serial Number: 2280",
+    "EXTENDED WARNING: Geomagnetic K-index of 5 expected",
+    "Extension to Serial Number: 2279",
+    "Valid From: 2026 Dec 23 1713 UTC",
+    "Now Valid Until: 2026 Dec 24 2359 UTC",
+  ),
+  alert(
+    "24 03:29",
+    "Serial Number: 2279",
+    "EXTENDED WARNING: Geomagnetic K-index of 5 expected",
+    "Valid From: 2026 Dec 23 1713 UTC",
+    "Now Valid Until: 2026 Dec 25 2359 UTC",
+  ),
+];
+const forecast = [
+  row("24T09:00", 4, "observed"),
+  row("24T12:00", 4, "estimated"),
+  row("24T15:00", 4, "estimated"),
+  row("24T18:00", 4.67, "estimated"),
+  row("24T21:00", 3.33, "estimated"),
+  row("25T00:00", 2, "predicted"),
+];
+
+test("a storm warning raises the hours it covers and nothing else", () => {
+  const rows = JSON.stringify(mergeKp(forecast, warnings(storm.slice(1)), [], at("24T12:35")));
+  const kp = (stamp: string) => {
+    const found = planetary(rows, at(stamp));
+    return [found?.kp, found?.observed];
+  };
+  assert.deepEqual(kp("24T10:00"), [4, "observed"]);
+  assert.deepEqual(kp("24T16:00"), [5, "warning"]);
+  assert.deepEqual(kp("24T20:59"), [5, "warning"]);
+  assert.deepEqual(kp("24T21:00"), [3.33, "predicted"]);
+  assert.deepEqual(kp("25T01:00"), [2, "predicted"]);
+});
+test("later messages replace, extend or cancel a warning", () => {
+  // 2279 ran until the 25th, but 2280 replaced it and was then corrected.
+  assert.deepEqual(
+    warnings(storm).map(({ level, to }) => [level, to]),
+    [
+      [5, at("24T21:00")],
+      [6, at("24T23:59")],
+    ],
+  );
+  const cancel = alert(
+    "24 18:00",
+    "Serial Number: 676",
+    "CANCEL WARNING: Geomagnetic K-index of 6 expected ",
+    "Cancel Serial Number: 675",
+  );
+  assert.deepEqual(
+    warnings([cancel, ...storm]).map(({ level }) => level),
+    [5],
+  );
+  const severe = alert(
+    "24 18:00",
+    "Serial Number: 131",
+    "WARNING: Geomagnetic K-index of 7 or greater expected",
+    "Valid From: 2026 Dec 24 1800 UTC",
+    "Valid To: 2026 Dec 24 2359 UTC",
+  );
+  assert.equal(warnings([severe]).at(0)?.level, 7);
+});
+test("the live value is the higher of the last two half hours, across a 3 h boundary", () => {
+  const hp = {
+    datetime: ["24T17:00", "24T17:30", "24T18:00"].map((s) => `2026-12-${s}:00Z`),
+    Hp30: [6, 6.333, 1],
+  };
+  const now = at("24T18:20");
+  const rows = JSON.stringify(mergeKp(forecast, [], readings(hp), now));
+  assert.deepEqual([planetary(rows, now)?.kp, planetary(rows, now)?.observed], [6.333, "Hp30"]);
+  // Earlier half hours stand in until NOAA has measured the interval.
+  assert.equal(planetary(rows, at("24T17:10"))?.kp, 6);
+  // The forecast resumes 90 minutes after the newest reading began.
+  assert.equal(planetary(rows, at("24T19:29"))?.observed, "Hp30");
+  assert.equal(planetary(rows, at("24T19:30"))?.kp, 4.67);
+});
+test("missing, stale or malformed readings leave NOAA's values", () => {
+  const now = at("24T18:20");
+  const plain = mergeKp(forecast, [], [], now);
+  assert.equal(plain.length, forecast.length);
+  const old = { datetime: ["2026-12-24T15:00:00Z"], Hp30: [6] };
+  assert.deepEqual(mergeKp(forecast, [], readings(old), now), plain);
+  const odd = { datetime: ["2026-12-24T18:00:00Z"], Hp30: [-1] };
+  assert.deepEqual(mergeKp(forecast, [], readings(odd), now), plain);
+  assert.equal(planetary(JSON.stringify(plain), now + 10 * minute)?.observed, "predicted");
+  // Hours already over keep NOAA's label.
+  assert.equal(planetary(JSON.stringify(plain), at("24T13:00"))?.observed, "estimated");
+});

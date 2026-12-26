@@ -16,13 +16,18 @@ export function planetary(text: string, time: number) {
   return kpSeries(text)(time);
 }
 export function kpSeries(text: string) {
-  const rows: { time_tag: string; kp: number; observed: string }[] = JSON.parse(text);
+  const rows: { time_tag: string; kp: number; observed: string; minutes?: number }[] =
+    JSON.parse(text);
   if (!Array.isArray(rows)) throw Error("Invalid Kp series");
   return (time: number) =>
     rows.find((row) => {
       const age = time - Date.parse(row.time_tag.replace(/Z?$/, "Z"));
       return (
-        age >= 0 && age < 180 * minute && Number.isFinite(row.kp) && row.kp >= 0 && row.kp <= 9
+        age >= 0 &&
+        age < (row.minutes ?? 180) * minute &&
+        Number.isFinite(row.kp) &&
+        row.kp >= 0 &&
+        row.kp <= 9
       );
     });
 }

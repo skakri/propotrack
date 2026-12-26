@@ -381,7 +381,9 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
   repaint();
   text("status", data.pending ? "Refining…" : basis(data, time));
   text("flux", (data.flux ?? 120).toFixed(0));
-  text("fluxSource", data.effective ? "Effective" : data.flux ? "Forecast" : "Assumed");
+  // Nobody forecasts the effective flux, so the hours ahead keep its last value.
+  const effective = time > Date.now() ? "Held" : "Effective";
+  text("fluxSource", data.effective ? effective : data.flux ? "Forecast" : "Assumed");
   text("kp", data.kp?.toFixed(2) ?? "—");
   text("kpSource", data.source ?? "Unavailable");
   text("drap", data.drap ? utc(data.drap) : "—");

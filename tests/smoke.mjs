@@ -614,6 +614,7 @@ try {
   await page.locator("#offset").press("End");
   await ready();
   assert.equal(await page.textContent("#mode"), "Forecast");
+  assert.notEqual(await page.textContent("#fluxSource"), "Effective");
   assert.equal(await page.innerText("#drap"), "—");
   await page.locator("#offset").press("Home");
   await ready();

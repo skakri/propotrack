@@ -103,6 +103,12 @@ Run a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cro
 
 The collector targets **961 writes/day**, leaving 39 for retries or other usage. Request the most recent completed ten-minute slot when aurora is enabled. Expire slot keys after 30 hours. At sampled payload sizes of 42 KB and 918 KB, the two archives occupy about 181 MB combined. Retain the latest solar series across outages and flag stale data.
 
+### Kp
+
+`kp` keeps the layout of NOAA's table, with changes made by `worker/kp.ts`. NOAA marks the whole current UTC day "estimated", including hours still ahead, and those values are its forecast. The collector labels unfinished intervals "predicted" and raises them to the level of any active [NOAA storm warning](https://services.swpc.noaa.gov/products/alerts.json). On 24 December 2026 the forecast gave Kp 2.3 to 3 for an afternoon that reached 4.7 to 5.7, while a Kp 5 warning was in force.
+
+The live value is [Hp30](https://kp.gfz.de/en/) from GFZ Potsdam, a half-hourly planetary index on a scale like Kp. The newest half hour may be unfinished, so the higher of the last two counts, for 90 minutes from the start of the newest. Earlier half hours stand in until NOAA has measured the interval. Hp30 can peak above Kp. If GFZ or the warnings fail, the rest of the series is stored without them.
+
 ### Heard now
 
 `/api/heard/<slot>` lists pairs of Maidenhead fields with WSPR contacts in the 20 minutes before the slot, from [wspr.live](https://wspr.live/). One fixed query covers the whole world, takes a fraction of a second and returns about 7 KB. The edge keeps the answer for ten minutes, so visitors never reach wspr.live directly, and nothing is written to KV. A failure is remembered for one minute. Only pairs with at least three stations at each end are returned, without callsigns. The browser picks the links to its own field, which it never sends. A visitor costs one Worker request per ten minutes while the layer is on. wspr.live allows free, non-commercial projects.
@@ -125,7 +131,7 @@ The same data were used to test separate bounce losses for sea and land. Signals
 
 Each `ion/<slot>` value is a compact product for the browser. It never contains upstream records. A second Cron Trigger collects it one minute after the other feeds, because receiving and parsing GloTEC uses much of the CPU limit for one invocation. Its sources fail independently. When flux or GloTEC fails, the collector copies the value from one of the previous three slots, up to six hours after the GloTEC valid time. Any other missing field means the browser does without it.
 
-`flux` holds a week of hourly [effective solar flux](https://prop.kc2g.com/api/essn.json) that KC2G fits to ionosonde measurements. It replaces the monthly F10.7 prediction because the CCIR maps respond to the state of the ionosphere and a monthly prediction can miss it by a wide margin. The last value holds for three days. Outside that range the model uses the monthly prediction, then 120.
+`flux` holds a week of hourly [effective solar flux](https://prop.kc2g.com/api/essn.json) that KC2G fits to ionosonde measurements. It is computed from their sunspot number, because their own flux uses a different curve from the model. It replaces the monthly F10.7 prediction because the CCIR maps respond to the state of the ionosphere and a monthly prediction can miss it by a wide margin. The last value holds for three days. Outside that range the model uses the monthly prediction, then 120.
 
 `f2` holds foF2 and data coverage from [NOAA GloTEC](https://www.swpc.noaa.gov/products/glotec), resampled from a 2.5 MB file to the 5° model nodes. It arrives about 30 minutes after its valid time. Rust turns it into a ratio against CCIR at that time and applies the ratio at the requested time, so the daily cycle still comes from CCIR. The ratio is weighted by coverage, because GloTEC falls back on its own background model where it has no data. Some files have a few empty cells, which count as no coverage. A file with more than 5% empty cells is rejected. It fades with a six-hour time constant in forecasts.
 
@@ -146,8 +152,8 @@ Expose read-only same-origin endpoints for the two series and individual grid sn
 ## Time semantics
 
 - **Past** reconstructs conditions using observed Kp, effective solar flux, and archived grids. These are reconstructed model conditions. No radio receptions are logged. The archive fills over its first day. Label missing inputs and never substitute today's live grid for an unavailable historical one.
-- **Now** uses the freshest applicable inputs. Preserve FT8YL's expiry rules for D-RAP and aurora. Distinguish observed, estimated and predicted Kp. If solar data is unavailable, label the fallback F10.7 of 120.
-- **Future** recomputes solar position, twilight, ionosphere and quiet-day absorption at the chosen UTC time with forecast Kp. Omit unknown flare absorption. Show [aurora](https://www.swpc.noaa.gov/products/aurora-30-minute-forecast) only within the available forecast window. It is an independent layer.
+- **Now** uses the freshest applicable inputs. Preserve FT8YL's expiry rules for D-RAP and aurora. Distinguish Hp30 and observed, estimated, predicted and warned Kp. If solar data is unavailable, label the fallback F10.7 of 120.
+- **Future** recomputes solar position, twilight, ionosphere and quiet-day absorption at the chosen UTC time with forecast Kp and active storm warnings. The effective flux holds its last value and is labelled "Held". Omit unknown flare absorption. Show [aurora](https://www.swpc.noaa.gov/products/aurora-30-minute-forecast) only within the available forecast window. It is an independent layer.
 
 ## Deployment
 

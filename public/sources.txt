@@ -5,6 +5,10 @@ GIRO resource http://spase.info/SMWG/Observatory/GIRO
 Observatories and data terms https://giro.uml.edu/didbase/RulesOfTheRoad.html
 Source data CC BY-NC-SA 4.0 with GIRO sharing conditions. Propotrack publishes regional averages and modelled estimates only, under the same terms.
 
+Live geomagnetic index Hp30
+GFZ Potsdam, https://kp.gfz.de/en/, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Shown as the higher of the last two half hours.
+Yamazaki, Y. et al. (2022). Geomagnetic Activity Index Hpo. Geophysical Research Letters 49(10). https://doi.org/10.1029/2022GL098860
+
 Live WSPR contacts between Maidenhead fields
 Derived by Propotrack from reports published by WSPRnet (https://www.wsprnet.org/) via https://wspr.live/, for free and non-commercial use.
 

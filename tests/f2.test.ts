@@ -6,14 +6,20 @@ import { fluxHistory, glotec } from "../worker/f2.ts";
 const time = Date.UTC(2026, 11, 20, 12);
 const hour = 60 * minute;
 test("effective flux history is thinned to hourly values ending with the newest", () => {
-  const rows = Array.from({ length: 9 }, (_, i) => ({ time: i * 900, sfi: 80 + i / 100 }));
+  const rows = Array.from({ length: 9 }, (_, i) => ({ time: i * 900, ssn: i / 8 }));
   assert.deepEqual(fluxHistory({ "24h": rows }), [
-    [0, 80],
-    [3600, 80],
-    [7200, 80.1],
+    [0, 63.8],
+    [3600, 64.1],
+    [7200, 64.5],
   ]);
+  // The model turns flux back into sunspot number with the same curve. KC2G's own sfi does not.
+  const [[, flux]] = fluxHistory({ "24h": [{ time: 0, ssn: 100 }] });
+  assert.equal(
+    Math.round((Math.sqrt(0.728 ** 2 + 0.00356 * (flux - 63.75)) - 0.728) / 0.00178),
+    100,
+  );
   assert.throws(() => fluxHistory({ "24h": [] }), /Invalid/);
-  assert.throws(() => fluxHistory({ "24h": [{ time: 0, sfi: 900 }] }), /Invalid/);
+  assert.throws(() => fluxHistory({ "24h": [{ time: 0, ssn: 900 }] }), /Invalid/);
 });
 test("effective flux covers its history and persists for three days", () => {
   const flux: [number, number][] = [

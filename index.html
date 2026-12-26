@@ -46,7 +46,6 @@
       <button type="button" id="share" aria-label="Share map" title="Share map">
         <i data-lucide="link-2"></i><span>Share</span>
       </button>
-      <time id="clock"></time>
     </header>
     <main>
       <section id="plot" class="loading" aria-label="Propagation map">
@@ -115,7 +114,7 @@
           <h2><i data-lucide="layers"></i>Map layers</h2>
           <label>Map colours<input id="support" type="checkbox" checked></label>
           <label>Day &amp; night<input id="night" type="checkbox" checked></label>
-          <label>Aurora <small id="oval"></small><input id="aurora" type="checkbox"></label>
+          <label>Aurora <small id="oval"></small><input id="aurora" type="checkbox" checked></label>
           <label>Sporadic E <small id="esStatus"></small><input id="es" type="checkbox"></label>
           <div class="esKey">
             <span>● At or above dial</span> <span>○ Below</span> · MUF for 2,000 km
@@ -219,16 +218,31 @@
           <i data-lucide="x"></i>
         </button>
       </h2>
+      <fieldset id="shareAs" aria-label="Share as">
+        <button type="button" id="asLink" aria-pressed="true">Link</button
+        ><button type="button" id="asImage" aria-pressed="false">Image</button>
+      </fieldset>
       <p id="summary"></p>
-      <label>Follow live time<input type="checkbox" id="liveLink"></label>
-      <label id="fixedTime"
-        >Date and time (UTC)<input type="datetime-local" id="linkTime" step="1" required></label
-      >
-      <input id="permalink" type="text" aria-label="Map link" readonly>
-      <small
-        >The link includes your Maidenhead grid. Exact GPS coordinates stay on this device.</small
-      >
-      <button type="button" id="copy" class="primary">Copy link</button>
+      <div id="linkPart">
+        <label>Follow live time<input type="checkbox" id="liveLink"></label>
+        <label id="fixedTime"
+          >Date and time (UTC)<input type="datetime-local" id="linkTime" step="1" required></label
+        >
+        <input id="permalink" type="text" aria-label="Map link" readonly>
+        <small
+          >The link includes your Maidenhead grid. Exact GPS coordinates stay on this device.</small
+        >
+        <button type="button" id="copy" class="primary">Copy link</button>
+      </div>
+      <div id="imagePart" hidden>
+        <div id="easel">
+          <div><img src="/logo.svg" alt=""><canvas aria-hidden="true"></canvas></div>
+          <img id="card" alt="The map as it will be shared" hidden>
+        </div>
+        <small>Shows the map as it is on your screen, with your Maidenhead grid.</small>
+        <button type="button" id="copyImage" class="primary">Copy image</button>
+        <button type="button" id="saveImage">Save image</button>
+      </div>
     </dialog>
     <div id="invalid" role="status" hidden></div>
     <dialog id="location">

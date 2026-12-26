@@ -541,7 +541,7 @@ try {
   const defaults = {
     support: true,
     night: true,
-    aurora: false,
+    aurora: true,
     es: false,
     heard: false,
     rings: true,
@@ -549,7 +549,7 @@ try {
   const changed = {
     support: false,
     night: false,
-    aurora: true,
+    aurora: false,
     es: true,
     heard: false,
     rings: false,
@@ -624,10 +624,10 @@ try {
   assert.equal(await page.textContent("#mode"), "History");
   await page.click("#now");
   for (const id of ["night", "support", "rings"]) await page.uncheck(`#${id}`);
-  await page.check("#aurora");
+  console.log("OVATION", await page.innerText("#oval"));
+  await page.uncheck("#aurora");
   await page.check("#es");
   await ready();
-  console.log("OVATION", await page.innerText("#oval"));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => {
     const cell = document.querySelector('[data-hour="0"]').getBoundingClientRect();
@@ -650,7 +650,7 @@ try {
   await page.reload();
   await ready();
   assert.deepEqual(await layers(page), changed);
-  assert.notEqual(await page.innerText("#oval"), "");
+  assert.equal(await page.innerText("#oval"), "");
   assert.equal(await page.innerText("#locator"), "FN31PR");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const site = page.url();
@@ -670,6 +670,34 @@ try {
   assert.match(await page.inputValue("#permalink"), /time=2026-03-04T05:06:07Z$/);
   await page.check("#liveLink");
   assert.equal(await page.inputValue("#permalink"), `${site}#grid=KO26&to=FN31PR&freq=7.123`);
+  // The same map as a picture, ready to paste.
+  // Never show an empty or outdated picture while the new one is drawn.
+  const early = await page.evaluate(() => {
+    document.querySelector("#asImage").click();
+    return ["#card", "#easel canvas"].map((part) => document.querySelector(part).checkVisibility());
+  });
+  assert.deepEqual(early, [false, true]);
+  assert.equal(await page.isVisible("#permalink"), false);
+  await page.waitForFunction(() => {
+    const card = document.querySelector("#card");
+    return card.checkVisibility() && card.naturalWidth >= 1200;
+  });
+  assert.equal(await page.isVisible("#easel canvas"), false);
+  await page
+    .context()
+    .grantPermissions(["geolocation", "clipboard-read", "clipboard-write"], { origin: url });
+  await page.click("#copyImage");
+  await page.waitForFunction(() => document.querySelector("#copyImage").textContent === "Copied");
+  const pasted = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    return createImageBitmap(await item.getType("image/png")).then(({ width }) => width);
+  });
+  assert.ok(pasted >= 1200);
+  const download = page.waitForEvent("download");
+  await page.click("#saveImage");
+  assert.equal((await download).suggestedFilename(), "propotrack-KO26-7123kHz-20260102-0304Z.png");
+  await page.click("#asLink");
+  assert.ok(await page.isVisible("#permalink"));
   await page.keyboard.press("Escape");
   await page.click("#now");
   await ready();
@@ -690,7 +718,7 @@ try {
   await ready();
   assert.equal(await page.innerText("#locator"), "FN31PR");
   assert.deepEqual(await layers(page), defaults);
-  assert.equal(await page.innerText("#oval"), "");
+  assert.notEqual(await page.innerText("#oval"), "");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

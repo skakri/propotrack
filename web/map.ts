@@ -74,12 +74,11 @@ export function chart(
     ctx.fillStyle = "#d5e6ff";
     ctx.fillText(label, x, y);
   }
-  function draw() {
+  function draw(scale = devicePixelRatio) {
     // The chart may have grown since the last frame. Catch up, or the scale would drift.
     follow?.();
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
-    const scale = devicePixelRatio;
     canvas.width = w * scale;
     canvas.height = h * scale;
     ctx.scale(scale, scale);
@@ -422,6 +421,21 @@ export function chart(
   }).observe(canvas);
   return {
     visible,
+    // A copy of what is on the screen, at least `width` pixels wide and without empty sides.
+    snapshot(width: number) {
+      const { clientWidth, clientHeight } = canvas;
+      const side = Math.min(clientWidth, clientHeight);
+      const [w, h] = zoom === 1 ? [side, side] : [clientWidth, clientHeight];
+      const scale = Math.max(devicePixelRatio, width / w);
+      const copy = document.createElement("canvas");
+      copy.width = Math.ceil(w * scale);
+      copy.height = Math.ceil(h * scale);
+      draw(scale);
+      const left = ((clientWidth - w) / 2) * scale;
+      context(copy).drawImage(canvas, -left, (-(clientHeight - h) / 2) * scale);
+      draw();
+      return { map: copy, scale };
+    },
     nextEsPath() {
       const paths = reachable();
       if (!paths.length) return;

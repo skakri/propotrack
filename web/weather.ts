@@ -18,9 +18,10 @@ type Snapshot = { body: string; time: number; fetched?: number };
 const reuse = 4 * minute;
 // A map without the newest data beats no map. Looking back shares one allowance.
 const patience = 3000;
-// Bounded ring in IndexedDB, one entry per slot of the last 30 hours.
+// Bounded ring in IndexedDB, one entry per slot of the last 30 hours. Aurora is on by default and
+// takes 0.9 MB, so only the last one stays. The HTTP cache covers a short look back.
 const place = (name: string, slot?: string) =>
-  slot ? name + (Number(slot) % (30 * 60 * minute)) : name;
+  slot && name !== "aurora" ? name + (Number(slot) % (30 * 60 * minute)) : name;
 
 async function read<T>(
   key: string,

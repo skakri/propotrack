@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide";
 import { bands, nearest } from "./bands";
+import { card } from "./card";
 import { antenna, chance, describe, type Station, toPath } from "./chance";
 import { basis, minute, saved } from "./feeds";
 import { forecast } from "./forecast";
@@ -198,11 +199,6 @@ el("now").onclick = () => {
   timeline();
 };
 
-function clock() {
-  text("clock", `${new Date().toISOString().slice(11, 19)} UTC`);
-}
-clock();
-setInterval(clock, 1000);
 function refreshLive() {
   // The visibility handler catches up when the tab is shown again.
   if (pinned || document.hidden) return;
@@ -417,6 +413,7 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
             : "No fresh reports",
   );
   showPath(data);
+  void drawCard();
 };
 
 function showPath(data: Frame) {
@@ -560,6 +557,81 @@ el("share").onclick = () => {
   picker.oninput = preview;
   preview();
   sharing.showModal();
+  void drawCard();
+};
+// The picture follows the map, which may still be drawing or refresh while the window is open.
+const drawing = flowing(
+  el("easel").querySelector("canvas") as HTMLCanvasElement,
+  el("easel").querySelector("img") as HTMLImageElement,
+);
+let shared: { blob: Blob; name: string } | undefined;
+async function drawCard() {
+  if (!sharing.open || el("imagePart").hidden) return;
+  shared = undefined;
+  const image = el<HTMLImageElement>("card");
+  image.hidden = true;
+  drawing.play();
+  text("copyImage", "Drawing…");
+  el<HTMLButtonElement>("copyImage").disabled = el<HTMLButtonElement>("saveImage").disabled = true;
+  if (!frame || frame.id !== id || frame.pending) return;
+  const drawn = frame;
+  const mine = shading();
+  const old = saved(frame.collected, Date.now(), navigator.onLine);
+  const moment = new Date(time);
+  const day = { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" } as const;
+  const made = time > Date.now() ? "Forecast" : undefined;
+  const blob = await card({
+    ...map.snapshot(1200),
+    title: `${homeGrid}${destination ? ` → ${destination}` : ""} · ${mhz.toFixed(3)} MHz`,
+    lines: [
+      [`${moment.toLocaleDateString("en-GB", day)} ${utc(time)} UTC`, made, old]
+        .filter(Boolean)
+        .join(" · "),
+      ...(pick ? (el("path").textContent ?? "").split("\n").slice(1) : []),
+    ],
+    legend: [
+      mine ? `Being heard · ${mine.watts} W ${mine.mode}` : "Path support",
+      el("low").textContent ?? "",
+      el("high").textContent ?? "",
+    ],
+  });
+  // A newer map draws its own picture.
+  if (drawn !== frame) return;
+  const stamp = moment.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 13);
+  shared = { blob, name: `propotrack-${homeGrid}-${Math.round(mhz * 1000)}kHz-${stamp}Z.png` };
+  URL.revokeObjectURL(image.src);
+  image.src = URL.createObjectURL(blob);
+  await image.decode().catch(() => {});
+  if (drawn !== frame) return;
+  image.hidden = false;
+  drawing.pause();
+  text("copyImage", "Copy image");
+  el<HTMLButtonElement>("copyImage").disabled = el<HTMLButtonElement>("saveImage").disabled = false;
+}
+for (const choice of ["Link", "Image"])
+  el(`as${choice}`).onclick = () => {
+    for (const other of ["Link", "Image"]) {
+      el(`as${other}`).setAttribute("aria-pressed", String(other === choice));
+      el(`${other.toLowerCase()}Part`).hidden = other !== choice;
+    }
+    void drawCard();
+  };
+sharing.onclose = () => drawing.pause();
+el("copyImage").onclick = async () => {
+  if (!shared) return;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": shared.blob })]);
+    text("copyImage", "Copied");
+  } catch {
+    text("copyImage", "Copying is blocked. Save the image instead");
+  }
+};
+el("saveImage").onclick = () => {
+  if (!shared) return;
+  const link = document.createElement("a");
+  link.href = el<HTMLImageElement>("card").src;
+  link.download = shared.name;
+  link.click();
 };
 permalink.onclick = () => permalink.select();
 el("copy").onclick = async () => {

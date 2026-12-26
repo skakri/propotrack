@@ -56,6 +56,8 @@ Use **Share** in the header to copy a link. Leave **Follow live time** on for a 
 
 Generated links use the URL fragment so station data stays out of HTTP requests. The same fields can be supplied as query parameters, which are visible to the server. Both grids use four or six Maidenhead characters. A selected point reopens at its grid centre. Exact GPS coordinates are excluded. Explicit `freq` in MHz takes priority over `band`. Use ISO 8601 `time` or separate `date=2026-12-20&time=08:30` fields. Missing time zones default to UTC. Opening a link leaves remembered station and frequency preferences intact.
 
+**Share → Image** makes a PNG of the map as it is on the screen, with the grid, frequency, time, path details, legend and logo. It can be copied or saved, and is drawn in the browser (`web/card.ts`).
+
 ### Reading a path
 
 Click or tap a destination to compare ten band presets over 49 hourly samples centred on the current time. Amber through green indicates increasing model support. Hover or focus a cell for its UTC date, score and inputs. Select it to tune the map to that band and time. On mobile, scroll the chart horizontally. Arrow keys move between cells and Enter selects one.

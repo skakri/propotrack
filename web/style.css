@@ -501,10 +501,10 @@ label:has(#coords) {
   border-radius: 8px;
   background: #101214ea;
 }
-#bySupport {
+#byChance {
   border-radius: 8px 0 0 8px;
 }
-#byChance {
+#bySupport {
   border-radius: 0 8px 8px 0;
 }
 #modes button {

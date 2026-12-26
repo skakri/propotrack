@@ -9,7 +9,7 @@
   <a href="https://github.com/skakri/digibrig">Digibrig</a>
 </p>
 
-[Propotrack](https://propo.yl3ask.radio) is a browser-based HF propagation map. The map estimates short-path support from a station at a selected frequency and UTC time. Colours represent relative model support. They cannot predict a successful decode.
+[Propotrack](https://propo.yl3ask.radio) is a browser-based HF propagation map. The map estimates the chance of being heard from a station at a selected frequency and UTC time. A switch shows the modelled support of the short path instead, without distance, power or noise. Neither can predict a particular contact.
 
 ![Chance of being heard on 40 m from Riga with 100 W of FT8 and the aurora on, above the 48-hour chart for a path to south-west Germany](docs/screenshot.png)
 
@@ -123,7 +123,7 @@ The live value is [Hp30](https://kp.gfz.de/en/) from GFZ Potsdam, a half-hourly 
 
 ### Chance of being heard
 
-Enter the power under **My station** to use it. For a selected destination it estimates how often a typical multiband WSPR receiver there would decode the station at least once in ten minutes. Only the power is required. Mode, antenna type, height and wire length are optional, and everything stays in `localStorage`. `web/chance.ts` holds the model. The switch on the map colours both the map and the 48-hour chart by path support or by this chance, from 0% to 55% and more. The render worker works the map out on a coarse grid, and per pixel where the number of hops changes, then puts it in the support channel of the finished raster. This takes about 0.3 seconds on a desktop with any renderer. The chart keeps the modelled path of every cell, so station changes only recolour it.
+The map opens in this view and assumes 100 W of FT8 until the visitor enters a power under **My station**. For a selected destination it estimates how often a typical multiband WSPR receiver there would decode the station at least once in ten minutes. Mode, antenna type, height and wire length are optional, and everything stays in `localStorage`. `web/chance.ts` holds the model. The switch on the map colours both the map and the 48-hour chart by path support or by this chance, from 0% to 55% and more. The render worker works the map out on a coarse grid, and per pixel where the number of hops changes, then puts it in the support channel of the finished raster. This takes about 0.3 seconds on a desktop with any renderer. The chart keeps the modelled path of every cell, so station changes only recolour it.
 
 The estimate adds the transmitter power to a table by band and distance, then corrects it for modelled absorption and frequency over MUF, with straight lines between the fitted points. It treats real stations as scattered around that value by 20 dB, so it gives a chance and never a signal report. It was fitted to about 590,000 heard and unheard pairs of four-character squares, a random 35% of the 1.7 million used to score it. They come from 112 ten-minute slots at 03, 09, 15 and 21 UTC between 22 November and 21 December 2026.
 

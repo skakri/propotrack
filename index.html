@@ -68,16 +68,16 @@
         </div>
         <button id="esPath" type="button" hidden>Show Es path</button>
         <fieldset id="modes" aria-label="Colour the map and chart by">
-          <button type="button" id="bySupport" aria-pressed="true">Path support</button
-          ><button type="button" id="byChance" aria-pressed="false">Being heard</button>
+          <button type="button" id="byChance" aria-pressed="true">Being heard</button
+          ><button type="button" id="bySupport" aria-pressed="false">Path support</button>
         </fieldset>
-        <div class="legend"><span id="low">Weak</span> <b></b> <span id="high">Strong</span></div>
+        <div class="legend"><span id="low">0%</span> <b></b> <span id="high">55%+</span></div>
         <output id="path" hidden></output>
         <span id="status">Loading model…</span>
       </section>
       <section id="forecast" hidden aria-labelledby="chartTitle">
         <div class="forecast-head">
-          <h2 id="chartTitle">Path support · 48h</h2>
+          <h2 id="chartTitle">Being heard · 48h</h2>
           <span id="sample"></span>
           <button type="button" aria-label="Clear destination" id="dismiss">
             <i data-lucide="x"></i>
@@ -141,6 +141,7 @@
                 min="0.001"
                 max="2000"
                 step="any"
+                value="100"
                 placeholder="Needed"
               ></label
             >
@@ -183,8 +184,8 @@
               ></label
             >
             <small>
-              Enter your power to see your chance of being heard. Antenna details are a rough
-              correction. Everything stays in your browser.
+              The chance of being heard assumes 100 W of FT8 until you enter your own power. Antenna
+              details are a rough correction. Everything stays in your browser.
             </small>
           </details>
         </section>
@@ -283,9 +284,10 @@
         Enter to select. On small screens, swipe horizontally for more hours.
       </p>
       <p>
-        Amber to green shows relative support from your station. Dark areas have little modelled
-        support. The score cannot predict a decode. The F2 model becomes less reliable beyond 9,000
-        km.
+        Amber to green shows your chance of being heard, from 0% to 55% and more. Dark areas have
+        little chance. Switch the map and the chart to path support to see whether the ionosphere
+        can carry the frequency, without distance, power or noise. The F2 model becomes less
+        reliable beyond 9,000 km.
       </p>
       <p>
         Sporadic E circles mark possible reflection regions. Zoom in twice to see estimated 2,000 km
@@ -314,8 +316,7 @@
         for the other modes only allow for the stronger signal they need and are unchecked. CW and
         SSB assume someone is listening on your frequency. The antenna correction is unchecked too.
         It compares yours with a half-wave wire 10 m up. It does not cover how well you hear others.
-        Enter your power under My station, then use the switch on the map to colour the map and the
-        chart by path support or by this chance.
+        It assumes 100 W of FT8 until you enter your own details under My station.
       </p>
       <p>
         History reconstructs conditions from available snapshots. The live Kp is the half-hourly

@@ -327,8 +327,11 @@ function myStation(): Station {
 // The station to colour the map and chart by, or nothing for path support.
 function shading() {
   const mine = myStation();
-  return store.getItem("map.mode") === "chance" && mine.watts ? mine : undefined;
+  return store.getItem("map.mode") !== "support" && mine.watts ? mine : undefined;
 }
+// The page assumes a common station until the visitor enters a power.
+const power = ({ watts, mode }: Station) =>
+  `${store.getItem("station.watts") ? "" : "Assumed "}${watts} W · ${mode}`;
 // What the map was last requested for.
 let shaded: string | undefined;
 function recolour(typing = false) {
@@ -338,8 +341,9 @@ function recolour(typing = false) {
   text("low", mine ? "0%" : "Weak");
   text("high", mine ? "55%+" : "Strong");
   panel.by(mine);
-  const { watts, mode, type } = myStation();
-  text("chanceStatus", watts ? `${watts} W · ${mode}` : "Optional");
+  const entered = myStation();
+  const { type } = entered;
+  text("chanceStatus", entered.watts ? power(entered) : "Optional");
   const hide = (id: string, hidden: boolean) => {
     const label = el(id).closest("label");
     if (label) label.hidden = hidden;
@@ -372,7 +376,7 @@ function heardChance({ info }: Frame, km: number) {
   if (p === undefined) return ["Too close to estimate a chance"];
   const gain = Math.round(antenna(mine, mhz, km, path.hops));
   const sign = gain > 0 ? "+" : "";
-  text("chanceStatus", `${mine.watts} W · ${mine.mode}${mine.type ? ` · ${sign}${gain} dB` : ""}`);
+  text("chanceStatus", `${power(mine)}${mine.type ? ` · ${sign}${gain} dB` : ""}`);
   return [`${mine.mode} at ${mine.watts} W · heard ${describe(p)}`];
 }
 

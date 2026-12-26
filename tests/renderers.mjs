@@ -50,6 +50,9 @@ try {
     page.on("request", (request) => {
       if (request.url().endsWith("/api/solar")) asked++;
     });
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("map.mode")) localStorage.setItem("map.mode", "support");
+    });
     await page.goto("http://127.0.0.1:4193/#grid=KO26&band=40m");
     const ready = () =>
       page.waitForFunction(() =>

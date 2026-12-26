@@ -251,11 +251,11 @@ try {
     await esPage.waitForSelector("#path:visible");
     return esPage.innerText("#path");
   };
-  // Beyond one hop or outside midpoint coverage, only the F2 readout remains.
+  // Beyond one hop or outside midpoint coverage, only the F2 readout and the chance remain.
   for (const x of [60, -12]) {
     const path = await tap(x, 0);
     assert.match(path, /F2 MUF/);
-    assert.equal(path.split("\n").length, 3);
+    assert.equal(path.split("\n").length, 4);
   }
   // From JJ00 the 0° N, 10° E reflection point is about 8 px east at this scale.
   assert.match(await tap(8, 0), /Es MUF ≈ 22 MHz/);
@@ -513,8 +513,8 @@ try {
   assert.ok(found);
   await tall.close();
 
-  // The chance of being heard needs only the power and stays in the browser. One switch turns
-  // the map and the chart.
+  // The map opens with the chance of being heard for a common station. The visitor's own details
+  // stay in the browser. One switch turns the map and the chart.
   const mine = await browser.newPage({ viewport: { width: 390, height: 844 } });
   mine.on("pageerror", (error) => errors.push(error.message));
   await mine.goto(`${url}#grid=KO26&to=JO62&freq=7.074&time=2026-01-02T12:00:00Z`);
@@ -535,9 +535,21 @@ try {
       [...document.querySelectorAll("#matrix button")].map((c) => c.style.background).join(),
     ]);
   await settledMap();
+  assert.equal(await pressed2(), "Being heard");
+  assert.equal(await mine.innerText("#chanceStatus"), "Assumed 100 W · FT8");
+  assert.match(await readout(), /FT8 at 100 W · heard /);
+  const assumed = await look();
+  await mine.click("#bySupport");
+  await mine.waitForSelector("#path:visible");
+  await settledMap();
+  assert.equal(await pressed2(), "Path support");
+  assert.equal(await mine.innerText("#low"), "Weak");
   const bySupport = await look();
-  assert.doesNotMatch(await readout(), /heard/);
+  assert.ok(assumed.every((picture, i) => picture !== bySupport[i]));
   assert.ok(await mine.locator("#watts").isHidden());
+  await mine.click("#gear summary");
+  await mine.fill("#watts", "");
+  await mine.click("#gear summary");
   // Without a power the switch leads to the field and waits for it.
   await mine.click("#byChance");
   assert.equal(await pressed2(), "Path support");

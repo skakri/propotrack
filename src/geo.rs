@@ -10,6 +10,17 @@ fn wrap(lon: f64) -> f64 {
     (lon + 180.).rem_euclid(360.) - 180.
 }
 
+// For longitudes at most one turn away: no slow remainder.
+fn near(lon: f64) -> f64 {
+    if lon >= 180. {
+        lon - 360.
+    } else if lon < -180. {
+        lon + 360.
+    } else {
+        lon
+    }
+}
+
 impl Point {
     pub fn zenith(self, sun: Self) -> f64 {
         let (s, c) = self.lat.to_radians().sin_cos();
@@ -18,6 +29,12 @@ impl Point {
             .clamp(-1., 1.)
             .acos()
             .to_degrees()
+    }
+
+    pub fn unit(self) -> [f64; 3] {
+        let (s, c) = self.lat.to_radians().sin_cos();
+        let (a, b) = self.lon.to_radians().sin_cos();
+        [c * b, c * a, s]
     }
 
     pub fn sun(ms: f64) -> Self {
@@ -33,18 +50,50 @@ impl Point {
             lon: wrap((b * s).atan2(c).to_degrees() - 280.46061837 - 360.98564736629 * n),
         }
     }
+}
 
-    pub fn ray(self, x: f64, y: f64) -> Ray {
-        let (s, c) = self.lat.to_radians().sin_cos();
-        let distance = x.hypot(y);
-        let (east, north) = x.atan2(y).sin_cos();
-        Ray {
-            distance,
+/// The station with everything that every ray from it shares.
+pub struct Home {
+    s: f64,
+    c: f64,
+    lon: f64,
+    // The Sun's direction in the local up, north and east axes.
+    up: f64,
+    north: f64,
+    east: f64,
+}
+
+impl Home {
+    pub fn new(p: Point, sun: Point) -> Self {
+        let (s, c) = p.lat.to_radians().sin_cos();
+        let (a, b) = sun.lat.to_radians().sin_cos();
+        let (sin, cos) = (p.lon - sun.lon).to_radians().sin_cos();
+        Self {
             s,
             c,
+            lon: p.lon,
+            up: s * a + c * b * cos,
+            north: c * a - s * b * cos,
+            east: -b * sin,
+        }
+    }
+
+    pub fn ray(&self, x: f64, y: f64) -> Ray {
+        let distance = (x * x + y * y).sqrt();
+        let (east, north) = if distance > 0. {
+            (x / distance, y / distance)
+        } else {
+            (0., 1.)
+        };
+        Ray {
+            distance,
+            s: self.s,
+            c: self.c,
             east,
             north,
             lon: self.lon,
+            up: self.up,
+            along: north * self.north + east * self.east,
         }
     }
 }
@@ -56,17 +105,38 @@ pub struct Ray {
     east: f64,
     north: f64,
     lon: f64,
+    up: f64,
+    along: f64,
+}
+
+/// Sine and cosine of an angle along the path.
+pub type Turn = (f64, f64);
+
+pub fn add((s, c): Turn, (a, b): Turn) -> Turn {
+    (s * b + c * a, c * b - s * a)
 }
 
 impl Ray {
+    pub fn turn(&self, f: f64) -> Turn {
+        (self.distance * f / R).sin_cos()
+    }
+
     pub fn at(&self, f: f64) -> Point {
-        let (s, c) = (self.distance * f / R).sin_cos();
+        self.point(self.turn(f))
+    }
+
+    /// Cosine of the solar zenith angle.
+    pub fn sunlight(&self, (s, c): Turn) -> f64 {
+        self.up * c + self.along * s
+    }
+
+    pub fn point(&self, (s, c): Turn) -> Point {
         Point {
             lat: (self.s * c + self.c * s * self.north)
                 .clamp(-1., 1.)
                 .asin()
                 .to_degrees(),
-            lon: wrap(
+            lon: near(
                 self.lon
                     + (self.east * s)
                         .atan2(self.c * c - self.s * s * self.north)

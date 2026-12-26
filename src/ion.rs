@@ -20,10 +20,15 @@ fn mix(a: f64, b: f64, t: f64) -> f64 {
 
 fn interpolate(p: Point, rows: usize, cols: usize, get: impl Fn(usize) -> f64) -> f64 {
     let r = ((p.lat + 90.) * (rows - 1) as f64 / 180.).clamp(0., rows as f64 - 1.000001);
-    let c = (p.lon + 180.).rem_euclid(360.) * (cols - 1) as f64 / 360.;
-    let i = r as usize * cols + c as usize;
-    let row = |i| mix(get(i), get(i + 1), c.fract());
-    mix(row(i), row(i + cols), r.fract())
+    let mut turn = p.lon + 180.;
+    if !(0. ..360.).contains(&turn) {
+        turn = turn.rem_euclid(360.);
+    }
+    let c = turn * (cols - 1) as f64 / 360.;
+    let (y, x) = (r as usize, c as usize);
+    let i = y * cols + x;
+    let row = |i| mix(get(i), get(i + 1), c - x as f64);
+    mix(row(i), row(i + cols), r - y as f64)
 }
 
 pub fn magnetic(p: Point) -> f64 {
@@ -53,18 +58,17 @@ fn coefficients(bytes: &[u8], rows: usize, terms: usize, hour: f64, index: f64) 
 }
 
 // IRI GAMMA1 geographic functions ordered by longitude harmonic.
-fn gamma(coef: &[f64], orders: &[usize], p: Point, dip: f64) -> f64 {
+// `waves` holds the sine and cosine of each longitude harmonic.
+fn gamma(coef: &[f64], orders: &[usize], waves: &[(f64, f64); 9], cos: f64, sin: f64) -> f64 {
     let mut powers = [1.; 13];
-    let sin = dip.to_radians().sin();
     for i in 1..powers.len() {
         powers[i] = powers[i - 1] * sin;
     }
     let mut i = orders[0] + 1;
     let mut sum: f64 = coef[..i].iter().zip(powers).map(|(a, b)| a * b).sum();
-    let cos = p.lat.to_radians().cos();
     let mut weight = cos;
     for (k, &order) in orders.iter().enumerate().skip(1) {
-        let (s, c) = (p.lon * k as f64).to_radians().sin_cos();
+        let (s, c) = waves[k];
         for power in &powers[..=order] {
             sum += (coef[i] * c + coef[i + 1] * s) * power * weight;
             i += 2;
@@ -105,13 +109,17 @@ impl Ion {
         let bytes = &CCIR[5 + (month - 1) * 8 * (F_SIZE + M_SIZE)..];
         let f = coefficients(bytes, 76, 13, hour, ig);
         let m = coefficients(&bytes[8 * F_SIZE..], 49, 9, hour, r12);
+        let waves: Vec<[(f64, f64); 9]> = (0..73)
+            .map(|i| std::array::from_fn(|k| (node(i).lon * k as f64).to_radians().sin_cos()))
+            .collect();
         let grid = (0..NODES)
             .map(|i| {
                 let p = node(i);
-                let dip = magnetic(p);
+                let dip = magnetic(p).to_radians().sin();
+                let (p, w) = (p.lat.to_radians().cos(), &waves[i % 73]);
                 [
-                    gamma(&f, &[11, 11, 8, 4, 1, 0, 0, 0, 0], p, dip).max(0.5) as f32,
-                    gamma(&m, &[6, 7, 5, 2, 1, 0, 0], p, dip).clamp(1.5, 4.5) as f32,
+                    gamma(&f, &[11, 11, 8, 4, 1, 0, 0, 0, 0], w, p, dip).max(0.5) as f32,
+                    gamma(&m, &[6, 7, 5, 2, 1, 0, 0], w, p, dip).clamp(1.5, 4.5) as f32,
                 ]
             })
             .collect();
@@ -153,15 +161,20 @@ impl Ion {
                 };
                 let model = self.layer(p);
                 let error = [0, 1].map(|j| (r[2 + j] > 0.).then(|| log_ratio(r[2 + j], model[j])));
-                (p, error)
+                (p.unit(), error)
             })
             .collect();
         for (i, log) in correction.iter_mut().enumerate() {
-            let here = node(i);
+            let here = node(i).unit();
             let mut sum = [0.; 2];
             let mut weights = [1.; 2];
             for (p, error) in &errors {
-                let distance = here.zenith(*p).to_radians() * R;
+                let cos = here[0] * p[0] + here[1] * p[1] + here[2] * p[2];
+                // Weights beyond 9000 km are below 1e-15.
+                if cos < 0.157 {
+                    continue;
+                }
+                let distance = cos.min(1.).acos() * R;
                 let weight = (-(distance / REACH).powi(2)).exp();
                 for j in 0..2 {
                     if let Some(error) = error[j] {
@@ -184,7 +197,8 @@ impl Ion {
     }
 
     pub fn layer(&self, p: Point) -> [f64; 2] {
-        [0, 1].map(|j| interpolate(p, 37, 73, |i| self.grid[i][j].into()))
+        let grid: &[[f32; 2]; NODES] = self.grid[..].try_into().unwrap();
+        [0, 1].map(|j| interpolate(p, 37, 73, |i| grid[i][j].into()))
     }
 
     pub fn layers(&self) -> &[f32] {

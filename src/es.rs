@@ -34,9 +34,11 @@ pub fn estimate(path: &Ray, regions: &[f64]) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geo::Home;
     #[test]
     fn path_needs_a_nearby_midpoint_and_visible_shell() {
         let home = Point { lat: 0., lon: 170. };
+        let home = Home::new(home, home);
         let path = home.ray(2000., 0.);
         assert!((secant(2000.) - 5.3822).abs() < 0.0001);
         assert_eq!(estimate(&path, &[0., -180., 22., 0., 179., 16.]), Some(16.));

@@ -3,7 +3,7 @@ mod geo;
 mod ion;
 mod path;
 use crate::{
-    geo::{Point, RIM},
+    geo::{Home, Point, RIM},
     ion::Ion,
     path::Model,
 };
@@ -17,6 +17,7 @@ fn hour(time: f64) -> f64 {
 pub struct Engine {
     model: Model,
     home: Point,
+    from: Home,
 }
 
 #[wasm_bindgen]
@@ -31,13 +32,18 @@ impl Engine {
         kp: f64,
         drap: &[f32],
     ) -> Self {
+        let home = Point { lat, lon };
+        let sun = Point::sun(time);
         Self {
-            home: Point { lat, lon },
+            home,
+            from: Home::new(home, sun),
             model: Model {
                 ion: Ion::new(month.clamp(1, 12), hour(time), flux),
-                sun: Point::sun(time),
+                sun,
                 kp,
                 drap: drap.to_vec(),
+                light: path::table(),
+                flares: drap.iter().any(|&f| f > 0.),
             },
         }
     }
@@ -98,11 +104,11 @@ impl Engine {
     }
 
     pub fn es_muf(&self, x: f64, y: f64, regions: &[f64]) -> Option<f64> {
-        es::estimate(&self.home.ray(x, y), regions)
+        es::estimate(&self.from.ray(x, y), regions)
     }
 
     pub fn inspect(&self, x: f64, y: f64, mhz: f64) -> Vec<f64> {
-        let ray = self.home.ray(x, y);
+        let ray = self.from.ray(x, y);
         let p = ray.at(1.);
         let m = self.model.best(&ray, mhz);
         vec![p.lat, p.lon, m.support, m.muf, m.loss, m.hops as f64]
@@ -123,18 +129,23 @@ impl Engine {
             &[x, y, w, h, count] => (x, y, w, h, count),
             _ => (-1., -1., 2., 2., size as f64),
         };
-        let mut pixels = Vec::new();
+        let mut pixels = Vec::with_capacity((end - start) * size * 4);
         for row in start..end {
             let y = top + (row as f64 + 0.5) * height / rows;
             for col in 0..size {
                 let x = left + (col as f64 + 0.5) * width / size as f64;
-                let ray = self.home.ray(x * RIM, -y * RIM);
+                let ray = self.from.ray(x * RIM, -y * RIM);
                 if ray.distance > RIM {
                     pixels.extend([0; 4]);
                     continue;
                 }
                 let p = ray.at(1.);
-                let night = ((p.zenith(self.model.sun) - 85.) / 20.).clamp(0., 1.);
+                let zenith = ray
+                    .sunlight(ray.turn(1.))
+                    .clamp(-1., 1.)
+                    .acos()
+                    .to_degrees();
+                let night = ((zenith - 85.) / 20.).clamp(0., 1.);
                 let score = self.model.best(&ray, mhz).support;
                 pixels.extend([
                     (score * 255.).round() as u8,

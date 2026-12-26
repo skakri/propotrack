@@ -1,5 +1,5 @@
 use crate::{
-    geo::{Point, R, Ray},
+    geo::{Point, R, Ray, Turn, add},
     ion::{self, Ion},
 };
 use std::f64::consts::FRAC_PI_2;
@@ -9,6 +9,8 @@ pub struct Model {
     pub sun: Point,
     pub kp: f64,
     pub drap: Vec<f32>,
+    pub flares: bool,
+    pub light: &'static [f64],
 }
 
 #[derive(Default, Debug)]
@@ -17,6 +19,43 @@ pub struct Mode {
     pub muf: f64,
     pub loss: f64,
     pub hops: usize,
+}
+
+// Solar absorption factor cos(0.881 chi)^1.3 by the cosine of the zenith angle, from 102 degrees up.
+// Cubic interpolation stays close to the formula.
+const CELLS: usize = 2048;
+const STEP: f64 = (1. - DARK) / CELLS as f64;
+
+pub fn table() -> &'static [f64] {
+    static TABLE: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        // One extra node on each side. Past the subsolar point the curve continues smoothly.
+        let node = |i: usize| {
+            let x = DARK + (i as f64 - 1.) * STEP;
+            if x <= 1. {
+                (0.881 * x.acos()).cos().max(0.).powf(1.3)
+            } else {
+                (0.881 * x.acosh()).cosh().powf(1.3)
+            }
+        };
+        (0..CELLS + 3).map(node).collect()
+    })
+}
+
+fn daylight(table: &[f64], cos: f64) -> f64 {
+    // The curve is too steep for the table between 97 and 102 degrees.
+    if cos < -0.12 {
+        return (0.881 * cos.acos()).cos().powf(1.3);
+    }
+    let x = (cos - DARK) / STEP;
+    let i = (x as usize).min(CELLS - 1);
+    let t = x - i as f64;
+    let &[a, b, c, d] = &table[i..i + 4] else {
+        return 0.;
+    };
+    // Lagrange cubic through four nodes.
+    let (u, v, w) = (t + 1., t - 1., t - 2.);
+    -a * t * v * w / 6. + b * u * v * w / 2. - c * u * t * w / 2. + d * u * t * v / 6.
 }
 
 fn ramp(x: f64, min: f64, max: f64) -> f64 {
@@ -73,50 +112,82 @@ fn max_hop([fo, m]: [f64; 2], e: f64) -> f64 {
     (4780. + factor * (1. / b - 0.303)).min(4000.)
 }
 
-fn hop_muf([fo, m]: [f64; 2], hop: f64) -> f64 {
-    // Equivalent reflection height calibrated to M(3000)F2.
-    let (s, c) = (1500. / R).sin_cos();
-    let height = (R * (c + s / (m * m - 1.).sqrt() - 1.)).max(100.);
-    let (s, c) = (hop / (2. * R)).sin_cos();
-    let sin_i = (R * s / (R * s).hypot(height + R * (1. - c))).min(0.999999);
-    fo / (1. - sin_i * sin_i).sqrt()
+// Obliquity factor for a hop with half-angle sine and cosine s and c.
+fn hop_muf([fo, m]: [f64; 2], (s, c): Turn) -> f64 {
+    // Equivalent reflection height calibrated to M(3000)F2: sine and cosine of 1500 km / R.
+    const S: f64 = 0.23325854232671395;
+    const C: f64 = 0.9724147532980033;
+    let height = (R * (C + S / (m * m - 1.).sqrt() - 1.)).max(100.);
+    let rise = height + R * (1. - c);
+    let tan = R * s / rise;
+    // The bound is that of a sine of incidence of 0.999999.
+    fo * (1. + tan * tan).min(500000.24998021673).sqrt()
 }
 
+// Zenith angle limit of 102 degrees, as a cosine.
+const DARK: f64 = -0.20791169081775934;
+
 impl Model {
-    fn vertical(&self, p: Point, mhz: f64, quiet: f64) -> f64 {
-        let chi = p.zenith(self.sun);
-        let daylight = if chi >= 102. {
-            0.
-        } else {
-            quiet * (0.881 * chi).to_radians().cos().powf(1.3)
-        };
+    fn flare(&self, p: Point, mhz: f64) -> f64 {
         // NOAA D-RAP centres run north to south in 2° steps and west to east in 4° steps.
         let row = (((89. - p.lat) / 2.).round() as usize).min(89);
         let col = (((p.lon + 178.) / 4.).round() as usize).min(89);
         let flare = self.drap.get(row * 90 + col).copied().unwrap_or_default() as f64 / mhz;
-        daylight + flare * flare.sqrt()
+        flare * flare.sqrt()
     }
 
-    fn absorption(&self, ray: &Ray, mhz: f64, n: usize, hop: f64) -> f64 {
-        let quiet = 677.2 * (1. + 0.0037 * self.ion.r12) / ((mhz + 1.2).powf(1.98) + 10.2);
-        let (s, c) = (hop / (2. * R)).sin_cos();
+    fn vertical(&self, ray: &Ray, turn: Turn, mhz: f64, quiet: f64) -> f64 {
+        let cos = ray.sunlight(turn);
+        let mut loss = 0.;
+        if cos > DARK {
+            loss = quiet * daylight(self.light, cos);
+        }
+        if self.flares {
+            loss += self.flare(ray.point(turn), mhz);
+        }
+        loss
+    }
+
+    // Loss only grows along the path, so a sum above `limit` can stop early.
+    fn absorption(
+        &self,
+        ray: &Ray,
+        mhz: f64,
+        quiet: f64,
+        n: usize,
+        (s, c): Turn,
+        limit: f64,
+    ) -> f64 {
+        let hop = ray.distance.max(50.) / n as f64;
         let elevation = (c - R / (R + 300.)).atan2(s);
-        let incidence = (R * elevation.cos() / (R + 90.)).asin();
+        let sin = R * elevation.cos() / (R + 90.);
+        let incidence = sin.asin();
         let offset = R * (FRAC_PI_2 - elevation - incidence) / hop;
-        let crossing = |t: f64| self.vertical(ray.at(t / n as f64), mhz, quiet);
+        let secant = 0.5 / (1. - sin * sin).sqrt();
+        let step = ray.turn(1. / n as f64);
+        let mut up = ray.turn(offset / n as f64);
+        let mut down = ray.turn((1. - offset) / n as f64);
         let mut loss = 2. * (n - 1) as f64;
-        for i in 0..n {
-            loss += 0.5 / incidence.cos()
-                * (crossing(i as f64 + offset) + crossing(i as f64 + 1. - offset));
+        for _ in 0..n {
+            loss += secant
+                * (self.vertical(ray, up, mhz, quiet) + self.vertical(ray, down, mhz, quiet));
+            if loss >= limit {
+                break;
+            }
+            up = add(up, step);
+            down = add(down, step);
         }
         loss
     }
 
     pub fn best(&self, ray: &Ray, mhz: f64) -> Mode {
-        let mid = ray.at(0.5);
+        let quiet = 677.2 * (1. + 0.0037 * self.ion.r12) / ((mhz + 1.2).powf(1.98) + 10.2);
+        let middle = ray.turn(0.5);
+        let mid = ray.point(middle);
+        let layer = self.ion.layer(mid);
         let ssn = self.ion.r12.min(160.);
         let flux = 63.7 + 0.728 * ssn + 0.00089 * ssn * ssn;
-        let limit = max_hop(self.ion.layer(mid), fo_e(mid, self.sun, flux));
+        let limit = max_hop(layer, fo_e(mid, self.sun, flux));
         let first = ((ray.distance / limit).ceil() as usize).max(1);
         let deciles = self.ion.deciles(mid);
         let disturbance = ramp(self.kp, 4., 9.);
@@ -125,9 +196,18 @@ impl Model {
             let hop = ray.distance.max(50.) / n as f64;
             let mut muf = f64::INFINITY;
             let mut exposure: f64 = 0.;
+            let half = (hop / (2. * R)).sin_cos();
+            let step = ray.turn(1. / n as f64);
+            let mut turn = ray.turn(0.5 / n as f64);
             for i in 0..n {
-                let p = ray.at((i as f64 + 0.5) / n as f64);
-                muf = muf.min(hop_muf(self.ion.layer(p), hop));
+                let (p, layer) = if 2 * i + 1 == n {
+                    (mid, layer)
+                } else {
+                    let p = ray.point(turn);
+                    (p, self.ion.layer(p))
+                };
+                turn = add(turn, step);
+                muf = muf.min(hop_muf(layer, half));
                 // More reflections can only lower this upper bound.
                 if best.hops != 0 && probability(mhz / muf, deciles) <= best.support {
                     continue 'modes;
@@ -136,12 +216,15 @@ impl Model {
                     exposure = exposure.max(ramp(ion::magnetic(p).abs(), 45., 70.));
                 }
             }
-            let loss = self.absorption(ray, mhz, n, hop);
+            let chance = probability(mhz / muf, deciles);
+            // The first mode is always reported, so it needs its full loss.
+            let limit = if best.hops == 0 { f64::INFINITY } else { 45. };
+            let loss = self.absorption(ray, mhz, quiet, n, half, limit);
             if best.hops != 0 && loss >= 45. {
                 continue;
             }
             let storm = 1. - disturbance * (0.10 + 0.40 * exposure);
-            let support = probability(mhz / muf, deciles) * (1. - ramp(loss, 30., 45.)) * storm;
+            let support = chance * (1. - ramp(loss, 30., 45.)) * storm;
             if best.hops == 0 || support > best.support {
                 best = Mode {
                     support,

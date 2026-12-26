@@ -11,7 +11,7 @@
 
 [Propotrack](https://propo.yl3ask.radio) is a browser-based HF propagation map. The map estimates the chance of being heard from a station at a selected frequency and UTC time. A switch shows the modelled support of the short path instead, without distance, power or noise. Neither can predict a particular contact.
 
-![Chance of being heard on 40 m from Riga with 100 W of FT8 and the aurora on, above the 48-hour chart for a path to south-west Germany](docs/screenshot.png)
+![Chance of being heard on 40 m from Riga with 100 W of FT8 and the aurora on, above the 48-hour chart for a path to south-west Germany, with dots on the bands where WSPR stations are heard now](docs/screenshot.png)
 
 ## Development
 

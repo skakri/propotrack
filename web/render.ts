@@ -61,6 +61,17 @@ async function drawGpu(renderer: Accelerator, input: RasterInput) {
   }
 }
 
+// Lets a newer request arrive. Browsers hold setTimeout back for 4 ms or more.
+const channel = new MessageChannel();
+channel.port1.start();
+async function pause(signal: AbortSignal) {
+  await new Promise((resolve) => {
+    channel.port1.addEventListener("message", resolve, { once: true });
+    channel.port2.postMessage(0);
+  });
+  signal.throwIfAborted();
+}
+
 async function drawWasm(
   { engine, mhz, oval, width, height, view }: RasterInput,
   signal: AbortSignal,
@@ -70,12 +81,11 @@ async function drawWasm(
   );
   const pixels = new Uint8Array(width * height * 4);
   for (let row = 0; row < height; row += 16) {
-    signal.throwIfAborted();
     pixels.set(
       engine.rows(mhz, width, row, Math.min(row + 16, height), oval, window),
       row * width * 4,
     );
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await pause(signal);
   }
   return pixels;
 }
@@ -103,22 +113,18 @@ async function shadeChance(
     const info = live?.inspect(x * scaled, y * scaled, mhz) ?? calm;
     return [chance(station, mhz, toPath(km, info, calm)) ?? 0, calm[5]];
   }
-  async function pause() {
-    signal.throwIfAborted();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
   const cell = Math.max(2, Math.max(width, height) / 160);
   const cols = Math.ceil(width / cell) + 2,
     rows = Math.ceil(height / cell) + 2;
   const grid = new Float32Array(cols * rows),
     hops = new Uint8Array(cols * rows);
   for (let j = 0; j < rows; j++) {
-    if (j % 8 === 0) await pause();
+    if (j % 8 === 0) await pause(signal);
     for (let i = 0; i < cols; i++)
       [grid[j * cols + i], hops[j * cols + i]] = at(i * cell, j * cell);
   }
   for (let row = 0; row < height; row++) {
-    if (row % 32 === 0) await pause();
+    if (row % 32 === 0) await pause(signal);
     for (let col = 0; col < width; col++) {
       const u = (col + 0.5) / cell,
         v = (row + 0.5) / cell;

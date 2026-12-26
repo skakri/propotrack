@@ -43,6 +43,8 @@ Reload the map after collection. For frontend development alone, `npm run dev` s
 
 Open at **Now** and the last selected frequency. Centre on a saved station or request browser location on first use. The browser caches only the last six-character GPS grid for automatic startup. When no saved or linked station takes priority, the map opens at the centre of that grid while GPS updates. A fix in the same grid keeps that centre and preserves the view. If GPS fails, the last grid stays visible or the map opens in Riga demo mode when no grid is cached. Select the station button to enter a place, Maidenhead locator or coordinates. Keep coordinates in the browser. Only remember a station when the user chooses to save it.
 
+On a phone held sideways the map stays in place on the left and everything else scrolls beside it.
+
 Use an azimuthal equidistant view with distance rings, bearings, coastlines and day/night shading. Show the selected frequency in MHz with band presets, a slider and precise numeric entry. A second slider spans −24 h to +24 h with a **Now** button, explicit UTC date and time, and source freshness. Click the map or press the crosshair in the header and type a place, grid or coordinates to select one. Selecting a destination shows bearing, range, limiting MUF, loss and hop count for the selected mode.
 
 The browser remembers short-path support, day and night, aurora, Sporadic E and range ring settings across visits. Shared links keep the viewer’s layer preferences.

@@ -71,7 +71,7 @@ try {
   assert.equal(await mobile.innerText("#locator"), "Riga · Demo");
   // The longest label stays on one line and leaves the other buttons their room.
   const usual = mobile.viewportSize();
-  for (const width of [320, 360, 390, 412]) {
+  for (const width of [320, 360, 390, 412, 500]) {
     await mobile.setViewportSize({ width, height: 800 });
     const sizes = await mobile.evaluate(() =>
       ["#station", "#target", "#share"].map((id) => {
@@ -89,7 +89,9 @@ try {
       if (text.top >= box.bottom) return "hidden";
       return text.right <= box.right + 1 && text.bottom <= box.bottom + 2 ? "shown" : "cut";
     });
-    assert.equal(name, width < 390 ? "hidden" : "shown", `${width}`);
+    // Between these the fonts of the device decide.
+    if (width === 320 || width === 500) assert.equal(name, width < 500 ? "hidden" : "shown");
+    assert.notEqual(name, "cut", `${width}`);
     assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
   await mobile.setViewportSize(usual);
@@ -605,6 +607,42 @@ try {
   await proof.waitForFunction(() => /^KO33/.test(document.querySelector("#path").textContent));
   assert.deepEqual(await dots(), []);
   await proof.close();
+
+  // A phone on its side keeps the map in view, with everything else beside it.
+  for (const viewport of [
+    { width: 667, height: 375 },
+    { width: 800, height: 360 },
+    { width: 915, height: 412 },
+  ]) {
+    const side = await browser.newPage({ viewport });
+    side.on("pageerror", (error) => errors.push(error.message));
+    await side.goto(`${url}#grid=KO26&band=40m`);
+    await shown(side);
+    const box = async (id) => {
+      const { x, y, width, height } = await side.locator(id).boundingBox();
+      return {
+        x: Math.round(x),
+        y: Math.round(y),
+        width: Math.round(width),
+        height: Math.round(height),
+      };
+    };
+    const map = await box("#map");
+    assert.ok(map.height > viewport.height - 60 && map.width > 320, JSON.stringify(map));
+    assert.ok(map.y + map.height <= viewport.height + 1);
+    for (const id of ["#offset", "#frequency"]) {
+      const { x, y } = await box(id);
+      assert.ok(x > map.width && y < viewport.height, `${id} ${x} ${y}`);
+    }
+    await side.click("#map", { position: { x: map.width / 2 + 20, y: map.height / 2 + 20 } });
+    await side.waitForSelector("#path:visible");
+    assert.ok((await box("#matrix")).y < viewport.height);
+    assert.deepEqual(await box("#map"), map);
+    await side.evaluate(() => scrollTo(0, 9999));
+    assert.deepEqual(await box("#map"), map);
+    assert.ok(await side.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await side.close();
+  }
 
   // The beacon whose turn it is changes every ten seconds, without a new calculation.
   const turns = await browser.newPage({ viewport: { width: 1300, height: 900 } });

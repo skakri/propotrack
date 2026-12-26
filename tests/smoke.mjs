@@ -618,15 +618,7 @@ try {
     side.on("pageerror", (error) => errors.push(error.message));
     await side.goto(`${url}#grid=KO26&band=40m`);
     await shown(side);
-    const box = async (id) => {
-      const { x, y, width, height } = await side.locator(id).boundingBox();
-      return {
-        x: Math.round(x),
-        y: Math.round(y),
-        width: Math.round(width),
-        height: Math.round(height),
-      };
-    };
+    const box = (id) => side.locator(id).boundingBox();
     const map = await box("#map");
     assert.ok(map.height > viewport.height - 60 && map.width > 320, JSON.stringify(map));
     assert.ok(map.y + map.height <= viewport.height + 1);
@@ -638,7 +630,11 @@ try {
     await side.waitForSelector("#path:visible");
     assert.ok((await box("#matrix")).y < viewport.height);
     assert.deepEqual(await box("#map"), map);
-    await side.evaluate(() => scrollTo(0, 9999));
+    // Only the right side scrolls. A scrolling page would hide the address bar and resize the map.
+    await side.mouse.move(viewport.width - 60, viewport.height - 60);
+    await side.mouse.wheel(0, 9999);
+    await side.waitForFunction(() => document.body.scrollTop > 300);
+    assert.equal(await side.evaluate(() => scrollY), 0);
     assert.deepEqual(await box("#map"), map);
     assert.ok(await side.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await side.close();

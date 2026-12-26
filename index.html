@@ -140,8 +140,8 @@
             >Heard now <small id="heardStatus"></small><input id="heard" type="checkbox"></label
           >
           <div class="esKey">
-            Fields with live WSPR contacts to yours, in either direction. No mark means no reports.
-            The band may still be open.
+            Fields with current WSPR contacts to yours, in either direction. No mark means no
+            reports. The band may still be open.
           </div>
           <label
             >Beacons <small id="beaconStatus"></small><input id="beacons" type="checkbox"></label
@@ -249,7 +249,7 @@
       </fieldset>
       <p id="summary"></p>
       <div id="linkPart">
-        <label>Follow live time<input type="checkbox" id="liveLink"></label>
+        <label>Follow current time<input type="checkbox" id="liveLink"></label>
         <label id="fixedTime"
           >Date and time (UTC)<input type="datetime-local" id="linkTime" step="1" required></label
         >
@@ -313,9 +313,10 @@
       </p>
       <p>
         Amber to green shows your chance of being heard, from 0% to 55% and more. Dark areas have
-        little chance. Switch the map and the chart to path support to see whether the ionosphere
-        can carry the frequency, without distance, power or noise. The F2 model becomes less
-        reliable beyond 9,000 km.
+        little chance. Switch the map and the chart to path support to see how likely the ionosphere
+        is to carry the frequency, from closed to open. Open does not mean a strong signal:
+        distance, power and noise are left out, and absorption counts only above 30 dB. The F2 model
+        becomes less reliable beyond 9,000 km.
       </p>
       <p>
         Sporadic E circles mark possible reflection regions. Zoom in twice to see estimated 2,000 km
@@ -361,7 +362,7 @@
         It assumes 100 W of FT8 until you enter your own details under My station.
       </p>
       <p>
-        History reconstructs conditions from available snapshots. The live Kp is the half-hourly
+        History reconstructs conditions from available snapshots. The current Kp is the half-hourly
         Hp30 index from <a href="https://kp.gfz.de/en/">GFZ Potsdam</a>. Hours ahead use NOAA's
         predicted Kp, raised while a NOAA storm warning is active, and omit flare absorption. D-RAP
         is NOAA's model of absorption by solar flares and proton events: Quiet, Raised or Late when

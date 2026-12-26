@@ -918,7 +918,8 @@ try {
   await mine.waitForSelector("#path:visible");
   await settledMap();
   assert.equal(await pressed2(), "Path support");
-  assert.equal(await mine.innerText("#low"), "Weak");
+  assert.equal(await mine.innerText("#low"), "Closed");
+  assert.equal(await mine.innerText("#high"), "Open");
   const bySupport = await look();
   assert.ok(assumed.every((picture, i) => picture !== bySupport[i]));
   assert.ok(await mine.locator("#watts").isHidden());
@@ -1143,7 +1144,7 @@ try {
   await page.click("#now");
   await ready();
   // The test server has no data.
-  assert.match(await page.textContent("#mode"), /^(Live|Typical)$/);
+  assert.match(await page.textContent("#mode"), /^(Current|Typical)$/);
   await page.goto(`${site}?grid=IO91wm&band=30m`);
   await ready();
   assert.equal(await page.innerText("#locator"), "IO91WM");

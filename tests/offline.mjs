@@ -121,7 +121,7 @@ try {
   // The label follows the connection without a reload.
   await connect(true);
   await status("CCIR");
-  assert.equal(await read("mode"), "Live");
+  assert.equal(await read("mode"), "Current");
   await connect(false);
   await status("Offline · data ");
 

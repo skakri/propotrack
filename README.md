@@ -57,7 +57,7 @@ To renew `data/places.txt`, unpack `cities5000.zip` and `alternateNamesV2.zip` f
 
 ### Sharing a view
 
-Use **Share** in the header to copy a link. Leave **Follow live time** on for a live map or turn it off and choose a UTC date and time. A fixed link centres the timeline and chart on that instant. **Now** restores the rolling timeline. Outside the archive, the map still runs the model and labels missing inputs. The link captures settings, so later weather revisions can change the result.
+Use **Share** in the header to copy a link. Leave **Follow current time** on for a current map or turn it off and choose a UTC date and time. A fixed link centres the timeline and chart on that instant. **Now** restores the rolling timeline. Outside the archive, the map still runs the model and labels missing inputs. The link captures settings, so later weather revisions can change the result.
 
 - [KO26 on the 40 m preset](https://propo.yl3ask.radio/#grid=KO26&band=40m)
 - [KO26 to FN31PR at 7.123 MHz on 20 December 2026 at 08:30 UTC](https://propo.yl3ask.radio/#grid=KO26&to=FN31PR&freq=7.123&time=2026-12-20T08:30:00Z)

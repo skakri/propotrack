@@ -207,7 +207,7 @@ function timeline(wait = false) {
   time = now + delta * minute;
   text("anchor", pinned ? "Pinned" : "Now");
   offset.setAttribute("aria-label", pinned ? "Minutes from linked time" : "Minutes from now");
-  text("mode", pinned ? "Pinned" : delta < 0 ? "History" : delta > 0 ? "Forecast" : "Live");
+  text("mode", pinned ? "Pinned" : delta < 0 ? "History" : delta > 0 ? "Forecast" : "Current");
   text(
     "moment",
     new Date(time).toLocaleDateString("en-GB", {
@@ -409,8 +409,8 @@ function recolour(typing = false) {
   const mine = shading();
   el("bySupport").setAttribute("aria-pressed", String(!mine));
   el("byChance").setAttribute("aria-pressed", String(Boolean(mine)));
-  text("low", mine ? "0%" : "Weak");
-  text("high", mine ? "55%+" : "Strong");
+  text("low", mine ? "0%" : "Closed");
+  text("high", mine ? "55%+" : "Open");
   panel.by(mine);
   const entered = myStation();
   const { type } = entered;
@@ -456,7 +456,7 @@ function showBasis() {
   const old = saved(frame.collected, Date.now(), navigator.onLine);
   text("status", frame.pending ? "Refining…" : (old ?? basis(frame, time)));
   if (!pinned && offset.valueAsNumber === 0)
-    text("mode", old ? (frame.collected ? "Saved data" : "Typical") : "Live");
+    text("mode", old ? (frame.collected ? "Saved data" : "Typical") : "Current");
 }
 window.addEventListener("offline", showBasis);
 window.addEventListener("online", () => {

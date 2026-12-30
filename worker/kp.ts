@@ -58,7 +58,11 @@ export function mergeKp(table: Kp[], storms: Warning[], hp: Reading[], now: numb
     });
   const live = hp
     // NOAA lists a finished interval a little late, so its first half hour is over three hours old.
-    .filter(({ time, kp }) => time <= now && now - time < 240 * minute && kp >= 0)
+    .filter(
+      ({ time, kp }) => time <= now && now - time < 240 * minute && Number.isFinite(kp) && kp >= 0,
+    )
+    // Unlike Kp, Hp30 has no upper end. The model and the browser take 0 to 9.
+    .map(({ time, kp }) => ({ time, kp: Math.min(9, kp) }))
     .reverse()
     .flatMap(({ time, kp }, i, all): Kp[] => {
       const time_tag = new Date(time).toISOString().slice(0, 19);

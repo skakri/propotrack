@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { minute, planetary } from "../web/feeds.ts";
+import { kpSeries, minute, planetary } from "../web/feeds.ts";
 import { mergeKp, readings, warnings } from "../worker/kp.ts";
 
 const at = (stamp: string) => Date.parse(`2026-12-${stamp}Z`);
@@ -132,4 +132,26 @@ test("missing, stale or malformed readings leave NOAA's values", () => {
   assert.equal(planetary(JSON.stringify(plain), now + 10 * minute)?.observed, "predicted");
   // Hours already over keep NOAA's label.
   assert.equal(planetary(JSON.stringify(plain), at("24T13:00"))?.observed, "estimated");
+});
+
+test("an extreme Hp30 counts as Kp 9 instead of being dropped", () => {
+  // GFZ's index has no upper end. It passed 11 in May 2024, and the map takes 0 to 9.
+  const start = Date.UTC(2026, 11, 24, 12);
+  const table = [{ time_tag: "2026-12-24T12:00:00", kp: 3, observed: "estimated" }];
+  const hp = readings({
+    datetime: ["2026-12-24T12:00:00Z", "2026-12-24T12:30:00Z"],
+    Hp30: [11.33, 10.67],
+  });
+  const series = kpSeries(JSON.stringify(mergeKp(table, [], hp, start + 40 * 60000)));
+  for (const minutes of [10, 40]) {
+    const row = series(start + minutes * 60000);
+    assert.deepEqual([row?.kp, row?.observed], [9, "Hp30"]);
+  }
+});
+
+test("a gap in Hp30 is not a quiet half hour", () => {
+  const start = Date.UTC(2026, 11, 24, 12);
+  const gap = JSON.parse('{"datetime":["2026-12-24T12:00:00Z"],"Hp30":[null]}');
+  const rows = mergeKp([], [], readings(gap), start + 10 * minute);
+  assert.equal(kpSeries(JSON.stringify(rows))(start + 10 * minute), undefined);
 });

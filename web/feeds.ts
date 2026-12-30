@@ -65,6 +65,8 @@ function status(text: string) {
   if (proton) return "Proton absorption";
   const late = /NO NEW X-RAY FLUX FOR (\d+) (\w+)/i.exec(text);
   if (late && (Number(late[1]) > 15 || !/^MIN/i.test(late[2]))) return "X-ray data late";
+  // From C2 or twice the usual level. The map counts it, but it is no event.
+  if (/X-RAY Message :\s*Elevated/i.test(text)) return "X-rays above normal";
 }
 
 export function oval(text: string, time: number) {

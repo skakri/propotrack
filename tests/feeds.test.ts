@@ -49,7 +49,8 @@ test("D-RAP names flares, proton events and late data, but not short delays", ()
   assert.equal(status(xray, proton, late("15 MINUTES")), undefined);
   assert.equal(status(xray, proton, late("16 MINUTES")), "X-ray data late");
   assert.equal(status(xray, proton, late("2 HOURS")), "X-ray data late");
-  assert.equal(status("Elevated X-ray Flux", proton), undefined);
+  assert.equal(status("Elevated X-ray Flux", proton), "X-rays above normal");
+  assert.equal(status("Elevated X-ray Flux", "Minor Proton Flux"), "Proton absorption");
   assert.equal(status("Moderate X-ray Flux", proton), "Flare absorption");
   assert.equal(status("Severe X-ray Flux", proton, late("20 MINUTES")), "Strong flare");
   assert.equal(status(xray, "Minor Proton Flux"), "Proton absorption");

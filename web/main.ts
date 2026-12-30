@@ -493,7 +493,13 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
   text("kpSource", word ? `${word}\n${kpSources[source] ?? source}` : "Unavailable");
   el("kp").dataset.condition = /storm|High/.test(word) ? "storm" : word;
   const { drap, absorption } = data;
-  const flares = !absorption ? "Quiet" : absorption.endsWith("late") ? "Late" : "Raised";
+  const flares = !absorption
+    ? "Quiet"
+    : absorption.endsWith("late")
+      ? "Late"
+      : absorption.endsWith("normal")
+        ? "Elevated"
+        : "Raised";
   text("drap", drap ? flares : "—");
   text("drapSource", drap ? (absorption ?? `${utc(drap)} UTC`) : "Unavailable");
   text(

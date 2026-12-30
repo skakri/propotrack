@@ -128,7 +128,7 @@ The live value is [Hp30](https://kp.gfz.de/en/) from GFZ Potsdam, a half-hourly 
 
 ### Space weather panel
 
-The panel (`web/space.ts`, `web/spacePanel.ts`) explains conditions and never changes the model. SFI is the F10.7 that Penticton measured at its last local noon, or NOAA's forecast for a later day. The map keeps using the effective flux, which Details shows as "Used by the map".
+The panel (`web/space.ts`, `web/spacePanel.ts`) explains conditions and does not change the model. SFI is the F10.7 that Penticton measured at its last local noon, or NOAA's forecast for a later day. The map keeps using the effective flux, which Details shows as "Used by the map".
 
 `flux` combines NOAA's [measurements](https://services.swpc.noaa.gov/json/f107_cm_flux.json), [3-day prediction](https://services.swpc.noaa.gov/text/3-day-solar-geomag-predictions.txt) and [27-day outlook](https://services.swpc.noaa.gov/text/27-day-outlook.txt). The short prediction replaces the days it shares with the long one. A source that fails keeps its last values, which carry their own dates.
 
@@ -146,13 +146,13 @@ The summary is a fixed set of sentences, at most three: flare or proton absorpti
 
 ### Beacons
 
-The 18 beacons of the [NCDXF/IARU International Beacon Project](https://www.ncdxf.org/beacon/) take turns of ten seconds on 14.100, 18.110, 21.150, 24.930 and 28.200 MHz. The optional layer marks them all and highlights the one scheduled on the tuned band, from the published order and the clock of the device. It needs no connection. Some beacons are silent for long periods, so it says "scheduled" and never "on air". A click near a beacon selects its path. `web/beacons.ts` holds the order and places.
+The 18 beacons of the [NCDXF/IARU International Beacon Project](https://www.ncdxf.org/beacon/) take turns of ten seconds on 14.100, 18.110, 21.150, 24.930 and 28.200 MHz. The optional layer marks them all and highlights the one scheduled on the tuned band, from the published order and the clock of the device. It needs no connection. Some beacons are silent for long periods, so it says "scheduled", not "on air". A click near a beacon selects its path. `web/beacons.ts` holds the order and places.
 
 ### Chance of being heard
 
 The map opens in this view and assumes 100 W of FT8 until the visitor enters a power under **My station**. For a selected destination it estimates how often a typical multiband WSPR receiver there would decode the station at least once in ten minutes. Mode, antenna type, height and wire length are optional, and everything stays in `localStorage`. `web/chance.ts` holds the model. The switch on the map colours both the map and the 48-hour chart by path support or by this chance, from 0% to 55% and more. The render worker works the map out on a coarse grid, and per pixel where the number of hops changes, then puts it in the support channel of the finished raster. This takes about 0.3 seconds on a desktop with any renderer. The chart keeps the modelled path of every cell, so station changes only recolour it.
 
-The estimate adds the transmitter power to a table by band and distance, then corrects it for modelled absorption and frequency over MUF, with straight lines between the fitted points. It treats real stations as scattered around that value by 20 dB, so it gives a chance and never a signal report. It was fitted to about 590,000 heard and unheard pairs of four-character squares, a random 35% of the 1.7 million used to score it. They come from 112 ten-minute slots at 03, 09, 15 and 21 UTC between 22 November and 21 December 2026.
+The estimate adds the transmitter power to a table by band and distance, then corrects it for modelled absorption and frequency over MUF, with straight lines between the fitted points. It treats real stations as scattered around that value by 20 dB, so it gives a chance, not a signal report. It was fitted to about 590,000 heard and unheard pairs of four-character squares, a random 35% of the 1.7 million used to score it. They come from 112 ten-minute slots at 03, 09, 15 and 21 UTC between 22 November and 21 December 2026.
 
 Stations that hear nothing, or that nobody hears, leave no reports. Counting only reported stations made closed bands look open. Receivers are therefore squares that report three or more bands at once, counted on every band they reported within 12 hours. Unheard senders are represented by beacons that were heard on the same band both before and after the slot. Only 40, 30 and 20 m had enough of them, so the other bands lack this correction.
 

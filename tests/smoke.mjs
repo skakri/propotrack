@@ -584,11 +584,11 @@ try {
   await live.click("#b20");
   assert.match(await live.innerText("#heardStatus"), /^1 field, /);
   await live.click("#b10");
-  assert.match(await live.innerText("#heardStatus"), /^No reports, /);
+  assert.match(await live.innerText("#heardStatus"), /^Too few reports, /);
   await live.locator("#offset").press("ArrowRight");
   assert.equal(await live.innerText("#heardStatus"), "Only at Now");
   await live.click("#now");
-  assert.match(await live.innerText("#heardStatus"), /^No reports, /);
+  assert.match(await live.innerText("#heardStatus"), /^Too few reports, /);
   assert.equal(asked, 1);
   await live.close();
   // A selected path compares the estimate with the same reports, even with the layer off.
@@ -622,7 +622,7 @@ try {
   );
   assert.match(await proof.innerText("#sample"), /Dot: WSPR now/);
   await proof.click("#b10");
-  await says("WSPR now KO–JO: no reports");
+  await says("WSPR now KO–JO: too few reports");
   // The reports say nothing about another hour, but the chart still has its Now column.
   await proof.locator("#offset").press("ArrowRight");
   await proof.waitForFunction(() => !document.querySelector("#path").textContent.includes("WSPR"));

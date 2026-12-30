@@ -259,7 +259,7 @@ function showHeard() {
   map.heard(fields);
   const found = fields.length
     ? `${fields.length} field${fields.length === 1 ? "" : "s"}`
-    : "No reports";
+    : "Too few reports";
   text(
     "heardStatus",
     !on
@@ -290,7 +290,7 @@ function proof() {
   };
   panel.confirm(pairs);
   return offset.valueAsNumber === 0
-    ? [`WSPR now ${from}–${to}: ${pairs(mhz) ?? "no reports"}`]
+    ? [`WSPR now ${from}–${to}: ${pairs(mhz) ?? "too few reports"}`]
     : [];
 }
 async function refreshHeard() {

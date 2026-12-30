@@ -417,7 +417,8 @@
         predicted Kp, raised while a NOAA storm warning is active, and omit flare absorption. D-RAP
         is NOAA's model of absorption by solar flares and proton events: Quiet, Elevated when X-rays
         are above normal, Raised during a flare or proton event, or Late when its X-ray data are
-        old. Missing Kp and D-RAP adjustments are skipped. Extra
+        old. A proton event can last for days, so the hours ahead keep its absorption near the poles
+        and let it fade at NOAA's average rate. Missing Kp and D-RAP adjustments are skipped. Extra
         loss is absorption plus 2 dB for each further hop, not the whole loss of the path. SFI is
         the measured F10.7, or NOAA's forecast of it for a later day, and is only shown. The map
         uses the effective flux KC2G fits to recent ionosonde data, held at its last value for the

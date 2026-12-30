@@ -7,23 +7,23 @@ const hour = 60 * minute;
 const now = Date.UTC(2026, 11, 21, 12, 7);
 const floor = (time: number, step: number) => Math.floor(time / (step * minute)) * step * minute;
 const signal = new AbortController().signal;
-const drap = (time: number) => {
+const drap = (time: number, proton = "Normal") => {
   const rows = Array.from({ length: 90 }, (_, i) => `${89 - 2 * i} | ${"1 ".repeat(90)}`);
   const stamp = new Date(time).toISOString().slice(0, 16).replace("T", " ");
-  return `# Product Valid At : ${stamp} UTC\n${rows.join("\n")}`;
+  return `# Product Valid At : ${stamp} UTC\n# Proton Message : ${proton} Proton Flux\n${rows.join("\n")}`;
 };
 const ion = (time: number) =>
   JSON.stringify({ time, flux: [[now / 1000 - 48 * 3600, 82]], regions: [], cells: [] });
 
 // Serve every archive slot except the missing ones, singly and as the combined day.
-function serve(t: TestContext, missing: string[] = [], day = true) {
+function serve(t: TestContext, missing: string[] = [], day = true, proton?: string) {
   t.mock.timers.enable({ apis: ["Date"], now });
   const requests: string[] = [];
   const archive = (name: string, slot: number, period: number) => {
     for (let i = 0; i < 3; i++) {
       const time = slot - i * period * minute;
       if (!missing.includes(`${name}/${time}`))
-        return { time, body: name === "drap" ? drap(time) : ion(time) };
+        return { time, body: name === "drap" ? drap(time, proton) : ion(time) };
     }
   };
   t.mock.method(globalThis, "fetch", async (url: string) => {
@@ -43,7 +43,7 @@ function serve(t: TestContext, missing: string[] = [], day = true) {
     if (missing.includes(key) || name === "solar" || name === "kp")
       return new Response(null, { status: 404 });
     const time = slot ? Number(slot) : floor(now, 5);
-    return new Response(name === "drap" ? drap(time) : ion(time), {
+    return new Response(name === "drap" ? drap(time, proton) : ion(time), {
       headers: { "X-Collected": String(time) },
     });
   });
@@ -61,6 +61,10 @@ test("the chart loads its past day in two requests", async (t) => {
     `ion-day/${floor(now, 10)}`,
     `ion/${floor(now, 10)}`,
   ]);
+  // The hours ahead share one more.
+  requests.length = 0;
+  await Promise.all(past.map((time) => conditions(2 * now - time)));
+  assert.deepEqual(requests, ["drap"]);
 });
 test("the chart still works without the combined request", async (t) => {
   serve(t, [], false);
@@ -68,12 +72,13 @@ test("the chart still works without the combined request", async (t) => {
   assert.ok((await Promise.all(past.map(conditions))).every((c) => c.ion && c.drap));
 });
 test("map and chart use the same inputs, also around missing slots", async (t) => {
+  const event = "Moderate";
   const gap = [
     `ion/${floor(now - 2 * hour, 10)}`,
     `drap/${floor(now - 2 * hour, 5)}`,
     ...[0, 10, 20].map((m) => `ion/${floor(now - 5 * hour, 10) - m * minute}`),
   ];
-  serve(t, gap);
+  serve(t, gap, true, event);
   const live = await series(now, signal);
   for (const h of [-24, -5, -2, -1, 0, 1, 12, 24]) {
     const time = now + h * hour;
@@ -85,6 +90,8 @@ test("map and chart use the same inputs, also around missing slots", async (t) =
       c.drap?.valid,
     ];
     assert.deepEqual(inputs(chart), inputs(map), `${h} h`);
+    // The proton event goes on after the last measurement.
+    if (h > 0) assert.match(`${map.drap?.status}`, /held/);
   }
   assert.equal((await live(now - 5 * hour)).ion, undefined);
   // A shared link centres the chart on a past moment.

@@ -2,6 +2,7 @@ import { get, set, setMany } from "idb-keyval";
 import {
   absorption,
   effectiveFlux,
+  held,
   type Ionosphere,
   ionosphere,
   kpSeries,
@@ -185,6 +186,16 @@ async function newest(now: number, signal: AbortSignal): Promise<Ionosphere | un
   return last;
 }
 
+// Ahead of now only a proton event counts. All hours of the chart share one grid.
+function ahead(now: number, signal: AbortSignal) {
+  let latest: ReturnType<typeof grid<ReturnType<typeof absorption>>> | undefined;
+  return async (time: number) => {
+    latest ??= grid("drap", 5, now, absorption, signal);
+    const found = await latest;
+    return found && held(found, time);
+  };
+}
+
 const isLive = (time: number, now: number) => time > now - 10 * minute;
 // Its correction has faded to 2% by then.
 const usable = <T extends { time: number }>(ion: T | undefined, time: number) =>
@@ -201,7 +212,7 @@ export async function weather(
   const [predicted, kp, drap, forecast, latest, ion] = await Promise.all([
     read("solar", time, solar, signal),
     read("kp", time, planetary, signal),
-    time <= now ? grid("drap", 5, time, absorption, signal) : undefined,
+    time <= now ? grid("drap", 5, time, absorption, signal) : ahead(now, signal)(time),
     aurora ? grid("aurora", 10, time, oval, signal) : undefined,
     last,
     isLive(time, now) ? last : grid("ion", 10, time, ionosphere, signal),
@@ -241,6 +252,7 @@ export async function series(centre: number, signal: AbortSignal) {
     isLive(centre, now) ? pastDay(name, Math.floor(centre / step) * step, signal) : undefined;
   const drapDay = day("drap", 5 * minute);
   const ionDay = day("ion", 10 * minute);
+  const proton = ahead(now, signal);
   const [flux, kp, latest] = await Promise.all([
     read("solar", centre, solarSeries, signal),
     read("kp", centre, kpSeries, signal),
@@ -249,7 +261,7 @@ export async function series(centre: number, signal: AbortSignal) {
   return async (time: number) => {
     const live = isLive(time, now);
     const [drap, ion] = await Promise.all([
-      time <= now ? grid("drap", 5, time, absorption, signal, await drapDay) : undefined,
+      time <= now ? grid("drap", 5, time, absorption, signal, await drapDay) : proton(time),
       live ? latest : grid("ion", 10, time, ionosphere, signal, await ionDay),
     ]);
     const effective = effectiveFlux(latest?.flux, time);

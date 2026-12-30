@@ -280,6 +280,10 @@ test("Hp30 has no upper end", () => {
 
 test("a strong flare is told apart", () => {
   assert.equal(
+    say(now + 12 * 3600000, now, [hp(1)], { absorption: "Proton absorption, held" })[0],
+    "The proton event may still absorb signals near the poles.",
+  );
+  assert.equal(
     say(now, now, [hp(1)], { absorption: "Strong flare" })[0],
     "A strong solar flare may black out daylight paths.",
   );

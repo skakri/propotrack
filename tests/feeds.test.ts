@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { absorption, basis, minute, oval, planetary, saved, solar } from "../web/feeds.ts";
+import { absorption, basis, held, minute, oval, planetary, saved, solar } from "../web/feeds.ts";
 import { locator, station } from "../web/geo.ts";
 import { dimensions, spacing, viewport } from "../web/viewport.ts";
 
@@ -56,6 +56,37 @@ test("D-RAP names flares, proton events and late data, but not short delays", ()
   assert.equal(status(xray, "Minor Proton Flux"), "Proton absorption");
   assert.equal(status("Strong X-ray Flux", "Strong Proton Flux"), "Flare + proton");
   assert.equal(status("Extreme X-ray Flux", "Strong Proton Flux"), "Strong flare + proton");
+});
+test("proton absorption outlasts the present, flares do not", () => {
+  const hour = 60 * minute;
+  // Equinox. The sun is over 90° E at 6 UTC and over 90° W at 18 UTC, give or take 2°.
+  const valid = Date.UTC(2026, 2, 20, 6);
+  const cell = (lat: number, lon: number) => ((89 - lat) / 2) * 90 + (lon + 178) / 4;
+  const cos = (i: number) => {
+    const [lat, lon] = [89 - 2 * Math.floor(i / 90), 4 * (i % 90) - 178];
+    return Math.max(0, Math.cos((lat * Math.PI) / 180) * Math.cos(((lon - 92) * Math.PI) / 180));
+  };
+  const flare = Float32Array.from({ length: 8100 }, (_, i) => 20 * cos(i) ** 0.75);
+  const both = flare.map((mhz, i) => {
+    const polar = Math.abs(89 - 2 * Math.floor(i / 90)) > 60 ? 12 : 0;
+    return (mhz ** 1.5 + polar ** 1.5) ** (2 / 3);
+  });
+  assert.equal(held({ grid: flare, valid, status: "Strong flare" }, valid + hour), undefined);
+  const at = (hours: number, status = "Proton absorption") =>
+    held({ grid: both, valid, status }, valid + hours * hour);
+  const soon = at(1, "Flare + proton");
+  assert.equal(soon?.status, "Proton absorption, held");
+  assert.equal(soon?.valid, valid);
+  // The flare is gone, the polar cap is not.
+  assert.equal(soon?.grid[cell(1, 90)], 0);
+  assert.ok(Math.abs((soon?.grid[cell(71, 90)] ?? 0) - 12) < 1);
+  // A day later the sun is back and absorption, frequency to the power 1.5, is down to a third.
+  const day = at(24)?.grid[cell(71, 90)] ?? 0;
+  assert.ok(Math.abs((day / 12) ** 1.5 - 10 ** (-24 / 48.47)) < 0.03, `${day}`);
+  // Night falls on one side and leaves the other.
+  const later = at(12)?.grid ?? [];
+  assert.ok(later[cell(71, 90)] < 0.5 * later[cell(71, -90)]);
+  assert.equal(at(73), undefined);
 });
 test("OVATION expires after forecast or observation limits", () => {
   const body = JSON.stringify({

@@ -139,7 +139,7 @@ type Conditions = {
   now: number;
   kp?: KpRow[];
   flux?: Flux;
-  // NOAA's reason for raised D-RAP absorption (see status() in feeds.ts).
+  // NOAA's reason for D-RAP absorption (see status() in feeds.ts).
   absorption?: string;
 };
 // Plain sentences, the most urgent first. Nothing is said about data that are missing, except Kp.
@@ -169,9 +169,11 @@ function absorbed(reason: string) {
     : /flare/i.test(reason)
       ? "Solar flare absorption weakens daylight paths, the lower bands most."
       : "";
-  const proton = /proton/i.test(reason)
-    ? "A proton event is absorbing signals near the poles."
-    : "";
+  const proton = /held/.test(reason)
+    ? "The proton event may still absorb signals near the poles."
+    : /proton/i.test(reason)
+      ? "A proton event is absorbing signals near the poles."
+      : "";
   return [flare, proton].filter(Boolean).join(" ") || undefined;
 }
 

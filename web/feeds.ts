@@ -69,6 +69,54 @@ function status(text: string) {
   if (/X-RAY Message :\s*Elevated/i.test(text)) return "X-rays above normal";
 }
 
+// Sine of the sun's elevation. The same sun as in geo.rs.
+function sunlight(time: number) {
+  const rad = Math.PI / 180;
+  const n = time / 86400000 - 10957.5;
+  const g = (357.528 + 0.9856003 * n) * rad;
+  const l = (280.46 + 0.9856474 * n + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * rad;
+  const tilt = 23.439 * rad;
+  const decl = Math.asin(Math.sin(tilt) * Math.sin(l));
+  const east = Math.atan2(Math.cos(tilt) * Math.sin(l), Math.cos(l)) / rad;
+  const noon = east - 280.46061837 - 360.98564736629 * n;
+  return (lat: number, lon: number) =>
+    Math.sin(lat * rad) * Math.sin(decl) +
+    Math.cos(lat * rad) * Math.cos(decl) * Math.cos((lon - noon) * rad);
+}
+
+// A proton event blacks out the polar caps for days, long after a flare has faded. NOAA's recovery
+// time, 24.235 log10(flux / 15) hours, means a tenth of the flux after each 24.235 hours. Absorption
+// follows its square root. NOAA's formulas give more of it in daylight, blended from 10° below the
+// horizon to 10° above. The share at night depends on the energies of the protons, so a quarter is
+// an assumption. https://www.spaceweather.gov/content/global-d-region-absorption-prediction-documentation
+const night = 0.25;
+type Drap = NonNullable<ReturnType<typeof absorption>>;
+export function held({ grid, valid, status }: Drap, time: number): Drap | undefined {
+  const hours = (time - valid) / (60 * minute);
+  if (!/proton/i.test(status ?? "") || hours > 72) return;
+  const [then, later] = [sunlight(valid), sunlight(time)];
+  const share = (sine: number) => {
+    const elevation = (Math.asin(Math.max(-1, Math.min(1, sine))) * 180) / Math.PI;
+    return night + (1 - night) * Math.max(0, Math.min(1, (elevation + 10) / 20));
+  };
+  const fade = 10 ** (-hours / 48.47);
+  // Protons do not reach low latitudes, so the maximum there belongs to X-rays.
+  const xray = grid.subarray(30 * 90, 60 * 90).reduce((a, b) => Math.max(a, b), 0);
+  return {
+    // The grid holds the frequency that loses 1 dB. Losses add up in its power of 1.5.
+    grid: grid.map((mhz, i) => {
+      const lat = 89 - 2 * Math.floor(i / 90);
+      const lon = 4 * (i % 90) - 178;
+      if (Math.abs(lat) < 40) return 0;
+      const sine = then(lat, lon);
+      const loss = mhz ** 1.5 - xray ** 1.5 * Math.max(0, sine) ** 1.125;
+      return (Math.max(0, loss) * fade * (share(later(lat, lon)) / share(sine))) ** (2 / 3);
+    }),
+    valid,
+    status: "Proton absorption, held",
+  };
+}
+
 export function oval(text: string, time: number) {
   const data = JSON.parse(text);
   const observed = Date.parse(data["Observation Time"]);

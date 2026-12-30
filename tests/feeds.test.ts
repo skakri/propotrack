@@ -98,12 +98,12 @@ test("the label names only the sources that shape the map", () => {
   const time = Date.UTC(2026, 11, 21, 12);
   const hour = 60 * minute;
   const live = { flux: 90, effective: true, f2: time - 40 * minute, observed: time };
-  assert.equal(basis(live, time), "CCIR · GloTEC 11:20 UTC · GIRO");
-  assert.equal(basis({ ...live, f2: undefined }, time), "CCIR · GIRO");
+  assert.equal(basis(live, time), "CCIR, GloTEC 11:20 UTC, GIRO");
+  assert.equal(basis({ ...live, f2: undefined }, time), "CCIR, GIRO");
   // The corrections have faded away, but the effective flux still applies.
-  assert.equal(basis(live, time + 24 * hour), "CCIR · KC2G flux");
-  assert.equal(basis({ flux: 120, effective: false }, time), "CCIR · NOAA flux");
-  assert.equal(basis({ effective: false }, time), "CCIR · Assumed flux");
+  assert.equal(basis(live, time + 24 * hour), "CCIR, KC2G flux");
+  assert.equal(basis({ flux: 120, effective: false }, time), "CCIR, NOAA flux");
+  assert.equal(basis({ effective: false }, time), "CCIR, Assumed flux");
 });
 
 test("range rings get closer with zoom, and labels always sit on a ring", () => {
@@ -120,10 +120,10 @@ test("range rings get closer with zoom, and labels always sit on a ring", () => 
 test("saved data is named with its age, and never passes for live", () => {
   const hour = 60 * minute;
   assert.equal(saved(time - 30 * minute, time, true), undefined);
-  assert.equal(saved(undefined, time, true), "No recent data · typical conditions");
+  assert.equal(saved(undefined, time, true), "No recent data, typical conditions");
   assert.equal(saved(time - 2 * hour, time, true), "Old data 04:00 UTC");
-  assert.equal(saved(time - 5 * minute, time, false), "Offline · data 05:55 UTC");
-  assert.equal(saved(time - 30 * hour, time, false), "Offline · data 19 Dec 00:00 UTC");
-  assert.equal(saved(time - 73 * hour, time, false), "Offline · typical conditions");
-  assert.equal(saved(undefined, time, false), "Offline · typical conditions");
+  assert.equal(saved(time - 5 * minute, time, false), "Offline, data 05:55 UTC");
+  assert.equal(saved(time - 30 * hour, time, false), "Offline, data 19 Dec 00:00 UTC");
+  assert.equal(saved(time - 73 * hour, time, false), "Offline, typical conditions");
+  assert.equal(saved(undefined, time, false), "Offline, typical conditions");
 });

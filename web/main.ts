@@ -216,7 +216,7 @@ function timeline(wait = false) {
       timeZone: "UTC",
       year: pinned ? "numeric" : undefined,
     }) +
-      " · " +
+      ", " +
       utc(time) +
       " UTC",
   );
@@ -264,7 +264,7 @@ function showHeard() {
       : !live
         ? "Only at Now"
         : recent
-          ? `${found} · ${utc(recent.slot - 20 * minute)}–${utc(recent.slot)} UTC`
+          ? `${found}, ${utc(recent.slot - 20 * minute)}–${utc(recent.slot)} UTC`
           : asking
             ? "Loading…"
             : "Unavailable",
@@ -287,7 +287,7 @@ function proof() {
   };
   panel.confirm(pairs);
   return offset.valueAsNumber === 0
-    ? [`WSPR now ${from}–${to} · ${pairs(mhz) ?? "no reports"}`]
+    ? [`WSPR now ${from}–${to}: ${pairs(mhz) ?? "no reports"}`]
     : [];
 }
 async function refreshHeard() {
@@ -323,7 +323,7 @@ function showBeacons() {
       : !live
         ? "Only at Now"
         : active
-          ? `${active.call} · ${active.mhz.toFixed(3)}`
+          ? `${active.call}, ${active.mhz.toFixed(3)}`
           : "20–10 m only",
   );
   map.beacons(
@@ -402,7 +402,7 @@ function shading() {
 }
 // The page assumes a common station until the visitor enters a power.
 const power = ({ watts, mode }: Station) =>
-  `${store.getItem("station.watts") ? "" : "Assumed "}${watts} W · ${mode}`;
+  `${store.getItem("station.watts") ? "" : "Assumed "}${watts} W, ${mode}`;
 // What the map was last requested for.
 let shaded: string | undefined;
 function recolour(typing = false) {
@@ -447,8 +447,8 @@ function heardChance({ info }: Frame, km: number) {
   if (p === undefined) return ["Too close to estimate a chance"];
   const gain = Math.round(antenna(mine, mhz, km, path.hops));
   const sign = gain > 0 ? "+" : "";
-  text("chanceStatus", `${power(mine)}${mine.type ? ` · ${sign}${gain} dB` : ""}`);
-  return [`${mine.mode} at ${mine.watts} W · heard ${describe(p)}`];
+  text("chanceStatus", `${power(mine)}${mine.type ? `, ${sign}${gain} dB` : ""}`);
+  return [`${mine.mode} at ${mine.watts} W: heard ${describe(p)}`];
 }
 
 function showBasis() {
@@ -476,7 +476,7 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
   if (data.id !== id) return;
   frame = data;
   loading(false);
-  text("renderer", `${data.backend} · ${data.size} × ${data.pixels.length / (data.size * 4)}`);
+  text("renderer", `${data.backend}, ${data.size} × ${data.pixels.length / (data.size * 4)}`);
   el("map").dataset.resolution = data.view ? "detail" : "global";
   repaint();
   showBasis();
@@ -503,7 +503,7 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
         : !data.es
           ? "Unavailable"
           : data.es.cells.length
-            ? `${data.es.cells.length} regions · ${utc(data.es.time)} UTC`
+            ? `${data.es.cells.length} regions, ${utc(data.es.time)} UTC`
             : "No fresh reports",
   );
   showPath(data);
@@ -522,16 +522,16 @@ function showPath(data: Frame) {
       "path",
       [
         locator({ lat, lon }) +
-          " · " +
+          ", " +
           Math.hypot(...pick).toFixed(0) +
-          " km · " +
+          " km, " +
           bearing.toFixed(0) +
           "°",
-        `Support ${score.toFixed(2)} · ${hops} hop${hops === 1 ? "" : "s"}`,
-        `F2 MUF ${muf.toFixed(1)} MHz · ${loss.toFixed(1)} dB extra loss`,
+        `Support ${score.toFixed(2)}, ${hops} hop${hops === 1 ? "" : "s"}`,
+        `F2 MUF ${muf.toFixed(1)} MHz, ${loss.toFixed(1)} dB extra loss`,
         ...(input("es").checked && data.esMuf
           ? [
-              `Es MUF ≈ ${Math.round(data.esMuf)} MHz · ${mhz <= data.esMuf ? "possible" : "below dial"}`,
+              `Es MUF ≈ ${Math.round(data.esMuf)} MHz, ${mhz <= data.esMuf ? "possible" : "below dial"}`,
             ]
           : []),
         ...heardChance(data, Math.hypot(...pick)),
@@ -596,7 +596,7 @@ suggest(to, el("toPlaces"), ({ grid }) => {
 });
 suggest(input("coords"), el("coordsPlaces"), ({ label, grid }) => {
   input("coords").value = grid;
-  text("locationHint", `${label} · ${grid}`);
+  text("locationHint", `${label}, ${grid}`);
 });
 
 let locating = 0;
@@ -605,7 +605,7 @@ function locate(auto: boolean, to?: string) {
   const fail = () => {
     if (token !== locating) return;
     text("locationHint", "Location unavailable. Enter a grid or coordinates.");
-    if (auto && waitingForLocation) center(demo, "Riga · Demo", to);
+    if (auto && waitingForLocation) center(demo, "Riga (demo)", to);
   };
   if (!navigator.geolocation) return fail();
   navigator.geolocation.getCurrentPosition(
@@ -650,10 +650,10 @@ el("settings").onsubmit = (e) => {
 
 el("locate").onclick = () => locate(false);
 // A later answer to the location question still moves the map.
-el("demo").onclick = () => center(demo, "Riga · Demo", destination);
+el("demo").onclick = () => center(demo, "Riga (demo)", destination);
 el("station").onclick = () => {
   locating++;
-  if (waitingForLocation) center(demo, "Riga · Demo", destination);
+  if (waitingForLocation) center(demo, "Riga (demo)", destination);
   locationDialog.showModal();
 };
 
@@ -668,12 +668,7 @@ el("share").onclick = () => {
   const state = { grid: homeGrid, to: destination, mhz };
   const picker = input("linkTime");
   picker.value = new Date(time).toISOString().slice(0, 19);
-  text(
-    "summary",
-    [homeGrid, destination ? `→ ${destination}` : "", `· ${mhz.toFixed(3)} MHz`]
-      .filter(Boolean)
-      .join(" "),
-  );
+  text("summary", `${homeGrid}${destination ? ` → ${destination}` : ""}, ${mhz.toFixed(3)} MHz`);
   liveLink.checked = !pinned && offset.valueAsNumber === 0;
   function preview() {
     text("copy", "Copy link");
@@ -720,15 +715,15 @@ async function drawCard() {
   const made = time > Date.now() ? "Forecast" : undefined;
   const blob = await card({
     ...map.snapshot(1200),
-    title: `${homeGrid}${destination ? ` → ${destination}` : ""} · ${mhz.toFixed(3)} MHz`,
+    title: `${homeGrid}${destination ? ` → ${destination}` : ""}, ${mhz.toFixed(3)} MHz`,
     lines: [
       [`${moment.toLocaleDateString("en-GB", day)} ${utc(time)} UTC`, made, old]
         .filter(Boolean)
-        .join(" · "),
+        .join(", "),
       ...(pick ? (el("path").textContent ?? "").split("\n").slice(1) : []),
     ],
     legend: [
-      mine ? `Being heard · ${mine.watts} W ${mine.mode}` : "Path support",
+      mine ? `Being heard, ${mine.watts} W ${mine.mode}` : "Path support",
       el("low").textContent ?? "",
       el("high").textContent ?? "",
     ],
@@ -818,7 +813,7 @@ function openLink() {
     // The browser's own timeout starts only once the visitor has answered its question.
     const token = locating;
     window.setTimeout(() => {
-      if (token === locating && waitingForLocation) center(demo, "Riga · Demo", destination);
+      if (token === locating && waitingForLocation) center(demo, "Riga (demo)", destination);
     }, 15000);
   }
   tune(state.mhz ?? (Number(store.getItem("frequency")) || 7.074), false);
@@ -826,7 +821,7 @@ function openLink() {
   clearTimeout(warningTimer);
   el("invalid").hidden = invalid.length === 0;
   if (invalid.length) {
-    text("invalid", `Ignored invalid link settings · ${invalid.join(", ")}`);
+    text("invalid", `Ignored invalid link settings: ${invalid.join(", ")}`);
     warningTimer = window.setTimeout(() => {
       el("invalid").hidden = true;
     }, 6000);

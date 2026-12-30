@@ -68,7 +68,7 @@ try {
   await mobile.reload();
   await mobile.evaluate(() => window.denyLocation());
   await mobile.waitForFunction(() => window.jobs.length > 0);
-  assert.equal(await mobile.innerText("#locator"), "Riga · Demo");
+  assert.equal(await mobile.innerText("#locator"), "Riga (demo)");
   // The longest label stays on one line and leaves the other buttons their room.
   const usual = mobile.viewportSize();
   for (const width of [320, 360, 390, 412, 500]) {
@@ -154,7 +154,7 @@ try {
   await waiting.clock.fastForward(12000);
   assert.equal(await waiting.innerText("#locator"), "Locating…");
   await waiting.clock.fastForward(4000);
-  assert.equal(await waiting.innerText("#locator"), "Riga · Demo");
+  assert.equal(await waiting.innerText("#locator"), "Riga (demo)");
   await shown(waiting);
   assert.ok(await waiting.isVisible("#map"));
   assert.ok(!(await waiting.isVisible("#demo")));
@@ -254,7 +254,7 @@ try {
   for (let i = 0; i < 8; i++) await typed.click("#plus");
   await enter("fn31");
   await typed.waitForSelector("#path:visible");
-  assert.match(await typed.innerText("#path"), /^FN31\w\w · 6[5-9]\d\d km/);
+  assert.match(await typed.innerText("#path"), /^FN31\w\w, 6[5-9]\d\d km/);
   assert.equal(await typed.inputValue("#to"), "FN31");
   await typed.waitForFunction(() => document.querySelector("#to").offsetWidth === 0);
   assert.ok(await typed.isVisible("#forecast"));
@@ -366,7 +366,7 @@ try {
   await impatient.waitForTimeout(100);
   assert.equal(await picture(impatient), blank);
   await impatient.click("#demo");
-  assert.equal(await impatient.innerText("#locator"), "Riga · Demo");
+  assert.equal(await impatient.innerText("#locator"), "Riga (demo)");
   await shown(impatient);
   await impatient.close();
   const esPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -555,13 +555,13 @@ try {
   assert.equal(await live.getAttribute("#heardStatus", "title"), "JO 10–29, PM 3–9");
   assert.notEqual(await image(), plain);
   await live.click("#b20");
-  assert.match(await live.innerText("#heardStatus"), /^1 field · /);
+  assert.match(await live.innerText("#heardStatus"), /^1 field, /);
   await live.click("#b10");
-  assert.match(await live.innerText("#heardStatus"), /^No reports · /);
+  assert.match(await live.innerText("#heardStatus"), /^No reports, /);
   await live.locator("#offset").press("ArrowRight");
   assert.equal(await live.innerText("#heardStatus"), "Only at Now");
   await live.click("#now");
-  assert.match(await live.innerText("#heardStatus"), /^No reports · /);
+  assert.match(await live.innerText("#heardStatus"), /^No reports, /);
   assert.equal(asked, 1);
   await live.close();
   // A selected path compares the estimate with the same reports, even with the layer off.
@@ -580,7 +580,7 @@ try {
       line,
       { timeout: 10000 },
     );
-  await says("WSPR now KO–JO · 10–29 pairs");
+  await says("WSPR now KO–JO: 10–29 pairs");
   const dots = () =>
     proof.evaluate(() =>
       [...document.querySelectorAll("#matrix .proof")].map((c) => [c.dataset.band, c.dataset.hour]),
@@ -595,7 +595,7 @@ try {
   );
   assert.match(await proof.innerText("#sample"), /Dot: WSPR now/);
   await proof.click("#b10");
-  await says("WSPR now KO–JO · no reports");
+  await says("WSPR now KO–JO: no reports");
   // The reports say nothing about another hour, but the chart still has its Now column.
   await proof.locator("#offset").press("ArrowRight");
   await proof.waitForFunction(() => !document.querySelector("#path").textContent.includes("WSPR"));
@@ -682,11 +682,11 @@ try {
   const bare = await globe();
   await turns.check("#beacons");
   const turn = () => turns.innerText("#beaconStatus");
-  assert.match(await turn(), /^OH2B · 14\.100/);
+  assert.match(await turn(), /^OH2B, 14\.100/);
   const first = await globe();
   assert.notEqual(first, bare);
   await turns.clock.runFor(10000);
-  assert.match(await turn(), /^CS3B · 14\.100/);
+  assert.match(await turn(), /^CS3B, 14\.100/);
   assert.notEqual(await globe(), first);
   // A click near a beacon selects exactly that place. CS3B lies 3835 km west and 1536 km south.
   const globeBox = await turns.locator("#map").boundingBox();
@@ -734,7 +734,7 @@ try {
   assert.match(await planner.innerText("#chartTitle"), /20m/i);
   assert.match(
     await planner.innerText("#sample"),
-    /^Middle of each month · SFI 110–121, NOAA forecast/,
+    /^Middle of each month, SFI 110–121, NOAA forecast/,
   );
   assert.match(
     await planner.locator('#matrix [data-month="6"][data-hour="20"]').getAttribute("title"),
@@ -911,8 +911,8 @@ try {
     ]);
   await settledMap();
   assert.equal(await pressed2(), "Being heard");
-  assert.equal(await mine.innerText("#chanceStatus"), "Assumed 100 W · FT8");
-  assert.match(await readout(), /FT8 at 100 W · heard /);
+  assert.equal(await mine.innerText("#chanceStatus"), "Assumed 100 W, FT8");
+  assert.match(await readout(), /FT8 at 100 W: heard /);
   const assumed = await look();
   await mine.click("#bySupport");
   await mine.waitForSelector("#path:visible");
@@ -940,7 +940,7 @@ try {
   assert.ok(byChance.every((picture, i) => picture !== bySupport[i]));
   const cell2 = mine.locator('#matrix button[data-band="40"][data-hour="0"]');
   const share = async () => Number((await readout()).match(/heard about (\d+)%/)[1]);
-  assert.match(await readout(), /FT8 at 1.5 W · heard about \d+%/);
+  assert.match(await readout(), /FT8 at 1.5 W: heard about \d+%/);
   assert.ok((await cell2.getAttribute("title")).includes(`Heard about ${await share()}%`));
   const plainWire = await share();
   assert.ok(await mine.locator("#antennaHeight").isHidden());
@@ -949,7 +949,7 @@ try {
   await mine.fill("#wireLength", "20");
   await mine.waitForSelector("#path:visible");
   await settledMap();
-  assert.match(await mine.innerText("#chanceStatus"), /^1.5 W · FT8 · -\d+ dB$/);
+  assert.match(await mine.innerText("#chanceStatus"), /^1.5 W, FT8, -\d+ dB$/);
   assert.ok((await share()) < plainWire);
   // The chart follows at once, without a new calculation.
   assert.ok((await cell2.getAttribute("title")).includes(`Heard about ${await share()}%`));

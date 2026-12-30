@@ -173,7 +173,7 @@ export function basis({ flux, effective, f2, observed }: Basis, time: number) {
   ].filter(Boolean);
   if (!measured.length)
     measured.push(effective ? "KC2G flux" : flux ? "NOAA flux" : "Assumed flux");
-  return ["CCIR", ...measured].join(" · ");
+  return ["CCIR", ...measured].join(", ");
 }
 
 // Says so when the map runs on saved data. A new snapshot normally arrives every ten minutes.
@@ -182,7 +182,7 @@ export function saved(collected: number | undefined, now: number, online: boolea
   if (online && age <= 40 * minute) return;
   // By then the effective flux has expired and only the monthly values are left.
   if (!collected || age > 72 * 60 * minute)
-    return `${online ? "No recent data" : "Offline"} · typical conditions`;
+    return `${online ? "No recent data" : "Offline"}, typical conditions`;
   const stamp = new Date(collected);
   const day = stamp.toLocaleDateString("en-GB", {
     day: "numeric",
@@ -190,5 +190,5 @@ export function saved(collected: number | undefined, now: number, online: boolea
     timeZone: "UTC",
   });
   const date = age > 20 * 60 * minute ? `${day} ` : "";
-  return `${online ? "Old data" : "Offline · data"} ${date}${stamp.toISOString().slice(11, 16)} UTC`;
+  return `${online ? "Old data" : "Offline, data"} ${date}${stamp.toISOString().slice(11, 16)} UTC`;
 }

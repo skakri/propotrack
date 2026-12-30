@@ -100,7 +100,7 @@ export function forecast(
     const heard = p === undefined ? "Too close to estimate" : `Heard ${describe(p)}`;
     return {
       shade: color(station ? chanceShade(p) : score),
-      words: `${station ? `${heard} · ` : ""}Support ${score.toFixed(2)}`,
+      words: `${station ? `${heard}, ` : ""}Support ${score.toFixed(2)}`,
     };
   }
   function paint(prediction: Prediction) {
@@ -111,13 +111,13 @@ export function forecast(
       if (!cell) return;
       const { shade, words } = describePath(tuned, scores[i], paths[i]);
       cell.style.background = shade;
-      cell.title = `${bands[i][0]}m · ${monthName(month)} ${String(hour).padStart(2, "0")}:00 UTC · ${words} · SFI ${flux?.toFixed(0) ?? "120 assumed"}`;
+      cell.title = `${bands[i][0]}m, ${monthName(month)} ${String(hour).padStart(2, "0")}:00 UTC: ${words}, SFI ${flux?.toFixed(0) ?? "120 assumed"}`;
       cell.ariaLabel = cell.title;
       cell.disabled = false;
       return;
     }
     const stamp = date.format(start + hour * 60 * minute);
-    const details = `Kp ${kp ?? "unavailable"} · SFI ${flux ?? "120 assumed"} · ${drap ? "D-RAP" : "No D-RAP"}`;
+    const details = `Kp ${kp ?? "unavailable"}, SFI ${flux ?? "120 assumed"}, ${drap ? "D-RAP" : "No D-RAP"}`;
     bands.forEach(([band, mhz], i) => {
       const cell = cells.get(`${mhz}/${hour}`);
       if (!cell) return;
@@ -125,7 +125,7 @@ export function forecast(
       const pairs = hour === 0 ? proof?.(mhz) : undefined;
       cell.classList.toggle("proof", Boolean(pairs));
       cell.style.background = shade;
-      cell.title = `${band}m · ${stamp} UTC · ${words} · ${pairs ? `WSPR now ${pairs} · ` : ""}${details}`;
+      cell.title = `${band}m, ${stamp} UTC: ${words}, ${pairs ? `WSPR now ${pairs}, ` : ""}${details}`;
       cell.ariaLabel = cell.title;
       cell.disabled = false;
     });
@@ -136,17 +136,17 @@ export function forecast(
   };
   const recolour = () => {
     const band = bands.find(([, mhz]) => mhz === tuned)?.[0];
-    title.textContent = `${station ? "Being heard" : "Path support"}${yearly ? ` · ${band}m` : ""}`;
+    title.textContent = `${station ? "Being heard" : "Path support"}${yearly ? `, ${band}m` : ""}`;
     results.forEach(paint);
   };
   const hint = () => {
     if (yearly) {
       const fluxes = results.flatMap(({ flux }) => flux ?? []);
       const [low, high] = [Math.min(...fluxes), Math.max(...fluxes)].map(Math.round);
-      sample.textContent = `Middle of each month · SFI ${fluxes.length ? `${low}–${high}, NOAA forecast` : "120 assumed"} · Kp ${results[0].kp}`;
+      sample.textContent = `Middle of each month, SFI ${fluxes.length ? `${low}–${high}, NOAA forecast` : "120 assumed"}, Kp ${results[0].kp}`;
       return;
     }
-    sample.textContent = `Select a cell to tune the map${matrix.querySelector(".proof") ? " · Dot: WSPR now" : ""}`;
+    sample.textContent = `Select a cell to tune the map${matrix.querySelector(".proof") ? ". Dot: WSPR now" : ""}`;
   };
   const confirm = (next?: typeof proof) => {
     const all = (pairs?: typeof proof) => bands.map(([, mhz]) => pairs?.(mhz)).join();

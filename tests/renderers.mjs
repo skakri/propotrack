@@ -76,11 +76,11 @@ try {
       assert.equal(asked, 1);
       await page.click("#b30");
       await ready();
-      assert.match(await renderer(), /^WebGPU · 640 × 640/);
+      assert.match(await renderer(), /^WebGPU, 640 × 640/);
       await page.click("#plus");
       await page.waitForSelector('#map[data-resolution="detail"]');
       await ready();
-      assert.match(await renderer(), /^WebGPU · .*840/);
+      assert.match(await renderer(), /^WebGPU, .*840/);
       // Going back to a view that was already drawn must not draw it again.
       await page.evaluate(() => {
         const watts = document.querySelector("#watts");
@@ -113,11 +113,11 @@ try {
     }
     await page.click("#b15");
     await ready();
-    assert.equal(await renderer(), "Wasm · 320 × 320");
+    assert.equal(await renderer(), "Wasm, 320 × 320");
     await page.click("#plus");
     await page.waitForSelector('#map[data-resolution="detail"]');
     await ready();
-    assert.match(await renderer(), /^Wasm · .*420/);
+    assert.match(await renderer(), /^Wasm, .*420/);
     // The rough preview is coloured by the chance of being heard too. For 1 mW of SSB that is
     // nearly nothing, while path support is strong.
     await page.click("#home");

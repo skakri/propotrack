@@ -62,7 +62,7 @@ try {
     await ready();
     const worker = page.workers().find((w) => w.url().includes("render-"));
     assert.ok(worker);
-    assert.equal(await page.textContent("#flux"), "135");
+    assert.equal(await page.textContent("#modelFlux"), "135");
     console.log(name, await renderer());
     if (name === "delayed") {
       await page.waitForFunction(() =>

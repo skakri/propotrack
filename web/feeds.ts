@@ -57,7 +57,10 @@ export function absorption(text: string, time: number) {
 function status(text: string) {
   const flare = /X-RAY Message :\s*(Moderate|Strong|Severe|Extreme)/i.test(text);
   const proton = /Proton Message :\s*(Minor|Moderate|Strong|Severe|Extreme)/i.test(text);
-  if (flare && proton) return "Flare + proton";
+  // From X1, where NOAA's scale expects wide blackouts on the daylight side (R3).
+  const strong = /X-RAY Message :\s*(Severe|Extreme)/i.test(text);
+  if (flare && proton) return strong ? "Strong flare + proton" : "Flare + proton";
+  if (strong) return "Strong flare";
   if (flare) return "Flare absorption";
   if (proton) return "Proton absorption";
   const late = /NO NEW X-RAY FLUX FOR (\d+) (\w+)/i.exec(text);

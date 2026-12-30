@@ -117,7 +117,7 @@ try {
   await status("Offline, data ");
   assert.equal(await read("locator"), "QF56");
   assert.equal(await read("mode"), "Saved data");
-  assert.deepEqual([await read("flux"), await read("kp")], ["82", "2.00"]);
+  assert.deepEqual([await read("modelFlux"), await read("kp")], ["82", "2.00"]);
   // The label follows the connection without a reload.
   await connect(true);
   await status("CCIR");
@@ -129,11 +129,11 @@ try {
   await age(2 * hour);
   await open(() => tab.reload());
   await status("Offline, data ");
-  assert.deepEqual([await read("flux"), await read("fluxSource")], ["82", "Effective"]);
+  assert.deepEqual([await read("modelFlux"), await read("modelFluxSource")], ["82", "Effective"]);
   await age(80 * hour);
   await open(() => tab.reload());
   await status("Offline, typical conditions");
-  assert.deepEqual([await read("flux"), await read("fluxSource")], ["135", "Forecast"]);
+  assert.deepEqual([await read("modelFlux"), await read("modelFluxSource")], ["135", "Forecast"]);
 
   // A new release shows at once and then replaces the saved copy.
   await connect(true);

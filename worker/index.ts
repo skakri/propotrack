@@ -1,5 +1,6 @@
 import { layers, regions } from "./es.ts";
 import { type F2, type Flux, fluxHistory, glotec } from "./f2.ts";
+import { daily, type FluxDays, monthly, noon } from "./flux.ts";
 import { heard } from "./heard.ts";
 import {
   type Alert,
@@ -52,6 +53,7 @@ const feeds = [
     marker: '"predicted_f10.7"',
     min: 500,
   },
+  { name: "flux", period: 360 },
 ];
 
 async function kc2g<T>(name: string) {
@@ -148,8 +150,33 @@ async function collectKp(table: Kp[], time: number, kv: KVNamespace) {
   report(extras);
 }
 
+// Measured and predicted F10.7 for the space weather panel. The model never sees them.
+async function collectFlux(time: number, kv: KVNamespace) {
+  const load = async <T>(path: string, parse: (response: Response) => Promise<T>) => {
+    const response = await fetch(`https://services.swpc.noaa.gov/${path}`, {
+      signal: AbortSignal.timeout(patience),
+    });
+    if (!response.ok) throw Error(`${path} ${response.status}`);
+    return parse(response);
+  };
+  const results = await Promise.allSettled([
+    load("json/f107_cm_flux.json", async (r) => ({ measured: noon(await r.json()) })),
+    load("text/3-day-solar-geomag-predictions.txt", async (r) => ({ near: daily(await r.text()) })),
+    load("text/27-day-outlook.txt", async (r) => ({ far: monthly(await r.text()) })),
+  ]);
+  const fresh = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  if (fresh.length) {
+    // Every value carries its date, so an old part cannot pass for a new one.
+    const previous = fresh.length < 3 ? await kv.get<FluxDays>("flux", "json") : {};
+    const days: FluxDays = Object.assign({ ...previous }, ...fresh);
+    await kv.put("flux", JSON.stringify(days), { metadata: { time } });
+  }
+  report(results);
+}
+
 async function collect(feed: (typeof feeds)[number], time: number, kv: KVNamespace) {
   if (feed.name === "ion") return collectIon(time, kv);
+  if (feed.name === "flux") return collectFlux(time, kv);
   const response = await fetch(`https://services.swpc.noaa.gov/${feed.path}`, {
     signal: AbortSignal.timeout(patience),
   });
@@ -239,7 +266,7 @@ export default {
     const reports = /^\/api\/heard\/(\d{13})$/.exec(url.pathname);
     if (reports && request.method === "GET" && !url.search)
       return heard(request, Number(reports[1]), ctx);
-    const match = /^\/api\/(solar|kp|drap|aurora|ion|drap-day|ion-day)(?:\/(\d{13}))?$/.exec(
+    const match = /^\/api\/(solar|flux|kp|drap|aurora|ion|drap-day|ion-day)(?:\/(\d{13}))?$/.exec(
       url.pathname,
     );
     if (request.method !== "GET" || !match || url.search)

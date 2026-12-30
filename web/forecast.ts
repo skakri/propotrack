@@ -117,7 +117,7 @@ export function forecast(
       return;
     }
     const stamp = date.format(start + hour * 60 * minute);
-    const details = `Kp ${kp ?? "unavailable"}, SFI ${flux ?? "120 assumed"}, ${drap ? "D-RAP" : "No D-RAP"}`;
+    const details = `Kp ${kp ?? "unavailable"}, flux used ${flux ?? "120 assumed"}, ${drap ? "D-RAP" : "No D-RAP"}`;
     bands.forEach(([band, mhz], i) => {
       const cell = cells.get(`${mhz}/${hour}`);
       if (!cell) return;

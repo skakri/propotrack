@@ -11,11 +11,14 @@ import {
   solar,
   solarSeries,
 } from "./feeds.ts";
+import { fluxOutlook, kpRows } from "./space.ts";
 
 // `time` is when the server collected the data, `fetched` when this browser downloaded it.
 type Snapshot = { body: string; time: number; fetched?: number };
 // Slightly shorter than the live refresh interval, so that a refresh always asks again.
 const reuse = 4 * minute;
+// The server collects the daily flux every six hours.
+const dailyReuse = 60 * minute;
 // A map without the newest data beats no map. Looking back shares one allowance.
 const patience = 3000;
 // How long the server takes to collect a new slot and spread it (see "scheduled" in worker/index.ts).
@@ -47,7 +50,12 @@ async function read<T>(
   }
 
   const local = decode(stored);
-  if (local && stored && (slot || Date.now() - (stored.fetched ?? 0) < reuse)) return local;
+  if (
+    local &&
+    stored &&
+    (slot || Date.now() - (stored.fetched ?? 0) < (name === "flux" ? dailyReuse : reuse))
+  )
+    return local;
   if (Date.now() >= deadline) return local;
   // Keep the timeout and cancellation working on browsers without AbortSignal.any.
   const controller = new AbortController();
@@ -208,6 +216,16 @@ export async function weather(
     ion: usable(ion, time),
     es: esEnabled && time <= now ? ion?.es : undefined,
   };
+}
+
+// For the space weather panel only.
+export async function space(signal: AbortSignal) {
+  const now = Date.now();
+  const [kp, flux] = await Promise.all([
+    read("kp", now, kpRows, signal),
+    read("flux", now, fluxOutlook, signal),
+  ]);
+  return { kp, flux };
 }
 
 // NOAA's monthly forecast of the solar cycle. It is smoothed, like the index the CCIR maps expect.

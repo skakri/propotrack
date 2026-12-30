@@ -27,9 +27,12 @@ import { amount, heardSlot, links } from "./heard";
 import { mapLink, parseLink } from "./links";
 import { flowing } from "./logo";
 import { chart } from "./map";
+import { condition } from "./space";
+import { type Space, showSpace } from "./spacePanel";
 import { store } from "./store";
 import { suggest } from "./suggest";
 import type { Frame, Job, Point } from "./types";
+import { space } from "./weather";
 
 createIcons({
   icons: {
@@ -480,12 +483,15 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
   el("map").dataset.resolution = data.view ? "detail" : "global";
   repaint();
   showBasis();
-  text("flux", (data.flux ?? 120).toFixed(0));
+  text("modelFlux", (data.flux ?? 120).toFixed(0));
   // Nobody forecasts the effective flux, so the hours ahead keep its last value.
   const effective = time > Date.now() ? "Held" : "Effective";
-  text("fluxSource", data.effective ? effective : data.flux ? "Forecast" : "Assumed");
+  text("modelFluxSource", data.effective ? effective : data.flux ? "Forecast" : "Assumed");
   text("kp", data.kp?.toFixed(2) ?? "—");
-  text("kpSource", data.source ?? "Unavailable");
+  const { kp, source = "" } = data;
+  const word = kp === undefined ? "" : condition({ kp, observed: source });
+  text("kpSource", word ? `${word}\n${kpSources[source] ?? source}` : "Unavailable");
+  el("kp").dataset.condition = /storm|High/.test(word) ? "storm" : word;
   const { drap, absorption } = data;
   const flares = !absorption ? "Quiet" : absorption.endsWith("late") ? "Late" : "Raised";
   text("drap", drap ? flares : "—");
@@ -507,8 +513,32 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
             : "No fresh reports",
   );
   showPath(data);
+  void showConditions(data.absorption);
   void drawCard();
 };
+
+const kpSources: Record<string, string> = {
+  observed: "Measured",
+  estimated: "Estimated",
+  predicted: "Forecast",
+  warning: "Storm warning",
+};
+let known: Promise<Space> = Promise.resolve({});
+let loaded = 0;
+// The frame that calls this has just stored the same Kp series, so only the flux is downloaded.
+async function showConditions(absorption?: string) {
+  const shown = id;
+  if (Date.now() - loaded > 4 * minute) {
+    loaded = Date.now();
+    const before = known;
+    known = space(new AbortController().signal).then(async ({ kp, flux }) => {
+      const old = await before;
+      return { kp: kp ?? old.kp, flux: flux ?? old.flux };
+    });
+  }
+  const conditions = await known;
+  if (shown === id) showSpace(conditions, time, absorption);
+}
 
 function showPath(data: Frame) {
   if (data.info && pick) {

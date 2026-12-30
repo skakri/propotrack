@@ -126,6 +126,53 @@
             <div>Kp<strong id="kp">—</strong><small id="kpSource"></small></div>
             <div>D-RAP<strong id="drap">—</strong><small id="drapSource"></small></div>
           </div>
+          <p id="outlook"></p>
+          <details id="space">
+            <summary><h2>Details</h2></summary>
+            <h3>Solar activity</h3>
+            <dl>
+              <dt>Measured F10.7</dt>
+              <dd id="f107">—</dd>
+              <dt>Used by the map</dt>
+              <dd><span id="modelFlux">—</span> (<span id="modelFluxSource"></span>)</dd>
+            </dl>
+            <div id="fluxBars" class="bars" role="img" hidden></div>
+            <div id="fluxBarsDates" class="dates"></div>
+            <small>
+              F10.7 is the radio flux of the sun. The map uses the effective flux instead: the value
+              that KC2G finds to fit recent ionosonde measurements. It is lower than F10.7 when the
+              ionosphere is weaker than the sun suggests, for example after a storm.
+            </small>
+            <h3>Geomagnetic activity</h3>
+            <dl>
+              <dt>Hp30, half-hourly</dt>
+              <dd id="hp30">—</dd>
+              <dt>Kp, three-hourly</dt>
+              <dd id="kpLast">—</dd>
+              <dt>A index, last 24 h</dt>
+              <dd id="aIndex">—</dd>
+              <dt>Highest Kp, 24 h</dt>
+              <dd id="peak24">—</dd>
+              <dt>Highest Kp, 72 h</dt>
+              <dd id="peak72">—</dd>
+              <dt>Last storm</dt>
+              <dd id="storm">—</dd>
+              <dt>Forecast</dt>
+              <dd id="kpNext">—</dd>
+            </dl>
+            <div id="kpBars" class="bars" role="img" hidden></div>
+            <div id="kpBarsDates" class="dates"></div>
+            <small>
+              Filled bars are measured, outlined bars are NOAA's forecast. The dashed line is storm
+              level, G1. NOAA rates storms by the three-hour Kp, never by Hp30. The ionosphere can
+              stay disturbed for days after Kp has dropped, more on some paths than on others.
+            </small>
+            <small>
+              <span id="fluxIssued"></span>Sources:
+              <a href="https://www.swpc.noaa.gov/">NOAA SWPC</a>,
+              <a href="https://kp.gfz.de/en/">GFZ</a>, <a href="https://prop.kc2g.com/">KC2G</a>.
+            </small>
+          </details>
         </section>
         <section>
           <h2><i data-lucide="layers"></i>Map layers</h2>
@@ -368,7 +415,8 @@
         is NOAA's model of absorption by solar flares and proton events: Quiet, Raised or Late when
         its X-ray data are old. Missing Kp and D-RAP adjustments are skipped. Extra loss is
         absorption plus 2 dB for each further hop, not the whole loss of the path. SFI is the
-        effective flux KC2G fits to recent ionosonde data, held at its last value for the hours
+        measured F10.7, or NOAA's forecast of it for a later day, and is only shown. The map uses
+        the effective flux KC2G fits to recent ionosonde data, held at its last value for the hours
         ahead, then the monthly NOAA prediction, then 120. NOAA GloTEC and GIRO ionosondes adjust
         the F2 layer where they have data. The adjustment fades over the hours ahead. Violet shows
         NOAA auroral activity independently.

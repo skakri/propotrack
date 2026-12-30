@@ -115,15 +115,26 @@ Run a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cro
 | [OVATION](https://services.swpc.noaa.gov/json/ovation_aurora_latest.json)                                | 10 min     | UTC slot              |        144 |
 | [Kp including predictions](https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json) | 15 min     | latest rolling series |         96 |
 | [Smoothed F10.7](https://services.swpc.noaa.gov/json/solar-cycle/predicted-solar-cycle.json)             | daily      | latest monthly series |          1 |
+| [F10.7](https://services.swpc.noaa.gov/json/f107_cm_flux.json), measured and predicted                   | 6 h        | latest series         |          4 |
 | [Ionosphere snapshot](https://prop.kc2g.com/stations/)                                                   | 10 min     | UTC slot              |        144 |
 
-The collector targets **961 writes/day**, leaving 39 for retries or other usage. Request the most recent completed ten-minute slot when aurora is enabled. Expire slot keys after 30 hours. At sampled payload sizes of 42 KB and 918 KB, the two archives occupy about 181 MB combined. Retain the latest solar series across outages and flag stale data.
+The collector targets **965 writes/day**, leaving 35 for retries or other usage. Request the most recent completed ten-minute slot when aurora is enabled. Expire slot keys after 30 hours. At sampled payload sizes of 42 KB and 918 KB, the two archives occupy about 181 MB combined. Retain the latest solar series across outages and flag stale data.
 
 ### Kp
 
 `kp` keeps the layout of NOAA's table, with changes made by `worker/kp.ts`. NOAA marks the whole current UTC day "estimated", including hours still ahead, and those values are its forecast. The collector labels unfinished intervals "predicted" and raises them to the level of any active [NOAA storm warning](https://services.swpc.noaa.gov/products/alerts.json). On 24 December 2026 the forecast gave Kp 2.3 to 3 for an afternoon that reached 4.7 to 5.7, while a Kp 5 warning was in force.
 
 The live value is [Hp30](https://kp.gfz.de/en/) from GFZ Potsdam, a half-hourly planetary index on a scale like Kp. The newest half hour may be unfinished, so the higher of the last two counts, for 90 minutes from the start of the newest. Earlier half hours stand in until NOAA has measured the interval. Hp30 can peak above Kp and has no upper end, so it is capped at 9. If GFZ or the warnings fail, the rest of the series is stored without them.
+
+### Space weather panel
+
+The panel (`web/space.ts`, `web/spacePanel.ts`) explains conditions and never changes the model. SFI is the F10.7 that Penticton measured at its last local noon, or NOAA's forecast for a later day. The map keeps using the effective flux, which Details shows as "Used by the map".
+
+`flux` combines NOAA's [measurements](https://services.swpc.noaa.gov/json/f107_cm_flux.json), [3-day prediction](https://services.swpc.noaa.gov/text/3-day-solar-geomag-predictions.txt) and [27-day outlook](https://services.swpc.noaa.gov/text/27-day-outlook.txt). The short prediction replaces the days it shares with the long one. A source that fails keeps its last values, which carry their own dates.
+
+Kp history, storms, the A index and the Kp forecast come from `kp`, which holds a week of NOAA's three-hour values. Storm levels G1–G5 use measured Kp or NOAA's forecast of it. Hp30 at storm level is called "High". The A index is the mean of the last eight ap values and equals NOAA's daily estimate at midnight. The highest Kp needs all but two of its intervals.
+
+The summary is a fixed set of sentences, at most three: flare or proton absorption, geomagnetic activity, a storm, and a flux change of 10% or more. A storm that NOAA expects within a day comes before one that has passed, and is mentioned if it is worse than the present. A past storm is mentioned for three days, or one day for G1. These limits are no estimate of recovery. The flux trend looks two days ahead within one forecast issue, or three days back. For a past moment the panel uses only what was measured by then.
 
 ### Heard now
 

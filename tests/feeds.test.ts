@@ -51,9 +51,10 @@ test("D-RAP names flares, proton events and late data, but not short delays", ()
   assert.equal(status(xray, proton, late("2 HOURS")), "X-ray data late");
   assert.equal(status("Elevated X-ray Flux", proton), undefined);
   assert.equal(status("Moderate X-ray Flux", proton), "Flare absorption");
-  assert.equal(status("Severe X-ray Flux", proton, late("20 MINUTES")), "Flare absorption");
+  assert.equal(status("Severe X-ray Flux", proton, late("20 MINUTES")), "Strong flare");
   assert.equal(status(xray, "Minor Proton Flux"), "Proton absorption");
   assert.equal(status("Strong X-ray Flux", "Strong Proton Flux"), "Flare + proton");
+  assert.equal(status("Extreme X-ray Flux", "Strong Proton Flux"), "Strong flare + proton");
 });
 test("OVATION expires after forecast or observation limits", () => {
   const body = JSON.stringify({

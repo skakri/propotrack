@@ -437,9 +437,21 @@ try {
     const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i));
     return { "time-tag": month.toISOString().slice(0, 7), "predicted_f10.7": 135 };
   });
-  for (const [name, json] of Object.entries({ kp, solar }))
-    await scrub.route(`**/api/${name}`, (route) => {
+  // The flux measured five hours ago does not belong to the hours before it.
+  const ago = (hours) => Date.now() - hours * 3600000;
+  const tomorrow = (Math.floor(Date.now() / 86400000) + 1) * 86400000;
+  const flux = {
+    measured: [
+      [ago(29), 105],
+      [ago(5), 110],
+    ],
+    near: { issued: ago(3), rows: [[tomorrow, 115]] },
+  };
+  for (const [name, json] of Object.entries({ kp, solar, flux }))
+    await scrub.route(`**/api/${name}`, async (route) => {
       fetched.push(name);
+      // The slider moves on before the panel has its data.
+      if (name === "flux") await new Promise((resolve) => setTimeout(resolve, 1500));
       return route.fulfill({ headers: { "X-Collected": collected }, json });
     });
   await scrub.goto(`${url}#grid=KO26&band=40m`);
@@ -453,7 +465,21 @@ try {
     await settled();
     assert.equal(await scrub.innerText("#kp"), "2.00");
   }
-  assert.deepEqual(fetched.sort(), ["kp", "solar"]);
+  const panel = (text) =>
+    scrub.waitForFunction((text) => document.querySelector("#flux").textContent === text, text);
+  await panel(new Date(Date.now() + 900 * 60000).getTime() >= tomorrow ? "115" : "110");
+  assert.match(await scrub.innerText("#outlook"), /Geomagnetic activity is expected to be quiet/);
+  assert.ok(await scrub.locator("#kpBars").isHidden());
+  await scrub.click("#space summary");
+  assert.ok(await scrub.locator("#kpBars").isVisible());
+  await scrub.locator("#offset").fill("-600");
+  await panel("105");
+  assert.equal(await scrub.innerText("#modelFlux"), "135");
+  assert.equal(await scrub.innerText("#kpNext"), "Not shown for past times");
+  assert.equal(await scrub.locator(".bars .ahead b").count(), 0);
+  await scrub.locator("#offset").fill("1440");
+  await panel("115");
+  assert.deepEqual(fetched.sort(), ["flux", "kp", "solar"]);
   await scrub.close();
   // Tuning anywhere highlights the closest band.
   const touch = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -1059,7 +1085,7 @@ try {
   await page.locator("#offset").press("End");
   await ready();
   assert.equal(await page.textContent("#mode"), "Forecast");
-  assert.notEqual(await page.textContent("#fluxSource"), "Effective");
+  assert.notEqual(await page.textContent("#modelFluxSource"), "Effective");
   assert.equal(await page.innerText("#drap"), "—");
   await page.locator("#offset").press("Home");
   await ready();

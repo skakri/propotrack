@@ -269,6 +269,28 @@ small {
   font: 12px system-ui;
   color: var(--mute);
 }
+.metrics small {
+  display: block;
+  white-space: pre-line;
+}
+aside summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+}
+aside summary::after {
+  content: "▾";
+  color: var(--mute);
+}
+aside details[open] summary::after {
+  transform: scaleY(-1);
+}
+aside summary h2 {
+  margin: 0 auto 0 0;
+  white-space: nowrap;
+}
 label {
   justify-content: space-between;
   font-size: 14px;
@@ -485,6 +507,11 @@ label:has(:checked) + .esKey {
 }
 #gear label[hidden] {
   display: none;
+}
+#space > small {
+  display: block;
+  margin-top: 10px;
+  line-height: 1.45;
 }
 #gear label ~ small {
   display: block;
@@ -956,23 +983,87 @@ label:has(#coords) {
   font-size: 14px;
   background: none;
 }
-#gear summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  cursor: pointer;
+#kp[data-condition="Active"] {
+  color: var(--accent);
 }
-#gear summary::after {
-  content: "▾";
+#kp[data-condition="storm"] {
+  color: #ff8f7a;
+}
+#outlook {
+  margin: 14px 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#space h3 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+}
+#space dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 13px;
+}
+#space dt {
   color: var(--mute);
 }
-#gear[open] summary::after {
-  transform: scaleY(-1);
+#space dd {
+  margin: 0;
+  text-align: right;
 }
-#gear summary h2 {
-  margin: 0 auto 0 0;
-  white-space: nowrap;
+.bars {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 72px;
+  margin-top: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.bars[hidden] {
+  display: none;
+}
+.bars i {
+  flex: 1;
+  display: flex;
+  align-items: end;
+}
+.bars i:hover {
+  background: #ffffff1a;
+}
+.bars b {
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: #b98f58;
+}
+.bars .storm b {
+  background: #ff8f7a;
+}
+.bars .ahead b {
+  background: none;
+  border: 1px solid #b98f58;
+  border-bottom: 0;
+}
+.bars .ahead.storm b {
+  border-color: #ff8f7a;
+}
+/* The column of the selected time. */
+.bars .selected {
+  box-shadow: 0 3px var(--accent);
+}
+/* Storm level: Kp 4.67 of 9. */
+#kpBars::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 51.9%;
+  border-top: 1px dashed var(--mute);
+}
+.dates {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--mute);
+  font: 12px var(--mono);
 }
 #gear summary + label {
   margin-top: 16px;

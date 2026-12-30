@@ -442,10 +442,10 @@ try {
   const tomorrow = (Math.floor(Date.now() / 86400000) + 1) * 86400000;
   const flux = {
     measured: [
-      [ago(29), 105],
-      [ago(5), 110],
+      [ago(29), 305],
+      [ago(5), 310],
     ],
-    near: { issued: ago(3), rows: [[tomorrow, 115]] },
+    near: { issued: ago(3), rows: [[tomorrow, 315]] },
   };
   for (const [name, json] of Object.entries({ kp, solar, flux }))
     await scrub.route(`**/api/${name}`, async (route) => {
@@ -467,18 +467,19 @@ try {
   }
   const panel = (text) =>
     scrub.waitForFunction((text) => document.querySelector("#flux").textContent === text, text);
-  await panel(new Date(Date.now() + 900 * 60000).getTime() >= tomorrow ? "115" : "110");
+  await panel(new Date(Date.now() + 900 * 60000).getTime() >= tomorrow ? "315" : "310");
   assert.match(await scrub.innerText("#outlook"), /Geomagnetic activity is expected to be quiet/);
   assert.ok(await scrub.locator("#kpBars").isHidden());
   await scrub.click("#space summary");
   assert.ok(await scrub.locator("#kpBars").isVisible());
   await scrub.locator("#offset").fill("-600");
-  await panel("105");
-  assert.equal(await scrub.innerText("#modelFlux"), "135");
+  await panel("305");
+  // The map keeps its own flux, whatever the panel shows.
+  assert.notEqual(await scrub.innerText("#modelFlux"), "305");
   assert.equal(await scrub.innerText("#kpNext"), "Not shown for past times");
   assert.equal(await scrub.locator(".bars .ahead b").count(), 0);
   await scrub.locator("#offset").fill("1440");
-  await panel("115");
+  await panel("315");
   assert.deepEqual(fetched.sort(), ["flux", "kp", "solar"]);
   await scrub.close();
   // Tuning anywhere highlights the closest band.

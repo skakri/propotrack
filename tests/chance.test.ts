@@ -37,6 +37,9 @@ test("power, mode, flares and the antenna move the chance the right way", () => 
       chance({ watts: 15, mode: "FT8" }, mhz, { ...p, muf: 30, flare: dB }) ?? NaN;
     assert.ok(flare(10) < flare(0));
   }
+  // A geomagnetic storm takes at most two fifths, at high latitudes.
+  assert.equal(at({}, { storm: 0 }), at({}));
+  assert.ok(Math.abs(at({}, { storm: 1 }) / at({}) - 0.6) < 1e-9);
   // No power, or closer than the shortest path in the data: no answer.
   assert.equal(chance({ mode: "FT8" }, 7.074, p), undefined);
   assert.equal(chance({ watts: 15, mode: "FT8" }, 7.074, path(150, 1, 3, 10)), undefined);
@@ -86,12 +89,18 @@ test("colouring from the table gives the same chance", () => {
       for (const km of [200.01, 900, 2400, 7777, 19990])
         for (const hops of [1, 3, 8])
           for (const loss of [0, 12, 95])
-            for (const muf of [2.1, 6.9, 7.2, 25]) {
+            for (const [muf, storm] of [
+              [2.1, 0],
+              [6.9, 1],
+              [7.2, 0.3],
+              [25, 0.7],
+            ]) {
               const pixel = Uint8Array.of(9, 9, 9, 255);
               // One pixel at this distance.
               const view = { left: km / limit.km, top: 0, width: 0, height: 0 };
-              colour(pixel, Float32Array.of(muf, loss, hops, 5), table, mhz, 1, view);
-              const p = chance(station, mhz, { km, hops, loss, muf, flare: 5 }) ?? Number.NaN;
+              colour(pixel, Float32Array.of(muf, loss, hops, 5, storm), table, mhz, 1, view);
+              const p =
+                chance(station, mhz, { km, hops, loss, muf, flare: 5, storm }) ?? Number.NaN;
               const off = Math.abs(pixel[0] - Math.sqrt(scale(p)) * 255);
               assert.ok(off < 2.5, `${type} ${mhz} ${km} ${hops} ${muf} ${off}`);
               assert.deepEqual([...pixel.slice(1)], [9, 9, 255]);

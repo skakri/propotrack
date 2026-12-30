@@ -108,7 +108,7 @@ impl Engine {
     }
 
     // Position, support, and the MUF, loss and hops of the strongest mode, first with flares and then
-    // without them.
+    // without them. The last value is the storm on the path without flares.
     pub fn inspect(&self, x: f64, y: f64, mhz: f64) -> Vec<f64> {
         let ray = self.from.ray(x, y);
         let p = ray.at(1.);
@@ -119,12 +119,13 @@ impl Engine {
                 .iter()
                 .flat_map(|m| [m.muf, m.loss, m.hops as f64]),
         );
+        info.push(calm.storm);
         info
     }
 
     // RGBA channels carry support, night, aurora and coverage for Canvas compositing. Unless empty,
-    // `paths` receives MUF, loss and hops without flares and the loss that flares add, for colour()
-    // in chance.ts.
+    // `paths` receives MUF, loss and hops without flares, the loss that flares add and the storm, for
+    // colour() in chance.ts.
     #[allow(clippy::too_many_arguments)]
     pub fn rows(
         &self,
@@ -136,7 +137,7 @@ impl Engine {
         window: &[f64],
         paths: &mut [f32],
     ) -> Vec<u8> {
-        let mut paths = paths.chunks_exact_mut(4);
+        let mut paths = paths.chunks_exact_mut(5);
         // Render arbitrary rectangles in the same projection as the global preview.
         let (left, top, width, height, rows) = match window {
             &[x, y, w, h, count] => (x, y, w, h, count),
@@ -171,7 +172,8 @@ impl Engine {
                     };
                     let flare = (live.loss - calm.loss).max(0.);
                     path.copy_from_slice(
-                        &[calm.muf, calm.loss, calm.hops as f64, flare].map(|v| v as f32),
+                        &[calm.muf, calm.loss, calm.hops as f64, flare, calm.storm]
+                            .map(|v| v as f32),
                     );
                 }
                 pixels.extend([
@@ -248,8 +250,9 @@ mod tests {
                 );
                 for mhz in [1.84, 7.074, 21.074] {
                     let (a, b) = (live.inspect(x, y, mhz), calm.inspect(x, y, mhz));
-                    assert_eq!(a[6..], b[3..6]);
-                    assert_eq!(b[6..], b[3..6]);
+                    assert_eq!(a[6..9], b[3..6]);
+                    assert_eq!(b[6..9], b[3..6]);
+                    assert_eq!(a[9], b[9]);
                     assert!(a[4] >= a[7] || a[5] != a[8]);
                 }
             }

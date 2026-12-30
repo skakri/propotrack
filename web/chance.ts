@@ -10,16 +10,26 @@ export type Station = {
   height?: number;
   length?: number;
 };
-export type Path = { km: number; hops: number; loss: number; muf: number; flare?: number };
+export type Path = {
+  km: number;
+  hops: number;
+  loss: number;
+  muf: number;
+  flare?: number;
+  storm?: number;
+};
 
 // From Engine.inspect(), which gives the path with flares and then without them.
 export function toPath(km: number, info: ArrayLike<number>): Path {
-  const [, , , , lost, , muf, loss, hops] = Array.from(info);
-  return { km, muf, loss, hops, flare: Math.max(0, lost - loss) };
+  const [, , , , lost, , muf, loss, hops, storm] = Array.from(info);
+  return { km, muf, loss, hops, flare: Math.max(0, lost - loss), storm };
 }
 // Share of the colour scale, which ends where the check stops supporting higher estimates.
 export const scale = (p: number) => Math.min(1, p / 0.6);
 
+// The part of the chance that the strongest storm takes at high latitudes, as in path support. The
+// fit saw no storm. In the one of December 2026 lower latitudes lost nothing.
+const polar = 0.4;
 // Spread of real stations around the estimate, in dB.
 const spread = 19.57;
 // Weakest signal each mode needs, as SNR in 2,500 Hz. Only WSPR was checked. SSB follows
@@ -126,7 +136,7 @@ function over(mhz: number, ratio: number) {
 export function chance(
   station: Station,
   mhz: number,
-  { km, hops, loss, muf, flare = 0 }: Path,
+  { km, hops, loss, muf, flare = 0, storm = 0 }: Path,
 ): number | undefined {
   // The data hold no paths below 200 km.
   if (!usable(station) || km < 200 || hops < 1) return;
@@ -139,7 +149,7 @@ export function chance(
     over(mhz, mhz / muf) -
     // The fit saw no flares, so their loss counts in full.
     flare;
-  return normal(margin / spread);
+  return normal(margin / spread) * (1 - polar * storm);
 }
 
 // The same model for the graphics chip, which finds the path itself (see heard() in
@@ -181,20 +191,20 @@ export function colour(
     return a + (table[row * columns + i + 1] - a) * (at - i);
   }
   for (let i = 0; i < pixels.length; i += 4) {
-    const hops = paths[i + 2];
+    const [muf, loss, hops, added, storm] = paths.subarray((i / 4) * 5, (i / 4) * 5 + 5);
     // Outside the map.
     if (!hops) continue;
     const x = view.left + (((i / 4) % width) + 0.5) * (view.width / width);
     const y = view.top + (Math.floor(i / 4 / width) + 0.5) * (view.height / height);
     const far = Math.max(200.01 / limit.km, Math.min(0.999, Math.sqrt(x * x + y * y)));
-    const fair = Math.min(paths[i + 1], 80);
+    const fair = Math.min(loss, 80);
     const z =
       read(hops, far) +
-      read(0, mhz / paths[i] / limit.ratio) +
+      read(0, mhz / muf / limit.ratio) +
       linear * fair +
       square * fair * fair -
-      flare * paths[i + 3];
-    pixels[i] = Math.round(Math.sqrt(scale(normal(z))) * 255);
+      flare * added;
+    pixels[i] = Math.round(Math.sqrt(scale(normal(z) * (1 - polar * storm))) * 255);
   }
 }
 

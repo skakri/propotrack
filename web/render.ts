@@ -87,10 +87,10 @@ async function drawWasm(
     view ? [view.left, view.top, view.width, view.height, height] : [],
   );
   const pixels = new Uint8Array(width * height * 4);
-  const paths = new Float32Array(pixels.length);
+  const paths = new Float32Array(width * height * 5);
   for (let row = 0; row < height; row += 16) {
     const end = Math.min(row + 16, height);
-    const part = paths.subarray(row * width * 4, end * width * 4);
+    const part = paths.subarray(row * width * 5, end * width * 5);
     pixels.set(engine.rows(mhz, width, row, end, oval, window, part), row * width * 4);
     await pause(signal);
   }

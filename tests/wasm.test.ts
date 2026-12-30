@@ -95,6 +95,21 @@ test("rectangular detail tiles match the same pixels on a full-resolution globe"
   engine.free();
 });
 
+test("a storm lowers the chance of being heard at high latitudes only", () => {
+  const time = Date.UTC(2026, 11, 24, 16);
+  const at = (lat: number, lon: number, kp: number) => {
+    const engine = new Engine(lat, lon, 12, time, 90, kp, new Float32Array());
+    const info = engine.inspect(0, 1500, 7.074);
+    engine.free();
+    return chance({ watts: 100, mode: "FT8" }, 7.074, toPath(1500, info)) ?? Number.NaN;
+  };
+  // Tromsø to Svalbard and beyond, then Nairobi to Ethiopia.
+  assert.equal(at(69.6, 19, 4), at(69.6, 19, 0));
+  assert.ok(Math.abs(at(69.6, 19, 9) / at(69.6, 19, 0) - 0.6) < 0.01);
+  assert.ok(at(69.6, 19, 6) < at(69.6, 19, 5));
+  assert.equal(at(-1.3, 36.8, 9), at(-1.3, 36.8, 0));
+});
+
 test("the map keeps the path of every pixel for the chance of being heard", () => {
   const drap = Float32Array.from({ length: 8100 }, (_, i) => (i % 90) / 9);
   const time = Date.UTC(2026, 5, 20, 3);
@@ -108,7 +123,7 @@ test("the map keeps the path of every pixel for the chance of being heard", () =
     { left: -0.02, top: -0.02, width: 0.04, height: 0.04 },
   ]) {
     const size = 48;
-    const paths = new Float32Array(size * size * 4);
+    const paths = new Float32Array(size * size * 5);
     const window = new Float64Array([view.left, view.top, view.width, view.height, size]);
     const pixels = engine.rows(mhz, size, 0, size, new Uint8Array(), window, paths);
     const before = pixels.slice();

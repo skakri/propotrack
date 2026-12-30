@@ -144,6 +144,7 @@ struct Mode {
     muf: f32,
     loss: f32,
     hops: u32,
+    storm: f32, // at high latitudes
 }
 
 fn strongest(ray: Ray, flares: bool) -> Mode {
@@ -152,7 +153,7 @@ fn strongest(ray: Ray, flares: bool) -> Mode {
     let first = max(1u,u32(ceil(distance/maxHop(mid))));
     let bounds = deciles(mid);
     let storm = smoothstep(4.,9.,p.sun.w);
-    var best = Mode(0.,1e6,0.,0u);
+    var best = Mode(0.,1e6,0.,0u,0.);
     for (var n=first; n<=8u; n++) {
         let hop = max(50.,distance)/f32(n);
         var muf = 1e6;
@@ -168,7 +169,7 @@ fn strongest(ray: Ray, flares: bool) -> Mode {
         let lost = loss(ray,n,hop,flares);
         let score = chance*(1.-smoothstep(30.,45.,lost))*(1.-storm*(0.1+0.4*exposure));
         // Like path.rs, keep the first mode even when it has no support.
-        if best.hops == 0u || score > best.support { best = Mode(score,muf,lost,n); }
+        if best.hops == 0u || score > best.support { best = Mode(score,muf,lost,n,storm*exposure); }
         if score >= 1. { break; }
     }
     return best;
@@ -195,7 +196,7 @@ fn heard(ray: Ray) -> f32 {
     let t = 1./(1.+0.2316419*abs(z));
     let sum = t*(0.31938153+t*(-0.356563782+t*(1.781477937+t*(-1.821255978+t*1.330274429))));
     let tail = exp(-z*z/2.)/sqrt(2.*PI)*sum;
-    return min(1.,select(1.-tail,tail,z<0.)/0.6);
+    return min(1.,select(1.-tail,tail,z<0.)*(1.-0.4*calm.storm)/0.6);
 }
 
 // OVATION gives whole percents per degree. Blend them, with 65% as full colour.

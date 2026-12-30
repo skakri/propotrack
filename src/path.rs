@@ -19,6 +19,8 @@ pub struct Mode {
     pub muf: f64,
     pub loss: f64,
     pub hops: usize,
+    /// How strongly a geomagnetic storm reaches the path at high latitudes, from 0 to 1.
+    pub storm: f64,
 }
 
 // Solar absorption factor cos(0.881 chi)^1.3 by the cosine of the zenith angle, from 102 degrees up.
@@ -240,6 +242,7 @@ impl Model {
                         muf,
                         loss,
                         hops: n,
+                        storm: disturbance * exposure,
                     };
                 }
             }

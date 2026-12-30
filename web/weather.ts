@@ -17,7 +17,8 @@ import { fluxOutlook, kpRows } from "./space.ts";
 type Snapshot = { body: string; time: number; fetched?: number };
 // Slightly shorter than the live refresh interval, so that a refresh always asks again.
 const reuse = 4 * minute;
-// The server collects the daily flux every six hours.
+// The server collects the daily flux every six hours and the solar cycle forecast once a day.
+const daily = ["flux", "solar"];
 const dailyReuse = 60 * minute;
 // A map without the newest data beats no map. Looking back shares one allowance.
 const patience = 3000;
@@ -53,7 +54,7 @@ async function read<T>(
   if (
     local &&
     stored &&
-    (slot || Date.now() - (stored.fetched ?? 0) < (name === "flux" ? dailyReuse : reuse))
+    (slot || Date.now() - (stored.fetched ?? 0) < (daily.includes(name) ? dailyReuse : reuse))
   )
     return local;
   if (Date.now() >= deadline) return local;

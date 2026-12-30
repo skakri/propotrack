@@ -138,3 +138,40 @@ test("older snapshots stand in while the server has no new ones", async (t) => {
   // Sporadic E is too short-lived for that.
   assert.equal(found.es, undefined);
 });
+
+test("an open page asks for the solar cycle forecast once an hour", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now });
+  // As much of IndexedDB as idb-keyval uses.
+  const stored = new Map<string, unknown>();
+  const answer = (result?: unknown) => {
+    const request: Record<string, unknown> = { result };
+    queueMicrotask(() => ((request.onsuccess ?? request.oncomplete) as () => void)?.());
+    return request;
+  };
+  const objectStore = () => ({
+    transaction: answer(),
+    get: (key: string) => answer(stored.get(key)),
+    put: (value: unknown, key: string) => void stored.set(key, value),
+  });
+  Object.defineProperty(globalThis, "indexedDB", {
+    configurable: true,
+    value: { open: () => answer({ transaction: () => ({ objectStore }) }) },
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, "indexedDB"));
+  let asked = 0;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url !== "/api/solar") return new Response(null, { status: 404 });
+    asked++;
+    return new Response(JSON.stringify([{ "time-tag": "2026-12", "predicted_f10.7": 118 }]), {
+      headers: { "X-Collected": String(now) },
+    });
+  });
+  for (let minutes = 0; minutes < 60; minutes += 5) {
+    t.mock.timers.setTime(now + minutes * minute);
+    await weather(now + minutes * minute, false, false, signal);
+  }
+  assert.equal(asked, 1);
+  t.mock.timers.setTime(now + hour);
+  await weather(now + hour, false, false, signal);
+  assert.equal(asked, 2);
+});

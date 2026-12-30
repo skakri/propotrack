@@ -5,6 +5,7 @@ import {
   condition,
   fluxAt,
   fluxOutlook,
+  halfHours,
   kpRows,
   peak,
   scale,
@@ -308,4 +309,29 @@ test("the flux trend does not compare a new forecast with an old one", () => {
   assert.deepEqual(say(at(31, 13), now, [row(at(31, 12), 1, "predicted")], { flux: steady }), [
     "Geomagnetic activity is expected to be quiet.",
   ]);
+});
+
+test("Hp30 stands in for a finished interval that NOAA has not listed yet", () => {
+  // 30 December 2026 at 15:09 UTC.
+  const half = (time: string, kp: number, minutes = 30) => ({
+    time_tag: `2026-12-30T${time}:00`,
+    kp,
+    observed: "Hp30",
+    minutes,
+  });
+  const live = kpRows(
+    JSON.stringify([
+      half("14:30", 3, 90),
+      half("14:00", 3),
+      half("13:30", 2.667),
+      half("13:00", 3.333),
+      half("12:30", 3),
+      half("12:00", 4),
+      row(at(30, 9), 4),
+    ]),
+  );
+  assert.ok(Math.abs((halfHours(live, at(30, 12)) ?? 0) - 3.17) < 0.01);
+  // One or two half hours say too little about three hours.
+  assert.equal(halfHours(live.slice(0, 2), at(30, 12)), undefined);
+  assert.equal(halfHours(live, at(30, 15)), undefined);
 });

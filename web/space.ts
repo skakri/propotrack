@@ -28,6 +28,14 @@ const forecast = (row: KpRow) => !official(row) && row.observed !== "Hp30";
 export const measured = (rows: KpRow[], time: number) =>
   rows.filter((row) => official(row) && row.to <= time).sort((a, b) => a.from - b.from);
 
+// Mean Hp30 of a finished three-hour interval. NOAA leaves the interval out until it has a Kp.
+export function halfHours(rows: KpRow[], from: number) {
+  const found = rows.filter(
+    (row) => row.observed === "Hp30" && row.from >= from && row.from < from + 3 * hour,
+  );
+  if (found.length >= 4) return found.reduce((sum, { kp }) => sum + kp, 0) / found.length;
+}
+
 const thirds = (kp: number) => Math.round(kp * 3);
 // NOAA's G level of a three-hour Kp. G1 is Kp 5, which starts at 5− (4.67). Only 9 itself is G5.
 export const scale = (kp: number) =>

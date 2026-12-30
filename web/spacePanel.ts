@@ -5,6 +5,7 @@ import {
   date,
   type Flux,
   fluxAt,
+  halfHours,
   isPast,
   type KpRow,
   kpAt,
@@ -73,6 +74,12 @@ function kpBars(rows: KpRow[], known: number, past: boolean): Bar[] {
   const bars: Bar[] = [];
   for (let from = Math.floor((known - 72 * hour) / step) * step; from < end; from += step) {
     const row = done.get(from) ?? ahead.get(from);
+    const mean = !row && from + step <= known ? halfHours(rows, from) : undefined;
+    if (mean !== undefined) {
+      const title = `${stamp(from)}: Hp30 ${mean.toFixed(2)} on average, no Kp yet`;
+      bars.push({ from, value: mean, title });
+      continue;
+    }
     const forecast = !done.has(from);
     const g = row && scale(row.kp);
     const value = row

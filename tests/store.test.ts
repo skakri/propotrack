@@ -8,7 +8,7 @@ test("settings last for the visit when the browser blocks site data", async () =
       throw new DOMException("denied", "SecurityError");
     },
   });
-  const { store } = await import("../web/store.ts");
+  const { store } = await import("../web/ui/store.ts");
   assert.equal(store.getItem("frequency"), null);
   store.setItem("frequency", "14.074");
   assert.equal(store.getItem("frequency"), "14.074");

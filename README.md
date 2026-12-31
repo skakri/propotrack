@@ -64,7 +64,7 @@ Use **Share** in the header to copy a link. Leave **Follow current time** on for
 
 Generated links use the URL fragment so station data stays out of HTTP requests. The same fields can be supplied as query parameters, which are visible to the server. Both grids use four or six Maidenhead characters. A selected point reopens at its grid centre. Exact GPS coordinates are excluded. Explicit `freq` in MHz takes priority over `band`. Use ISO 8601 `time` or separate `date=2026-12-20&time=08:30` fields. Missing time zones default to UTC. Opening a link leaves remembered station and frequency preferences intact.
 
-**Share → Image** makes a PNG of the map as it is on the screen, with the grid, frequency, time, path details, legend and logo. It can be copied or saved, and is drawn in the browser (`web/card.ts`).
+**Share → Image** makes a PNG of the map as it is on the screen, with the grid, frequency, time, path details, legend and logo. It can be copied or saved, and is drawn in the browser (`web/ui/card.ts`).
 
 ### Reading a path
 
@@ -145,7 +145,7 @@ The live value is [Hp30](https://kp.gfz.de/en/) from GFZ Potsdam, a half-hourly 
 
 ### Space weather panel
 
-The panel (`web/weather/space.ts`, `web/spacePanel.ts`) explains conditions and does not change the model. SFI is the F10.7 that Penticton measured at its last local noon, or NOAA's forecast for a later day. The map keeps using the effective flux, which Details shows as "Used by the map".
+The panel (`web/weather/space.ts`, `web/ui/spacePanel.ts`) explains conditions and does not change the model. SFI is the F10.7 that Penticton measured at its last local noon, or NOAA's forecast for a later day. The map keeps using the effective flux, which Details shows as "Used by the map".
 
 `flux` combines NOAA's [measurements](https://services.swpc.noaa.gov/json/f107_cm_flux.json), [3-day prediction](https://services.swpc.noaa.gov/text/3-day-solar-geomag-predictions.txt) and [27-day outlook](https://services.swpc.noaa.gov/text/27-day-outlook.txt). The short prediction replaces the days it shares with the long one. A source that fails keeps its last values, which carry their own dates.
 

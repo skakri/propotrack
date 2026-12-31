@@ -19,18 +19,18 @@ import {
 import { bands, nearest } from "./bands";
 import { beacons, scheduled } from "./beacons";
 import { antenna, chance, describe, type Station, toPath } from "./chance";
-import { el, input, text, utc } from "./dom";
 import { legend } from "./engine/raster";
-import { forecast } from "./forecast";
 import { locator, project, rad, station } from "./geo";
 import { parseLink } from "./links";
-import { flowing } from "./logo";
-import { chart } from "./map";
-import { share } from "./share";
-import { showWeather } from "./spacePanel";
-import { store } from "./store";
-import { suggest } from "./suggest";
 import type { Frame, Job, Point } from "./types";
+import { el, input, text, utc } from "./ui/dom";
+import { forecast } from "./ui/forecast";
+import { flowing } from "./ui/logo";
+import { chart } from "./ui/map";
+import { share } from "./ui/share";
+import { showWeather } from "./ui/spacePanel";
+import { store } from "./ui/store";
+import { suggest } from "./ui/suggest";
 import { basis, minute, saved } from "./weather/feeds";
 import { amount, heardSlot, links } from "./weather/heard";
 

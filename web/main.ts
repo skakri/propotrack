@@ -200,10 +200,15 @@ document.addEventListener("visibilitychange", () => {
 });
 
 const showBeacons = beaconLayer(current, map.beacons);
+let overlay = "";
 const heard = reports(current, (fields) => {
+  const before = overlay;
   map.heard(fields);
   showProof();
   showPath();
+  overlay = JSON.stringify([fields, el("path").textContent]);
+  // A picture that is being shared shows both.
+  if (overlay !== before) void sharing.draw();
 });
 // The contacts on the selected path. They do not depend on the calculated map.
 function showProof() {
@@ -262,6 +267,7 @@ function showPath() {
   const lines = pathLines({
     info,
     pick,
+    to: current().to,
     mhz,
     esMuf: shown("es") ? frame.esMuf : undefined,
     chance,
@@ -278,9 +284,7 @@ function center(point: Point, label: string, to?: string) {
   engine.forget();
   esPath.hidden = true;
   text("locator", label);
-  // The middle of a large grid would come back as a small one.
-  input("coords").value =
-    label.length === 4 ? label : `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
+  place.settled();
   void map.center(point, current().pick);
   showBeacons();
   heard.update();

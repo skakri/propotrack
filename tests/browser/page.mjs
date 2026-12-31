@@ -100,6 +100,38 @@ export function pageTests() {
     assert.notEqual(await hidden.innerText("#moment"), moment);
     await hidden.close();
   });
+  test("a year with five digits gives no link", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${url}#grid=KO26&band=40m&time=2026-01-02T03:04:00Z`);
+    await shown(page);
+    await page.click("#share");
+    assert.match(await page.inputValue("#permalink"), /time=2026/);
+    await page.evaluate(() => {
+      const picker = document.querySelector("#linkTime");
+      picker.value = "12026-01-02T03:04:00";
+      picker.dispatchEvent(new Event("input"));
+    });
+    assert.equal(await page.inputValue("#permalink"), "");
+    assert.ok(await page.isDisabled("#copy"));
+    await page.close();
+  });
+  test("windows are named by their title", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${url}#grid=KO26&band=40m`);
+    await shown(page);
+    for (const [opener, name] of [
+      ["#share", "Share map"],
+      ["#station", "Station location"],
+      ["#about", "Reading the map"],
+    ]) {
+      await page.click(opener);
+      const window = page.getByRole("dialog", { name, exact: true });
+      await window.waitFor();
+      await window.getByRole("heading", { name, exact: true }).waitFor();
+      await window.getByRole("button", { name: "Close", exact: true }).click();
+    }
+    await page.close();
+  });
   test("invalid link", async () => {
     const wrong = await browser.newPage();
     await wrong.goto(`${url}#grid=KO26&freq=99`);

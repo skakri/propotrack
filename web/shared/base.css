@@ -23,6 +23,7 @@ footer,
 footer > div,
 h1,
 h2,
+.title,
 button,
 label,
 .legend {
@@ -89,8 +90,12 @@ h2,
   text-transform: uppercase;
   font-weight: 650;
 }
-h2 {
+h2,
+.title {
   margin: 0 0 16px;
+}
+.title h2 {
+  margin: 0;
 }
 input[type="range"] {
   width: 100%;

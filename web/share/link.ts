@@ -26,9 +26,10 @@ export function linkPart() {
       function preview() {
         text("copy", "Copy link");
         el("fixedTime").hidden = live.checked;
-        copy.disabled = !live.checked && !picker.validity.valid;
         // datetime-local carries no time zone. The fields represent UTC here.
         const time = live.checked ? undefined : Date.parse(`${picker.value}Z`);
+        // Browsers also take years with more than four digits.
+        copy.disabled = !live.checked && !(picker.validity.valid && Number.isFinite(time));
         permalink.value = copy.disabled ? "" : mapLink(location.href, { grid, to, mhz, time });
       }
       live.onchange = preview;

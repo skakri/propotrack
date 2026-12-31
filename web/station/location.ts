@@ -24,8 +24,17 @@ export function stationDialog(
 ) {
   const dialog = el("location", HTMLDialogElement);
   const coords = input("coords");
+  const remember = input("remember");
+  const usual = "Location stays in your browser.";
+  // The station of the map. The middle of a large grid would come back as a small one.
+  function settled() {
+    const { home, grid } = current();
+    coords.value = grid.length === 4 ? grid : `${home.lat.toFixed(5)}, ${home.lon.toFixed(5)}`;
+  }
   // Counts up whenever an answer still on its way no longer matters.
   let turn = 0;
+  // Whether the station is remembered while the window is open.
+  let keep = false;
   const stop = () => void turn++;
   const showDemo = () => go(demo.point, demo.label, current().to);
   function locate(auto: boolean) {
@@ -49,7 +58,7 @@ export function stationDialog(
         if (!auto) coords.value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
         // Keep the map at the cached grid centre so a fix does not reset zoom or selection.
         else go(waiting || label !== grid ? { lat, lon } : undefined, label, to);
-        text("locationHint", "Location stays in your browser.");
+        text("locationHint", usual);
       },
       fail,
       { timeout: 10000, maximumAge: 300000 },
@@ -70,7 +79,8 @@ export function stationDialog(
       return;
     }
     stop();
-    if (input("remember").checked) store.setItem("station", coords.value);
+    keep = remember.checked;
+    if (keep) store.setItem("station", coords.value);
     else store.removeItem("station");
     reset();
     go(entered.point, entered.label);
@@ -79,7 +89,7 @@ export function stationDialog(
   // What is typed counts, also when the location arrives later.
   coords.addEventListener("input", () => {
     stop();
-    text("locationHint", "Location stays in your browser.");
+    text("locationHint", usual);
   });
   el("locate").onclick = () => {
     text("locationHint", "Locating…");
@@ -90,7 +100,15 @@ export function stationDialog(
   el("station").onclick = () => {
     stop();
     if (current().waiting) showDemo();
+    keep = remember.checked;
     dialog.showModal();
   };
-  return { find: () => locate(true), stop };
+  // Closed without setting a station, everything is as before. An answer that comes later is unwanted.
+  dialog.onclose = () => {
+    stop();
+    settled();
+    remember.checked = keep;
+    text("locationHint", usual);
+  };
+  return { find: () => locate(true), stop, settled };
 }

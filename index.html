@@ -287,12 +287,13 @@
         </div>
       </div>
     </footer>
-    <dialog id="sharing">
-      <h2>
-        Share map<button type="button" class="close" aria-label="Close">
+    <dialog id="sharing" aria-labelledby="sharingTitle">
+      <div class="title">
+        <h2 id="sharingTitle">Share map</h2>
+        <button type="button" class="close" aria-label="Close">
           <i data-lucide="x"></i>
         </button>
-      </h2>
+      </div>
       <fieldset id="shareAs" aria-label="Share as">
         <button type="button" id="asLink" aria-pressed="true">Link</button
         ><button type="button" id="asImage" aria-pressed="false">Image</button>
@@ -301,7 +302,13 @@
       <div id="linkPart">
         <label>Follow current time<input type="checkbox" id="liveLink"></label>
         <label id="fixedTime"
-          >Date and time (UTC)<input type="datetime-local" id="linkTime" step="1" required></label
+          >Date and time (UTC)<input
+            type="datetime-local"
+            id="linkTime"
+            step="1"
+            max="9999-12-31T23:59:59"
+            required
+          ></label
         >
         <input id="permalink" type="text" aria-label="Map link" readonly>
         <small
@@ -320,13 +327,14 @@
       </div>
     </dialog>
     <div id="notice" role="status" hidden></div>
-    <dialog id="location">
+    <dialog id="location" aria-labelledby="locationTitle">
       <form id="settings">
-        <h2>
-          Station location<button type="button" class="close" aria-label="Close">
+        <div class="title">
+          <h2 id="locationTitle">Station location</h2>
+          <button type="button" class="close" aria-label="Close">
             <i data-lucide="x"></i>
           </button>
-        </h2>
+        </div>
         <p id="locationHint" role="status">Location stays in your browser.</p>
         <button type="button" id="locate">
           <i data-lucide="locate-fixed"></i> Use my location
@@ -345,12 +353,13 @@
         <button class="primary" type="submit">Set station</button>
       </form>
     </dialog>
-    <dialog id="details">
-      <h2>
-        Reading the map<button type="button" class="close" aria-label="Close">
+    <dialog id="details" aria-labelledby="detailsTitle">
+      <div class="title">
+        <h2 id="detailsTitle">Reading the map</h2>
+        <button type="button" class="close" aria-label="Close">
           <i data-lucide="x"></i>
         </button>
-      </h2>
+      </div>
       <p>
         Choose a frequency and time, then select a point or type a destination to inspect the
         strongest modelled F2 path. Distance rings are 5,000 km apart. Zoom with the wheel or

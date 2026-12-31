@@ -219,6 +219,42 @@ export function stationTests() {
     assert.notEqual(await slow.innerText("#locationHint"), "Locating…");
     await slow.close();
   });
+  test("closing the station window undoes what was not set", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.addInitScript(() => {
+      navigator.geolocation.getCurrentPosition = (success) => {
+        window.resolveLocation = () => success({ coords: { latitude: 51.5, longitude: -0.1 } });
+      };
+    });
+    await page.goto(`${url}#grid=KO26&band=40m`);
+    await shown(page);
+    await page.click("#station");
+    const before = await page.inputValue("#coords");
+    await page.click("#locate");
+    await page.keyboard.press("Escape");
+    // The answer comes after the visitor gave up on it.
+    await page.evaluate(() => window.resolveLocation());
+    assert.equal(await page.evaluate(() => localStorage.lastGpsGrid), undefined);
+    await page.click("#station");
+    assert.equal(await page.inputValue("#coords"), before);
+    await page.fill("#coords", "JO62");
+    await page.check("#remember");
+    await page.keyboard.press("Escape");
+    await page.click("#station");
+    assert.equal(await page.inputValue("#coords"), before);
+    assert.equal(await page.isChecked("#remember"), false);
+    assert.equal(await page.innerText("#locationHint"), "Location stays in your browser.");
+    // Set, it stays.
+    await page.click("#locate");
+    await page.evaluate(() => window.resolveLocation());
+    await page.check("#remember");
+    await page.click("#settings .primary");
+    assert.equal(await page.innerText("#locator"), "IO91WM");
+    await page.click("#station");
+    assert.equal(await page.inputValue("#coords"), "51.50000, -0.10000");
+    assert.ok(await page.isChecked("#remember"));
+    await page.close();
+  });
   test("a late location cannot slip into a shared picture", async () => {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -516,6 +552,25 @@ export function stationTests() {
     await typed.click("#dismiss");
     assert.equal(await typed.inputValue("#to"), "");
     await typed.close();
+  });
+  test("a destination on the edge of a grid square has one name", async () => {
+    const page = await browser.newPage({ viewport: { width: 1300, height: 900 } });
+    await page.route("**/api/heard/*", (route) =>
+      route.fulfill({ contentType: "text/csv", body: '7,"FN","KO",12\n' }),
+    );
+    await page.goto(`${url}#grid=KO26&band=40m`);
+    await shown(page);
+    await page.click("#target");
+    await page.fill("#to", "40,-80");
+    await page.press("#to", "Enter");
+    await page.waitForFunction(() => /WSPR/.test(document.querySelector("#path").textContent));
+    assert.equal(await page.inputValue("#to"), "FN00AA");
+    const path = await page.innerText("#path");
+    assert.match(path, /^FN00AA, /);
+    assert.match(path, /WSPR now KO–FN: 10–29 pairs/);
+    await page.click("#share");
+    assert.match(await page.inputValue("#permalink"), /to=FN00AA&/);
+    await page.close();
   });
   test("place search", async () => {
     // Places are downloaded once, when a field first gets the focus, and always chosen from a list.

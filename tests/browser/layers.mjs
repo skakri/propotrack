@@ -247,6 +247,42 @@ export function layersTests() {
     assert.match(await early.innerText("#path"), /WSPR now KO–JO: 10–29 pairs/);
     await early.close();
   });
+  test("late reports reach a picture that is already open", async () => {
+    const page = await browser.newPage({ viewport: { width: 1300, height: 900 } });
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/heard/*", async (route) => {
+      await held;
+      await route.fulfill({ contentType: "text/csv", body: '7,"JO","KO",12\n' });
+    });
+    await page.goto(`${url}#grid=KO26&to=JO62&band=40m`);
+    await shown(page);
+    await page.click("#share");
+    await page.click("#asImage");
+    await page.waitForSelector("#saveImage:enabled");
+    const picture = () =>
+      page.evaluate(async () => {
+        const blob = await (await fetch(document.querySelector("#card").src)).blob();
+        const bytes = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+        return new Uint8Array(bytes).join();
+      });
+    const before = await picture();
+    const pictures = await page.evaluateHandle(() => {
+      const seen = [];
+      new MutationObserver(() => seen.push(1)).observe(document.querySelector("#card"), {
+        attributeFilter: ["src"],
+      });
+      return seen;
+    });
+    release();
+    await page.waitForFunction(() => /WSPR/.test(document.querySelector("#path").textContent));
+    await page.waitForSelector("#saveImage:enabled");
+    assert.notEqual(await picture(), before);
+    assert.equal(await pictures.evaluate((seen) => seen.length), 1);
+    await page.close();
+  });
   test("beacons", async () => {
     // The beacon whose turn it is changes every ten seconds, without a new calculation.
     const turns = await browser.newPage({ viewport: { width: 1300, height: 900 } });

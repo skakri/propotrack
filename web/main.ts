@@ -1,8 +1,8 @@
 import { beaconLayer } from "./layers/beacons.ts";
-import { parseLink } from "./links.ts";
 import { createMap } from "./map/map.ts";
 import { destination } from "./page/destination.ts";
 import { layers } from "./page/layers.ts";
+import { parseLink } from "./share/links.ts";
 import { nearest } from "./shared/bands.ts";
 import { el, input, text } from "./shared/dom.ts";
 import { locator, project, station } from "./shared/geo.ts";
@@ -17,11 +17,11 @@ import { pathLines } from "./page/path.ts";
 import { timeline } from "./page/timeline.ts";
 import { tuner } from "./page/tuner.ts";
 import { createRequests } from "./request.ts";
+import { share } from "./share/share.ts";
 import { showWeather } from "./space/space.ts";
 import { createState } from "./state.ts";
 import { gear } from "./station/gear.ts";
 import { cached, demo, remembered, stationDialog } from "./station/location.ts";
-import { share } from "./ui/share.ts";
 import { basis, saved } from "./weather/feeds.ts";
 
 // Connects the parts: each tells this file what happened, and this file tells the others.

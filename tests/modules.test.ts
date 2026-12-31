@@ -9,6 +9,7 @@ const entrances: Record<string, string[]> = {
   layers: ["beacons", "reports"],
   map: ["map"],
   places: ["suggest"],
+  share: ["links", "share"],
   space: ["space"],
   station: ["gear", "location"],
 };

@@ -1,6 +1,6 @@
 import type { Frame } from "../engine/messages.ts";
 import { tint } from "../engine/raster.ts";
-import { context } from "./canvas.ts";
+import { context } from "../shared/canvas.ts";
 
 function fill(target: HTMLCanvasElement, frame: Frame, support: boolean, night: boolean) {
   const { size, pixels } = frame;

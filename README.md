@@ -64,7 +64,7 @@ Use **Share** in the header to copy a link. Leave **Follow current time** on for
 
 Generated links use the URL fragment so station data stays out of HTTP requests. The same fields can be supplied as query parameters, which are visible to the server. Both grids use four or six Maidenhead characters. A selected point reopens at its grid centre. Exact GPS coordinates are excluded. Explicit `freq` in MHz takes priority over `band`. Use ISO 8601 `time` or separate `date=2026-12-20&time=08:30` fields. Missing time zones default to UTC. Opening a link leaves remembered station and frequency preferences intact.
 
-**Share → Image** makes a PNG of the map as it is on the screen, with the grid, frequency, time, path details, legend and logo. It can be copied or saved, and is drawn in the browser (`web/ui/card.ts`).
+**Share → Image** makes a PNG of the map as it is on the screen, with the grid, frequency, time, path details, legend and logo. It can be copied or saved, and is drawn in the browser (`web/share/card.ts`).
 
 ### Reading a path
 

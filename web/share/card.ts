@@ -1,4 +1,5 @@
 import { legend } from "../engine/raster.ts";
+import { context } from "../shared/canvas.ts";
 
 // A picture of the map to share, with what it shows and where it came from.
 type Card = {
@@ -7,7 +8,7 @@ type Card = {
   scale: number;
   title: string;
   lines: string[];
-  labels: [title: string, low: string, high: string];
+  labels: { title: string; low: string; high: string };
 };
 
 async function logo() {
@@ -23,8 +24,7 @@ async function logo() {
 export async function card({ map, scale, title, lines, labels }: Card) {
   const mark = await logo();
   const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw Error("Canvas unavailable");
+  const ctx = context(canvas);
   const { fontFamily } = getComputedStyle(document.body);
   const width = map.width / scale;
   const top = 44 + 18 * lines.length;
@@ -36,7 +36,6 @@ export async function card({ map, scale, title, lines, labels }: Card) {
   ctx.drawImage(map, 0, Math.round(top * scale));
   ctx.scale(scale, scale);
   function write(text: string, x: number, y: number, font: string, color: string) {
-    if (!ctx) return;
     ctx.font = `${font} ${fontFamily}`;
     ctx.fillStyle = color;
     ctx.fillText(text, x, y, width - 32);
@@ -46,8 +45,8 @@ export async function card({ map, scale, title, lines, labels }: Card) {
     write(line, 16, 49 + 18 * i, "13px", "#a5aaa9");
   });
 
-  const [name, low, high] = labels;
-  write(name, 16, bottom + 25, "12px", "#a5aaa9");
+  const { low, high } = labels;
+  write(labels.title, 16, bottom + 25, "12px", "#a5aaa9");
   write(low, 16, bottom + 43, "12px", "#f5f2eb");
   const from = 24 + ctx.measureText(low).width;
   const colors = ctx.createLinearGradient(from, 0, from + 90, 0);

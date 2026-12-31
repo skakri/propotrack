@@ -1,5 +1,5 @@
-import { bands } from "./shared/bands.ts";
-import { station } from "./shared/geo.ts";
+import { bands } from "../shared/bands.ts";
+import { station } from "../shared/geo.ts";
 
 export type MapLink = { grid?: string; to?: string; mhz?: number; time?: number };
 

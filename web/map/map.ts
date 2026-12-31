@@ -1,8 +1,8 @@
 import type { Frame } from "../engine/messages.ts";
+import { context } from "../shared/canvas.ts";
 import { store } from "../shared/store.ts";
 import type { Point } from "../shared/types.ts";
 import type { Link } from "../weather/heard.ts";
-import { context } from "./canvas.ts";
 import { coastline } from "./coastline.ts";
 import { createColours } from "./colours.ts";
 import { drawMap } from "./draw.ts";

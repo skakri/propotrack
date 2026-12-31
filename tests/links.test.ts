@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mapLink, parseLink } from "../web/links.ts";
+import { mapLink, parseLink } from "../web/share/links.ts";
 import { bands } from "../web/shared/bands.ts";
 import { project, rim, station } from "../web/shared/geo.ts";
 

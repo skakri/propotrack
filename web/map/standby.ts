@@ -1,4 +1,4 @@
-import { context } from "./canvas.ts";
+import { context } from "../shared/canvas.ts";
 
 // Phones may take the graphics memory of a hidden page. Its canvases come back empty, half a second
 // after the page is shown. A picture, which needs no such memory, stands in until then.

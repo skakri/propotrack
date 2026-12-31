@@ -36,7 +36,7 @@ Reload the map after collection. For frontend development alone, `npm run dev` s
 
 - `npm run format` runs rustfmt and Biome with safe fixes.
 - `npm run check` enforces formatting, Clippy and Biome with warnings treated as errors, runs native tests, builds Wasm, checks the TypeScript of the site, the Worker and the tests in strict mode, bundles the site and runs the Node tests.
-- `npx playwright install chromium` then `npm run smoke` exercises the production bundle. Set `MAP_URL=http://localhost:8787` to include local KV. Set `CHROME_CHANNEL=chrome` to use installed Chrome.
+- `npx playwright install chromium` then `npm run smoke` exercises the production bundle. Set `MAP_URL=http://localhost:8787` to include local KV. Set `CHROME_CHANNEL=chrome` to use installed Chrome. `node --test-name-pattern=beacons tests/smoke.mjs` runs one browser test after a build.
 - GitHub Actions runs checks, browser tests and a Wrangler deployment dry run for pushes and pull requests.
 
 ## Opening the map

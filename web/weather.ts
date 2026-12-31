@@ -52,6 +52,24 @@ async function within<T>(
   }
 }
 
+// Some privacy modes throw on any use of IndexedDB. The map works without its copies.
+async function stored<T>(use: () => Promise<T>) {
+  try {
+    return await use();
+  } catch {
+    return;
+  }
+}
+
+function decode<T>(item: Snapshot | undefined, time: number, parse: (s: string, t: number) => T) {
+  if (!item) return;
+  try {
+    return parse(item.body, time);
+  } catch {
+    return;
+  }
+}
+
 async function read<T>(
   key: string,
   time: number,
@@ -59,26 +77,13 @@ async function read<T>(
   signal: AbortSignal,
   deadline = Date.now() + patience,
 ) {
-  // Verify the slot before using an entry. It may be left over from an earlier day.
   const [name, slot] = key.split("/");
   const id = place(name, slot);
-  // Some privacy modes throw on any use of IndexedDB.
-  const stored = await (async () => get<Snapshot>(id))().catch(() => undefined);
-  function decode(item?: Snapshot) {
-    if (!item || (slot && item.time !== Number(slot))) return;
-    try {
-      return parse(item.body, time);
-    } catch {
-      return;
-    }
-  }
-
-  const local = decode(stored);
-  if (
-    local &&
-    stored &&
-    (slot || lasts(name, stored.time) || Date.now() - (stored.fetched ?? 0) < reuse)
-  )
+  const kept = await stored(() => get<Snapshot>(id));
+  // Verify the slot before using an entry. It may be left over from an earlier day.
+  const fits = (item?: Snapshot) => (!slot || item?.time === Number(slot) ? item : undefined);
+  const local = decode(fits(kept), time, parse);
+  if (local && kept && (slot || lasts(name, kept.time) || Date.now() - (kept.fetched ?? 0) < reuse))
     return local;
   if (Date.now() >= deadline) return local;
   try {
@@ -89,9 +94,9 @@ async function read<T>(
       const time = Number(response.headers.get("X-Collected"));
       return { body: await response.text(), time, fetched: Date.now() };
     });
-    const result = decode(item);
+    const result = decode(fits(item), time, parse);
     if (result !== undefined) {
-      void (async () => set(id, item))().catch(() => {});
+      void stored(() => set(id, item));
       return result;
     }
   } catch {
@@ -122,7 +127,7 @@ async function pastDay(name: Feed, slot: number, signal: AbortSignal): Promise<K
       const [name, wanted] = key.split("/");
       return item?.time === Number(wanted) ? [[place(name, wanted), item]] : [];
     });
-    void (async () => setMany(entries))().catch(() => {});
+    void stored(() => setMany(entries));
     return known;
   } catch {
     return;
@@ -146,15 +151,7 @@ async function grid<T>(
   }
   const step = periods[name] * minute;
   const slot = slotOf(Math.min(now - settling, time), name);
-  if (known?.has(`${name}/${slot}`)) {
-    const item = known.get(`${name}/${slot}`);
-    if (!item) return;
-    try {
-      return parse(item.body, time);
-    } catch {
-      return;
-    }
-  }
+  if (known?.has(`${name}/${slot}`)) return decode(known.get(`${name}/${slot}`), time, parse);
   for (let i = 0; i < 3; i++) {
     const value = await read(`${name}/${slot - step * i}`, time, parse, signal, deadline);
     if (value) return value;
@@ -167,10 +164,10 @@ async function newest(now: number, signal: AbortSignal): Promise<Ionosphere | un
   const deadline = Date.now() + patience;
   const found = await grid("ion", now, ionosphere, signal);
   if (found) {
-    void (async () => set("ionosphere", found))().catch(() => {});
+    void stored(() => set("ionosphere", found));
     return found;
   }
-  const kept = await (async () => get<Ionosphere>("ionosphere"))().catch(() => undefined);
+  const kept = await stored(() => get<Ionosphere>("ionosphere"));
   const last = kept && kept.time <= now ? { ...kept, es: undefined } : undefined;
   if (navigator.onLine === false) return last;
   // The collector may have stopped. The server keeps its snapshots for 30 hours.

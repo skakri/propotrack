@@ -1,12 +1,10 @@
 export const minute = 60000;
 export function solarSeries(text: string) {
-  const rows: { "time-tag": string; "predicted_f10.7": number }[] = JSON.parse(text);
-  if (!Array.isArray(rows)) throw Error("Invalid solar series");
-  return (time: number) => {
-    const month = new Date(time).toISOString().slice(0, 7);
-    const flux = rows.find((row) => row["time-tag"] === month)?.["predicted_f10.7"];
-    if (flux && Number.isFinite(flux) && flux >= 60 && flux <= 400) return flux;
-  };
+  const all: ({ "time-tag": string; "predicted_f10.7": number } | null)[] = JSON.parse(text);
+  const months = new Map(all.map((row) => [row?.["time-tag"], row?.["predicted_f10.7"] ?? 0]));
+  for (const [month, flux] of months) if (!(flux >= 60 && flux <= 400)) months.delete(month);
+  if (!months.size) throw Error("Invalid solar series");
+  return (time: number) => months.get(new Date(time).toISOString().slice(0, 7));
 }
 
 export function absorption(text: string, time: number) {

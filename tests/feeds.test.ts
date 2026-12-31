@@ -23,6 +23,8 @@ test("monthly flux never borrows a different month", () => {
   const solar = solarSeries('[{"time-tag":"2026-12","predicted_f10.7":128.1}]');
   assert.equal(solar(time), 128.1);
   assert.equal(solar(Date.UTC(2027, 0)), undefined);
+  // A stored copy only gives way to a series with something in it.
+  assert.throws(() => solarSeries('[null,{"time-tag":"2026-12","predicted_f10.7":null}]'));
 });
 test("D-RAP requires complete rows and a valid time within the previous hour", () => {
   const rows = Array.from({ length: 90 }, (_, i) => `${89 - 2 * i} | ${"1 ".repeat(90)}`);

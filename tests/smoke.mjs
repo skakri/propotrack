@@ -127,8 +127,9 @@ try {
   const unanswered = async (options = {}) => {
     const visitor = await browser.newPage({ viewport: { width: 390, height: 844 }, ...options });
     await visitor.addInitScript(() => {
-      navigator.geolocation.getCurrentPosition = (success) => {
+      navigator.geolocation.getCurrentPosition = (success, failure) => {
         window.resolveLocation = () => success({ coords: { latitude: 51.5, longitude: -0.1 } });
+        window.denyLocation = failure;
       };
     });
     await visitor.clock.install();
@@ -369,6 +370,25 @@ try {
   assert.equal(await impatient.innerText("#locator"), "Riga (demo)");
   await shown(impatient);
   await impatient.close();
+  // A destination typed or cleared in the meantime counts, whatever the answer is.
+  for (const [answer, last] of [
+    ["denyLocation", "JO62"],
+    ["resolveLocation", ""],
+  ]) {
+    const early = await unanswered();
+    await early.click("#target");
+    await early.fill("#to", "JO62");
+    await early.press("#to", "Enter");
+    await early.fill("#to", last);
+    await early.evaluate((answer) => {
+      document.activeElement.blur();
+      window[answer]();
+    }, answer);
+    await shown(early);
+    assert.equal(await early.inputValue("#to"), last);
+    assert.equal(await early.isVisible("#path"), Boolean(last));
+    await early.close();
+  }
   const esPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await esPage.route("**/api/ion/*", (route) => {
     const time = Number(route.request().url().split("/").at(-1));

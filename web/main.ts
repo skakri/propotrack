@@ -600,7 +600,9 @@ function center(point: Point, label = locator(point), to?: string) {
 const to = input("to");
 to.oninput = () => {
   to.setCustomValidity("");
-  if (!to.value && pick) leave();
+  if (to.value) return;
+  destination = undefined;
+  if (pick) leave();
 };
 // Enter or leaving the field.
 to.onchange = () => {
@@ -636,12 +638,12 @@ suggest(input("coords"), el("coordsPlaces"), ({ label, grid }) => {
 });
 
 let locating = 0;
-function locate(auto: boolean, to?: string) {
+function locate(auto: boolean) {
   const token = ++locating;
   const fail = () => {
     if (token !== locating) return;
     text("locationHint", "Location unavailable. Enter a grid or coordinates.");
-    if (auto && waitingForLocation) center(demo, "Riga (demo)", to);
+    if (auto && waitingForLocation) center(demo, "Riga (demo)", destination);
   };
   if (!navigator.geolocation) return fail();
   navigator.geolocation.getCurrentPosition(
@@ -832,7 +834,7 @@ function openLink() {
     center(point, label, state.to);
   } else if (cached) {
     center(cached, lastGrid, state.to);
-    locate(true, state.to);
+    locate(true);
   } else {
     // Don't calculate a demo map while the browser is acquiring a GPS fix.
     waitingForLocation = true;
@@ -845,7 +847,7 @@ function openLink() {
     el<HTMLButtonElement>("share").disabled = true;
     text("locator", "Locating…");
     text("status", "Waiting for location…");
-    locate(true, state.to);
+    locate(true);
     // The browser's own timeout starts only once the visitor has answered its question.
     const token = locating;
     window.setTimeout(() => {

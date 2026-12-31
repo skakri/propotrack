@@ -1,3 +1,4 @@
+import { el, input, text, utc } from "./dom.ts";
 import { minute } from "./feeds.ts";
 import {
   aIndex,
@@ -16,16 +17,14 @@ import {
   storms,
   summary,
 } from "./space.ts";
+import type { Frame } from "./types.ts";
+import { space } from "./weather.ts";
 
 const hour = 60 * minute;
 const day = 24 * hour;
-export type Space = { kp?: KpRow[]; flux?: Flux };
+type Space = { kp?: KpRow[]; flux?: Flux };
 type Bar = { from: number; value?: number; ahead?: boolean; storm?: boolean; title: string };
 
-const el = (id: string) => document.getElementById(id) as HTMLElement;
-const text = (id: string, value: string) => {
-  el(id).textContent = value;
-};
 const span = (ms: number) => {
   const hours = Math.round(ms / hour);
   return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d ${hours % 24} h`;
@@ -116,7 +115,7 @@ function fluxBars(flux: Flux, known: number, past: boolean): Bar[] {
   return bars;
 }
 
-export function showSpace({ kp = [], flux }: Space, time: number, absorption?: string) {
+function showSpace({ kp = [], flux }: Space, time: number, absorption?: string) {
   const now = Date.now();
   const past = isPast(time, now);
   // Nothing measured after the selected time may pass for knowledge of it.
@@ -179,4 +178,64 @@ export function showSpace({ kp = [], flux }: Space, time: number, absorption?: s
   draw("kpBars", "Planetary Kp", kpBars(kp, known, past), 9, 3 * hour, time);
   const days = flux ? fluxBars(flux, known, past) : [];
   draw("fluxBars", "Solar flux", days, Math.max(150, ...days.map((b) => b.value ?? 0)), day, time);
+}
+
+const kpSources: Record<string, string> = {
+  observed: "Measured",
+  estimated: "Estimated",
+  predicted: "Forecast",
+  warning: "Storm warning",
+};
+let stored: Promise<Space> = Promise.resolve({});
+let loaded = 0;
+let newest: Frame;
+// What the frame says about the weather, then the measurements and forecasts behind it.
+export async function showWeather(data: Frame, time: number) {
+  text("modelFlux", (data.flux ?? 120).toFixed(0));
+  // Nobody forecasts the effective flux, so the hours ahead keep its last value.
+  const effective = time > Date.now() ? "Held" : "Effective";
+  text("modelFluxSource", data.effective ? effective : data.flux ? "Forecast" : "Assumed");
+  text("kp", data.kp?.toFixed(2) ?? "—");
+  const { kp, source = "" } = data;
+  const word = kp === undefined ? "" : condition({ kp, observed: source });
+  text("kpSource", word ? `${word}\n${kpSources[source] ?? source}` : "Unavailable");
+  el("kp").dataset.condition = /storm|High/.test(word) ? "storm" : word;
+  const { drap, absorption } = data;
+  const flares = !absorption
+    ? "Quiet"
+    : absorption.endsWith("late")
+      ? "Late"
+      : absorption.endsWith("normal")
+        ? "Elevated"
+        : "Raised";
+  text("drap", drap ? flares : "—");
+  text("drapSource", drap ? (absorption ?? `${utc(drap)} UTC`) : "Unavailable");
+  text(
+    "oval",
+    input("aurora").checked ? (data.forecast ? `${utc(data.forecast)} UTC` : "Unavailable") : "",
+  );
+  text(
+    "esStatus",
+    !input("es").checked
+      ? ""
+      : time > Date.now()
+        ? "No forecast"
+        : !data.es
+          ? "Unavailable"
+          : data.es.cells.length
+            ? `${data.es.cells.length} regions, ${utc(data.es.time)} UTC`
+            : "No fresh reports",
+  );
+  newest = data;
+  // The frame has just stored the same Kp series, so only the flux is downloaded.
+  if (Date.now() - loaded > 4 * minute) {
+    loaded = Date.now();
+    const before = stored;
+    stored = space(new AbortController().signal).then(async ({ kp, flux }) => {
+      const old = await before;
+      return { kp: kp ?? old.kp, flux: flux ?? old.flux };
+    });
+  }
+  const conditions = await stored;
+  if (newest === data) showSpace(conditions, time, data.absorption);
 }

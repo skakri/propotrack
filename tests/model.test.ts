@@ -4,7 +4,7 @@ import test from "node:test";
 import { Engine, initSync } from "../pkg/propotrack.js";
 import { model } from "../web/engine/model.ts";
 import { parameters } from "../web/engine/raster.ts";
-import type { Ionosphere } from "../web/feeds.ts";
+import type { Ionosphere } from "../web/weather/feeds.ts";
 
 initSync({ module: readFileSync("pkg/propotrack_bg.wasm") });
 const hour = 3600e3;

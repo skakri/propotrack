@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { absorption, basis, held, minute, oval, saved, solarSeries } from "../web/feeds.ts";
 import { locator, station } from "../web/geo.ts";
-import { kpAt, kpRows } from "../web/space.ts";
 import { dimensions, spacing, viewport } from "../web/viewport.ts";
+import { absorption, basis, held, minute, oval, saved, solarSeries } from "../web/weather/feeds.ts";
+import { kpAt, kpRows } from "../web/weather/space.ts";
 
 const time = Date.UTC(2026, 11, 20, 6);
 test("Kp intervals use UTC and end at the next three-hour boundary", () => {

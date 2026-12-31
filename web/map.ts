@@ -1,9 +1,9 @@
 import { tint } from "./engine/raster";
 import { outlines, project, rad, rim } from "./geo";
-import { amount, type Link, outline } from "./heard";
 import { store } from "./store";
 import type { Frame, Point } from "./types";
 import { spacing, viewport } from "./viewport";
+import { amount, type Link, outline } from "./weather/heard";
 
 // A failed download is tried again with the next station. Until then the map has no coastlines.
 let coastline: Promise<ArrayBuffer | undefined> | undefined;

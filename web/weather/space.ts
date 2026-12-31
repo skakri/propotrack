@@ -1,5 +1,5 @@
-import type { FluxDays } from "../worker/flux.ts";
-import type { Kp } from "../worker/kp.ts";
+import type { FluxDays } from "../../worker/flux.ts";
+import type { Kp } from "../../worker/kp.ts";
 import { minute } from "./feeds.ts";
 
 // What the space weather panel says. Only Kp also reaches the propagation model.

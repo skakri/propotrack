@@ -11,7 +11,7 @@ import {
   scale,
   storms,
   summary,
-} from "../web/space.ts";
+} from "../web/weather/space.ts";
 import { daily, monthly, noon } from "../worker/flux.ts";
 
 const at = (day: number, hours = 0) => Date.UTC(2026, 11, day, hours);

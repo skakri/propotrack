@@ -1,6 +1,6 @@
 import { Engine } from "../../pkg/propotrack.js";
-import { type Ionosphere, minute } from "../feeds.ts";
 import type { Point } from "../types.ts";
+import { type Ionosphere, minute } from "../weather/feeds.ts";
 
 type Conditions = { flux?: number; kp?: number; drap?: Float32Array; ion?: Ionosphere };
 

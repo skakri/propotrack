@@ -21,10 +21,8 @@ import { beacons, scheduled } from "./beacons";
 import { antenna, chance, describe, type Station, toPath } from "./chance";
 import { el, input, text, utc } from "./dom";
 import { legend } from "./engine/raster";
-import { basis, minute, saved } from "./feeds";
 import { forecast } from "./forecast";
 import { locator, project, rad, station } from "./geo";
-import { amount, heardSlot, links } from "./heard";
 import { parseLink } from "./links";
 import { flowing } from "./logo";
 import { chart } from "./map";
@@ -33,6 +31,8 @@ import { showWeather } from "./spacePanel";
 import { store } from "./store";
 import { suggest } from "./suggest";
 import type { Frame, Job, Point } from "./types";
+import { basis, minute, saved } from "./weather/feeds";
+import { amount, heardSlot, links } from "./weather/heard";
 
 createIcons({
   icons: {

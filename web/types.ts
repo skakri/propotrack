@@ -1,6 +1,6 @@
 import type { Station } from "./chance";
-import type { EsSnapshot } from "./feeds";
 import type { Viewport } from "./viewport";
+import type { EsSnapshot } from "./weather/feeds";
 export type Point = { lat: number; lon: number };
 export type Job = Point & {
   id: number;

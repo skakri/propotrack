@@ -1,5 +1,5 @@
 import { get, set, setMany } from "idb-keyval";
-import { archive, type Feed, periods } from "../worker/periods.ts";
+import { archive, type Feed, periods } from "../../worker/periods.ts";
 import {
   absorption,
   effectiveFlux,

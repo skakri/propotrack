@@ -1,11 +1,11 @@
 import { card } from "./card";
 import type { Station } from "./chance";
 import { el, input, text, utc } from "./dom";
-import { saved } from "./feeds";
 import { mapLink } from "./links";
 import { flowing } from "./logo";
 import type { chart } from "./map";
 import type { Frame } from "./types";
+import { saved } from "./weather/feeds";
 
 type State = {
   grid: string;

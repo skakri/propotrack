@@ -145,7 +145,7 @@ The live value is [Hp30](https://kp.gfz.de/en/) from GFZ Potsdam, a half-hourly 
 
 ### Space weather panel
 
-The panel (`web/space.ts`, `web/spacePanel.ts`) explains conditions and does not change the model. SFI is the F10.7 that Penticton measured at its last local noon, or NOAA's forecast for a later day. The map keeps using the effective flux, which Details shows as "Used by the map".
+The panel (`web/weather/space.ts`, `web/spacePanel.ts`) explains conditions and does not change the model. SFI is the F10.7 that Penticton measured at its last local noon, or NOAA's forecast for a later day. The map keeps using the effective flux, which Details shows as "Used by the map".
 
 `flux` combines NOAA's [measurements](https://services.swpc.noaa.gov/json/f107_cm_flux.json), [3-day prediction](https://services.swpc.noaa.gov/text/3-day-solar-geomag-predictions.txt) and [27-day outlook](https://services.swpc.noaa.gov/text/27-day-outlook.txt). The short prediction replaces the days it shares with the long one. A source that fails keeps its last values, which carry their own dates.
 

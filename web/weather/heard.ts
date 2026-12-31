@@ -1,6 +1,6 @@
-import { nearest } from "./bands.ts";
+import { nearest } from "../bands.ts";
+import type { Point } from "../types";
 import { minute } from "./feeds.ts";
-import type { Point } from "./types";
 
 // Live WSPR contacts between Maidenhead fields, collected by worker/heard.ts. The answer covers
 // the whole world, so the station's field is matched here and never leaves the browser.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ionosphere, minute } from "../web/feeds.ts";
+import { ionosphere, minute } from "../web/weather/feeds.ts";
 import { layers, regions } from "../worker/es.ts";
 
 const time = Date.UTC(2026, 11, 20, 13, 30);

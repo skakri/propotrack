@@ -1,5 +1,6 @@
 import { el, input, text, utc } from "./dom.ts";
-import { minute } from "./feeds.ts";
+import type { Frame } from "./types.ts";
+import { minute } from "./weather/feeds.ts";
 import {
   aIndex,
   condition,
@@ -16,9 +17,8 @@ import {
   stamp,
   storms,
   summary,
-} from "./space.ts";
-import type { Frame } from "./types.ts";
-import { space } from "./weather.ts";
+} from "./weather/space.ts";
+import { space } from "./weather/weather.ts";
 
 const hour = 60 * minute;
 const day = 24 * hour;

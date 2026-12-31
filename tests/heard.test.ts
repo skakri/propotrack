@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { heardSlot, links, outline } from "../web/heard.ts";
+import { heardSlot, links, outline } from "../web/weather/heard.ts";
 
 const csv = '7,"JO","KO",12\n7,"KO","PM",3\n7,"JO","PM",40\n14,"FN","KO",31\n';
 

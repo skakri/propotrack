@@ -185,3 +185,33 @@ test("hours that NOAA leaves out for a while keep the previous forecast", () => 
   assert.equal(planetary(text, at("24T21:10")), undefined);
   assert.equal(rows.length, 4);
 });
+
+test("the last half hours outlive a failed download until they expire", () => {
+  const hp = { datetime: ["2026-12-24T17:30:00Z", "2026-12-24T18:00:00Z"], Hp30: [2, 3] };
+  const before = mergeKp(forecast, [], readings(hp), at("24T18:20"));
+  const live = (now: number, series = before) => {
+    const rows = mergeKp(forecast, [], undefined, now, series);
+    return { rows, kp: planetary(JSON.stringify(rows), now) };
+  };
+  const first = live(at("24T18:35"));
+  assert.deepEqual([first.kp?.kp, first.kp?.observed], [3, "Hp30"]);
+  // The next failure starts from what the first one stored.
+  const second = live(at("24T19:20"), first.rows);
+  assert.deepEqual([second.kp?.kp, second.kp?.observed], [3, "Hp30"]);
+  assert.equal(live(at("24T19:35"), second.rows).kp?.observed, "predicted");
+  // An answer without readings is no failure.
+  const none = JSON.stringify(mergeKp(forecast, [], [], at("24T18:35"), before));
+  assert.equal(planetary(none, at("24T18:35"))?.observed, "predicted");
+});
+
+test("older half hours stay through repeated failures", () => {
+  // NOAA has not listed 21-24 yet.
+  const table = [row("24T18:00", 3, "observed"), row("26T00:00", 2, "predicted")];
+  const start = at("24T21:00");
+  const hp = [2, 2, 3, 3, 4, 4].map((kp, i) => ({ time: start + i * 30 * minute, kp }));
+  let kept = mergeKp(table, [], hp, at("25T00:00"));
+  for (let now = at("25T00:15"); now <= at("25T03:00"); now += 15 * minute) {
+    kept = mergeKp(table, [], undefined, now, kept);
+    assert.deepEqual(kept, mergeKp(table, [], hp, now), new Date(now).toISOString());
+  }
+});

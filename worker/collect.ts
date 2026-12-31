@@ -137,8 +137,16 @@ async function collectKp(table: Kp[], time: number, kv: KVNamespace) {
     json<Hp30>("Hp30", `https://kp.gfz.de/app/json/?${range}&index=Hp30`).then(readings),
     kv.get<Kp[]>("kp", "json").then((rows) => rows ?? []),
   ]);
-  const [storms, live, previous] = extras.map((r) => (r.status === "fulfilled" ? r.value : []));
-  const rows = mergeKp(table, storms as Warning[], live as Reading[], time, previous as Kp[]);
+  const [storms, live, previous] = extras.map((r) =>
+    r.status === "fulfilled" ? r.value : undefined,
+  );
+  const rows = mergeKp(
+    table,
+    (storms ?? []) as Warning[],
+    live as Reading[] | undefined,
+    time,
+    previous as Kp[] | undefined,
+  );
   await kv.put("kp", JSON.stringify(rows), { metadata: { time } });
   report(extras);
 }

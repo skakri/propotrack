@@ -21,7 +21,7 @@ The collector targets **969 writes/day**, leaving 31 for retries or other usage.
 
 `kp` keeps the layout of NOAA's table, with changes made by `worker/kp.ts`. NOAA marks the whole current UTC day "estimated", including hours still ahead, and those values are its forecast. The collector labels unfinished intervals "predicted" and raises them to the level of any active [NOAA storm warning](https://services.swpc.noaa.gov/products/alerts.json). On 24 December 2026 the forecast gave Kp 2.3 to 3 for an afternoon that reached 4.7 to 5.7, while a Kp 5 warning was in force.
 
-The live value is [Hp30](https://kp.gfz.de/en/) from GFZ Potsdam, a half-hourly planetary index on a scale like Kp. The newest half hour may be unfinished, so the higher of the last two counts, for 90 minutes from the start of the newest. Earlier half hours stand in until NOAA has measured the interval. Hp30 can peak above Kp and has no upper end, so it is capped at 9. If GFZ or the warnings fail, the rest of the series is stored without them.
+The live value is [Hp30](https://kp.gfz.de/en/) from GFZ Potsdam, a half-hourly planetary index on a scale like Kp. The newest half hour may be unfinished, so the higher of the last two counts, for 90 minutes from the start of the newest. Earlier half hours stand in until NOAA has measured the interval. Hp30 can peak above Kp and has no upper end, so it is capped at 9. If GFZ fails, the last half hours stay until they expire. If the warnings fail, the rest of the series is stored without them.
 
 ## Space weather panel
 

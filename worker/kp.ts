@@ -37,11 +37,12 @@ export const readings = ({ datetime, Hp30 }: Hp30): Reading[] =>
 // NOAA's table holds measured values for finished intervals and its forecast for the rest of the
 // day, all marked "estimated". Put GFZ's half-hourly Hp30 in front where NOAA has not measured,
 // and raise the hours ahead to any storm warning. For some minutes around midnight UTC the table
-// has no row for the new day, so hours ahead that it leaves out keep their previous row.
+// has no row for the new day, so hours ahead that it leaves out keep their previous row. If GFZ
+// failed, `hp` is missing and the previous half hours count until they expire.
 export function mergeKp(
   table: Kp[],
   storms: Warning[],
-  hp: Reading[],
+  hp: Reading[] | undefined,
   now: number,
   previous: Kp[] = [],
 ): Kp[] {
@@ -63,7 +64,13 @@ export function mergeKp(
       const age = time - utc(time_tag);
       return observed === "observed" && age >= 0 && age < 180 * minute;
     });
-  const live = hp
+  const live = (
+    hp ??
+    previous
+      .filter(({ observed }) => observed === "Hp30")
+      .map(({ time_tag, kp }) => ({ time: utc(time_tag), kp }))
+      .reverse()
+  )
     // NOAA lists a finished interval a little late, so its first half hour is over three hours old.
     .filter(
       ({ time, kp }) => time <= now && now - time < 240 * minute && Number.isFinite(kp) && kp >= 0,
@@ -73,9 +80,9 @@ export function mergeKp(
     .reverse()
     .flatMap(({ time, kp }, i, all): Kp[] => {
       const time_tag = new Date(time).toISOString().slice(0, 19);
-      if (i) return measured(time) ? [] : [{ time_tag, kp, observed: "Hp30", minutes: 30 }];
       // The newest half hour may still be in progress, and the next is up to an hour away.
-      if (now - time >= 90 * minute) return [];
+      if (i || now - time >= 90 * minute)
+        return measured(time) ? [] : [{ time_tag, kp, observed: "Hp30", minutes: 30 }];
       const before = all[1]?.time === time - 30 * minute ? all[1].kp : 0;
       return [{ time_tag, kp: Math.max(kp, before), observed: "Hp30", minutes: 90 }];
     });

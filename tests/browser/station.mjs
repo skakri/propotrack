@@ -43,6 +43,37 @@ export function stationTests() {
     await shown(impatient);
     await impatient.close();
   });
+  test("another tab keeps its own colours", async () => {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const first = await context.newPage();
+    await first.addInitScript(() => {
+      window.shades = [];
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (job, ...args) {
+        if (job.mhz) window.shades.push(Boolean(job.shade));
+        return send.call(this, job, ...args);
+      };
+    });
+    await first.goto(`${url}#grid=KO26&to=JO62&band=40m`);
+    await shown(first);
+    const second = await context.newPage();
+    await second.goto(`${url}#grid=KO26&to=JO62&band=40m`);
+    await shown(second);
+    await second.click("#bySupport");
+    await shown(second);
+    await first.click("#b20");
+    await shown(first);
+    assert.equal(await first.evaluate(() => window.shades.at(-1)), true);
+    assert.equal(await first.innerText("#high"), "55%+");
+    assert.equal(await first.textContent("#chartTitle"), "Being heard");
+    assert.equal(await first.getAttribute("#byChance", "aria-pressed"), "true");
+    // The next visit opens as the last choice.
+    await first.reload();
+    await shown(first);
+    assert.equal(await first.evaluate(() => window.shades.at(-1)), false);
+    assert.equal(await first.innerText("#high"), "Open");
+    await context.close();
+  });
   test("early destination", async () => {
     // A destination typed or cleared in the meantime counts, whatever the answer is.
     for (const [answer, last] of [

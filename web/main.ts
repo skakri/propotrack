@@ -126,6 +126,7 @@ function updateChart(unfold = false) {
   showDestination();
   void heard.refresh();
   map.hold(() => chart.show(current(), unfold));
+  showProof();
   // It may have new cells.
   markChart();
 }
@@ -139,6 +140,7 @@ const showTo = destination({
       el("plot").scrollIntoView({ block: "nearest" });
     }
     state.name(label, point);
+    showProof();
   },
   clear() {
     state.name(undefined);
@@ -200,8 +202,15 @@ document.addEventListener("visibilitychange", () => {
 const showBeacons = beaconLayer(current, map.beacons);
 const heard = reports(current, (fields) => {
   map.heard(fields);
+  showProof();
   showPath();
 });
+// The contacts on the selected path. They do not depend on the calculated map.
+function showProof() {
+  const proof = heard.between();
+  chart.confirm(proof?.pairs);
+  return proof;
+}
 // Restored before openLink() schedules the first weather request.
 const shown = layers((layer) => {
   if (layer === "aurora" || layer === "es") request();
@@ -249,8 +258,7 @@ function showPath() {
     state.name(locator({ lat, lon }), { lat, lon });
   }
   showDestination();
-  const proof = heard.between();
-  chart.confirm(proof?.pairs);
+  const proof = showProof();
   const lines = pathLines({
     info,
     pick,

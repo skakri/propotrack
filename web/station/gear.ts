@@ -20,6 +20,14 @@ export function gear(changed: (typing: boolean) => void) {
     height: input("antennaHeight"),
     length: input("wireLength"),
   };
+  // Read once, so that another tab cannot change the colours of this one halfway.
+  let shade = store.getItem("map.mode");
+  let assumed = !store.getItem("station.watts");
+  function choose(next: "support" | "chance") {
+    shade = next;
+    store.setItem("map.mode", next);
+    update();
+  }
   function station(): Station {
     const number = (field: HTMLInputElement) =>
       field.value && field.checkValidity() ? field.valueAsNumber : undefined;
@@ -36,7 +44,7 @@ export function gear(changed: (typing: boolean) => void) {
   // The station to colour the map and chart by, or nothing for path support.
   function shading() {
     const mine = station();
-    return store.getItem("map.mode") !== "support" && mine.watts ? mine : undefined;
+    return shade !== "support" && mine.watts ? mine : undefined;
   }
   function show() {
     const mine = shading();
@@ -55,8 +63,8 @@ export function gear(changed: (typing: boolean) => void) {
   }
   function summarize({ watts, mode }: Station, gain = "") {
     // The page assumes a common station until the visitor enters a power.
-    const assumed = store.getItem("station.watts") ? "" : "Assumed ";
-    text("chanceStatus", watts ? `${assumed}${watts} W, ${mode}${gain}` : "Optional");
+    const what = `${assumed ? "Assumed " : ""}${watts} W, ${mode}${gain}`;
+    text("chanceStatus", watts ? what : "Optional");
   }
   // The line about the selected path. The summary names the antenna's gain only while there is one.
   function estimate(mhz: number, km = 0, info?: Float64Array) {
@@ -79,16 +87,13 @@ export function gear(changed: (typing: boolean) => void) {
     field.value = store.getItem(key) || field.value;
     field.oninput = () => {
       store.setItem(key, field.value);
+      if (field === fields.watts) assumed = !field.value;
       update(field instanceof HTMLInputElement);
     };
   }
-  el("bySupport").onclick = () => {
-    store.setItem("map.mode", "support");
-    update();
-  };
+  el("bySupport").onclick = () => choose("support");
   el("byChance").onclick = () => {
-    store.setItem("map.mode", "chance");
-    update();
+    choose("chance");
     if (shading()) return;
     // The colours follow as soon as the power is known.
     el("gear", HTMLDetailsElement).open = true;

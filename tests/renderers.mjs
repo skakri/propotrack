@@ -253,7 +253,7 @@ try {
     await ready();
     assert.deepEqual(await worker.evaluate(() => drawn.map(({ size }) => size)), [320]);
     await page.evaluate(() => {
-      localStorage.setItem("map.mode", "chance");
+      document.querySelector("#byChance").click();
       for (const [id, value] of [
         ["txMode", "SSB"],
         ["watts", "0.001"],

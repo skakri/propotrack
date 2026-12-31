@@ -213,6 +213,40 @@ export function layersTests() {
     assert.deepEqual(await dots(), []);
     await proof.close();
   });
+  test("reports do not wait for the map", async () => {
+    const early = await browser.newPage({ viewport: { width: 1300, height: 900 } });
+    await early.addInitScript(() => localStorage.setItem("map.layer.aurora", "false"));
+    await early.route("**/api/heard/*", (route) =>
+      route.fulfill({ contentType: "text/csv", body: '7,"JO","KO",12\n' }),
+    );
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    await early.route("**/api/aurora/*", async (route) => {
+      await held;
+      await route.fulfill({ status: 503 });
+    });
+    await early.goto(`${url}#grid=KO26&to=JO62&band=40m`);
+    const cell = '#matrix button[data-band="40"][data-hour="0"]';
+    await early.waitForSelector(`${cell}.proof`);
+    await early.check("#aurora");
+    const choose = async (grid) => {
+      await early.click("#target");
+      await early.fill("#to", grid);
+      await early.press("#to", "Enter");
+      await early.waitForSelector(`${cell}:enabled`);
+      assert.equal(await early.isVisible("#path"), false);
+      return early.getAttribute(cell, "title");
+    };
+    // No contacts within one field, and those of the path before say nothing about this one.
+    assert.doesNotMatch(await choose("KO33"), /WSPR/);
+    assert.match(await choose("JO50"), /WSPR now 10–29 pairs/);
+    release();
+    await shown(early);
+    assert.match(await early.innerText("#path"), /WSPR now KO–JO: 10–29 pairs/);
+    await early.close();
+  });
   test("beacons", async () => {
     // The beacon whose turn it is changes every ten seconds, without a new calculation.
     const turns = await browser.newPage({ viewport: { width: 1300, height: 900 } });

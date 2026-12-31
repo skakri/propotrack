@@ -1,0 +1,171 @@
+#plot {
+  position: relative;
+  background: radial-gradient(#22292a, #101315 77%);
+  overflow: hidden;
+}
+#plot > img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+.zoom,
+.legend,
+output,
+#status {
+  position: absolute;
+  left: 24px;
+  bottom: 20px;
+}
+.zoom {
+  display: grid;
+  gap: 6px;
+  bottom: auto;
+  top: 24px;
+}
+#esPath {
+  position: absolute;
+  left: 24px;
+  bottom: 106px;
+  background: #101416ed;
+  color: #50f1ff;
+  font-size: 12px;
+}
+#plot.loading #esPath {
+  display: none;
+}
+.zoom button {
+  padding: 9px;
+}
+.legend,
+#status,
+output {
+  font: 12px var(--mono);
+  padding: 9px 12px;
+  border-radius: 6px;
+  background: #101214ea;
+  pointer-events: none;
+}
+.legend b {
+  width: 100px;
+  height: 7px;
+  border-radius: 5px;
+}
+#status {
+  left: auto;
+  right: 16px;
+  color: var(--mute);
+}
+output {
+  bottom: auto;
+  top: 20px;
+  left: auto;
+  right: 16px;
+  white-space: pre;
+  line-height: 1.75;
+  color: #ffdbab;
+}
+#modes {
+  position: absolute;
+  left: 24px;
+  bottom: 62px;
+  border-radius: 8px;
+  background: #101214ea;
+}
+#modes button {
+  padding: 7px 11px;
+  font-size: 12px;
+}
+#wait {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  opacity: 0;
+  transition: 0.2s;
+}
+/* A quick load shows the map before the logo has to appear. */
+#plot.loading #wait {
+  visibility: visible;
+  opacity: 1;
+  animation: appear 0.2s 0.2s backwards;
+}
+#still,
+#logo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 120px;
+  height: 120px;
+  margin: -100px 0 0 -60px;
+  cursor: auto;
+}
+#demo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 160px;
+  margin: 78px 0 0 -80px;
+}
+#plot.loading #map,
+#plot.loading .zoom,
+#plot.loading #modes,
+#plot.loading .legend {
+  visibility: hidden;
+}
+#plot.loading #status {
+  inset: 50% 0 auto;
+  margin: 34px auto 0;
+  width: 220px;
+  text-align: center;
+  font-size: 14px;
+  background: none;
+}
+@media (max-width: 800px), (max-height: 500px) {
+  #plot {
+    height: clamp(340px, 108vw, 60vh);
+  }
+  .zoom {
+    top: 8px;
+    left: 8px;
+    gap: 3px;
+  }
+  .zoom button {
+    padding: 5px;
+  }
+  .legend,
+  #status {
+    font-size: 10px;
+    padding: 5px;
+    bottom: 4px;
+    left: 6px;
+  }
+  .legend b {
+    width: 55px;
+  }
+  #esPath {
+    left: 6px;
+    bottom: 70px;
+  }
+  #status {
+    left: auto;
+    right: 6px;
+  }
+  output {
+    right: 4px;
+    top: 4px;
+  }
+  #modes {
+    left: 6px;
+    bottom: 34px;
+  }
+  #modes button {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+}
+@media (min-width: 600px) and (max-height: 500px) {
+  #plot {
+    position: fixed;
+    inset: 48px var(--side) 0 0;
+    height: auto;
+  }
+}

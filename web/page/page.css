@@ -1,0 +1,321 @@
+body {
+  margin: auto;
+  max-width: 2100px;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: 68px 1fr auto;
+}
+header,
+footer {
+  padding: 0 3vw;
+  background: #16181a;
+}
+header {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+}
+h1 {
+  font-size: 23px;
+  letter-spacing: -1px;
+  margin-right: 10px;
+}
+.subtitle {
+  padding-left: 22px;
+  border-left: 1px solid var(--line);
+  color: var(--mute);
+}
+#station {
+  flex: none;
+  margin-left: auto;
+  font: 14px var(--mono);
+}
+main {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  min-height: 0;
+}
+/* Without room for the name it wraps below the logo, out of sight. */
+h1 {
+  min-width: 36px;
+}
+h1 a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: start;
+  min-width: 36px;
+  height: 36px;
+  /* The tight letter spacing would cut the last letter. */
+  padding-right: 2px;
+  overflow: hidden;
+  gap: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+h1 span {
+  position: relative;
+  width: 36px;
+  height: 36px;
+}
+h1 img {
+  display: block;
+  width: 100%;
+}
+h1 canvas {
+  inset: 0;
+  cursor: inherit;
+}
+aside {
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  overflow: auto;
+}
+aside section {
+  padding: 22px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.readout {
+  justify-content: start;
+  color: var(--accent);
+  font: 18px var(--mono);
+}
+#frequency {
+  font: 36px var(--mono);
+  width: 6.2ch;
+  background: none;
+  border: none;
+  padding: 0;
+  appearance: textfield;
+}
+#frequency::-webkit-inner-spin-button {
+  appearance: none;
+}
+#bands {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+#bands button {
+  padding: 9px 0;
+  font: 13px var(--mono);
+}
+aside summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+}
+aside summary::after {
+  content: "▾";
+  color: var(--mute);
+}
+aside details[open] summary::after {
+  transform: scaleY(-1);
+}
+aside summary h2 {
+  margin: 0 auto 0 0;
+  white-space: nowrap;
+}
+#locator {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+header:has(#to:focus) #station {
+  flex-shrink: 1;
+  min-width: 0;
+}
+/* Only the icon, until it is pressed or holds a destination. */
+#target {
+  gap: 0;
+  min-width: 0;
+  padding: 9px;
+}
+#target:not(:focus-within) {
+  flex-shrink: 0;
+}
+#target:is(:hover, :focus-within, :has(input:not(:placeholder-shown))) {
+  border-color: var(--accent);
+}
+#target:has(input:invalid) {
+  border-color: #ff8f7a;
+}
+#to {
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: 14px var(--mono);
+  transition: width 0.15s;
+}
+#to:focus {
+  width: 19ch;
+  margin-left: 8px;
+  /* iPhones zoom in on smaller text. */
+  font-size: 16px;
+}
+#to:not(:focus, :placeholder-shown) {
+  width: 7ch;
+  margin-left: 8px;
+}
+#to:not(:focus)::-webkit-search-cancel-button {
+  display: none;
+}
+#about {
+  margin: 9px;
+  font-size: 13px;
+}
+footer {
+  border-top: 1px solid var(--line);
+  gap: 4vw;
+  padding-block: 20px;
+}
+footer strong {
+  font: 15px var(--mono);
+}
+#mode {
+  color: var(--accent);
+  font-size: 10px;
+  width: 68px;
+}
+#now {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+.timeline {
+  display: block;
+  flex: 1;
+}
+.timeline input {
+  margin: 5px 0 12px;
+}
+.timeline div {
+  font-size: 11px;
+}
+#invalid {
+  position: fixed;
+  left: 50%;
+  top: 70px;
+  transform: translateX(-50%);
+  background: var(--panel);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  padding: 10px;
+  border-radius: 8px;
+  z-index: 4;
+}
+@media (max-width: 800px), (max-height: 500px) {
+  body {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+  header {
+    height: 56px;
+    gap: 5px;
+  }
+  h1 {
+    margin-right: 0;
+    font-size: 18px;
+    gap: 5px;
+  }
+  h1,
+  h1 a {
+    min-width: 24px;
+  }
+  h1 a,
+  h1 span {
+    height: 24px;
+  }
+  h1 span {
+    width: 24px;
+  }
+  /* The open field needs the room, and closed there is only space for the icon. */
+  header:has(#to:focus) h1 {
+    display: none;
+  }
+  #to:not(:focus, :placeholder-shown) {
+    width: 0;
+    margin: 0;
+  }
+  .subtitle {
+    display: none;
+  }
+  main {
+    display: contents;
+  }
+  aside {
+    order: 2;
+    border: 0;
+  }
+  aside section {
+    padding: 16px 20px;
+  }
+  footer {
+    display: block;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  footer strong {
+    font-size: 13px;
+  }
+  #now {
+    margin-left: auto;
+  }
+  .timeline {
+    margin-top: 12px;
+  }
+  #share span {
+    display: none;
+  }
+  #station,
+  #share {
+    padding: 8px;
+    gap: 4px;
+  }
+}
+@media (min-width: 801px) and (min-height: 501px) {
+  main {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-rows: minmax(270px, 1fr) auto;
+  }
+  aside {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+}
+/* A phone on its side: the map stays, and everything else scrolls beside it. The page itself does
+   not scroll, because that would hide the address bar and resize the map. */
+@media (min-width: 600px) and (max-height: 500px) {
+  :root {
+    --side: clamp(280px, 40vw, 340px);
+    overflow: hidden;
+  }
+  body {
+    height: 100dvh;
+    padding: 48px 0 0 calc(100% - var(--side));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    /* The focused control stays clear of the header. */
+    scroll-padding-top: 52px;
+  }
+  header {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 3;
+    height: 48px;
+  }
+  footer,
+  #forecast,
+  aside {
+    flex: none;
+    border-left: 1px solid var(--line);
+  }
+  footer {
+    order: -1;
+    border-top: 0;
+  }
+}

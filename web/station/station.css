@@ -1,0 +1,20 @@
+#gear label ~ small {
+  display: block;
+  margin-top: 14px;
+}
+#gear :is(input, select) {
+  width: 150px;
+  padding: 7px 9px;
+  color: inherit;
+  font: inherit;
+}
+#gear input:invalid {
+  border-color: #ff8f7a;
+}
+label:has(#coords) {
+  display: block;
+  margin: 20px 0;
+}
+#gear summary + label {
+  margin-top: 16px;
+}

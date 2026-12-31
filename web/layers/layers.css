@@ -1,0 +1,22 @@
+.esKey {
+  display: none;
+  font: 11px system-ui;
+  color: var(--mute);
+}
+label:has(:checked) + .esKey {
+  display: block;
+  margin-top: 6px;
+}
+.esKey span:first-child,
+#esStatus {
+  color: #50f1ff;
+}
+#heardStatus {
+  color: #d5e6ff;
+}
+.esKey span:last-child {
+  color: #b9a2ff;
+}
+.esKey + label {
+  margin-top: 14px;
+}

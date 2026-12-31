@@ -1,0 +1,55 @@
+#permalink {
+  font: 13px var(--mono);
+}
+#shareAs {
+  margin-top: 14px;
+}
+#asLink,
+#asImage {
+  flex: 1;
+}
+#easel {
+  display: grid;
+  place-items: center;
+  height: 50vh;
+  margin-bottom: 8px;
+  background: #101214;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+/* Like the start page, a quick picture arrives before the logo has to appear. */
+#easel div {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  animation: appear 0.2s 0.2s backwards;
+}
+#easel div > * {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+#easel:has(#card:not([hidden])) div {
+  display: none;
+}
+#card {
+  max-width: 100%;
+  max-height: calc(50vh - 2px);
+}
+#saveImage {
+  width: 100%;
+  margin-top: 8px;
+}
+#fixedTime {
+  display: block;
+  margin: 16px 0;
+}
+#linkTime {
+  display: block;
+  margin-top: 4px;
+  padding: 8px;
+  width: 100%;
+  min-width: 0;
+  color: var(--accent);
+  font: 13px var(--mono);
+}

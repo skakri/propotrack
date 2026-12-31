@@ -1,0 +1,84 @@
+#space > small {
+  display: block;
+  margin-top: 10px;
+  line-height: 1.45;
+}
+#kp[data-condition="Active"] {
+  color: var(--accent);
+}
+#kp[data-condition="storm"] {
+  color: #ff8f7a;
+}
+#outlook {
+  margin: 14px 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#space h3 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+}
+#space dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 13px;
+}
+#space dt {
+  color: var(--mute);
+}
+#space dd {
+  margin: 0;
+  text-align: right;
+}
+.bars {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 72px;
+  margin-top: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.bars i {
+  flex: 1;
+  display: flex;
+  align-items: end;
+}
+.bars i:hover {
+  background: #ffffff1a;
+}
+.bars b {
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: #b98f58;
+}
+.bars .storm b {
+  background: #ff8f7a;
+}
+.bars .ahead b {
+  background: none;
+  border: 1px solid #b98f58;
+  border-bottom: 0;
+}
+.bars .ahead.storm b {
+  border-color: #ff8f7a;
+}
+/* The column of the selected time. */
+.bars .selected {
+  box-shadow: 0 3px var(--accent);
+}
+/* Storm level: Kp 4.67 of 9. */
+#kpBars::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 51.9%;
+  border-top: 1px dashed var(--mute);
+}
+.dates {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--mute);
+  font: 12px var(--mono);
+}

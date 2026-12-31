@@ -63,9 +63,10 @@ function sunlight(time: number) {
 
 // A proton event blacks out the polar caps for days, long after a flare has faded. NOAA's recovery
 // time, 24.235 log10(flux / 15) hours, means a tenth of the flux after each 24.235 hours. Absorption
-// follows its square root. NOAA's formulas give more of it in daylight, blended from 10° below the
-// horizon to 10° above. The share at night depends on the energies of the protons, so a quarter is
-// an assumption. https://www.spaceweather.gov/content/global-d-region-absorption-prediction-documentation
+// follows its square root, so its own tenth takes twice as long. NOAA's formulas give more of it in
+// daylight, blended from 10° below the horizon to 10° above. The share at night depends on the
+// energies of the protons, so a quarter is an assumption.
+// https://www.spaceweather.gov/content/global-d-region-absorption-prediction-documentation
 const night = 0.25;
 type Drap = NonNullable<ReturnType<typeof absorption>>;
 export function held({ grid, valid, status }: Drap, time: number): Drap | undefined {
@@ -76,11 +77,12 @@ export function held({ grid, valid, status }: Drap, time: number): Drap | undefi
     const elevation = (Math.asin(Math.max(-1, Math.min(1, sine))) * 180) / Math.PI;
     return night + (1 - night) * Math.max(0, Math.min(1, (elevation + 10) / 20));
   };
-  const fade = 10 ** (-hours / 48.47);
+  const fade = 10 ** (-hours / (2 * 24.235));
   // Protons do not reach low latitudes, so the maximum there belongs to X-rays.
   const xray = grid.subarray(30 * 90, 60 * 90).reduce((a, b) => Math.max(a, b), 0);
   return {
-    // The grid holds the frequency that loses 1 dB. Losses add up in its power of 1.5.
+    // The grid holds the frequency that loses 1 dB. Losses add up in its power of 1.5. For X-rays
+    // NOAA lowers the frequency with the sun by a power of 0.75, so the loss by 0.75 x 1.5 = 1.125.
     grid: grid.map((mhz, i) => {
       const lat = 89 - 2 * Math.floor(i / 90);
       const lon = 4 * (i % 90) - 178;
@@ -187,9 +189,10 @@ export function ionosphere(text: string, time: number) {
 }
 
 // Effective flux is a 24-hour fit. Hold the last value for three days, beyond the forecast range.
+const fluxLife = 72 * 60 * minute;
 export function effectiveFlux(flux: Flux | undefined, time: number) {
   const row = flux?.filter(([at]) => at * 1000 <= time).at(-1);
-  if (row && time - row[0] * 1000 <= 72 * 60 * minute) return row[1];
+  if (row && time - row[0] * 1000 <= fluxLife) return row[1];
 }
 
 // What shapes the F2 layer on the map. After 12 hours the measured corrections have faded to
@@ -211,7 +214,7 @@ export function saved(collected: number | undefined, now: number, online: boolea
   const age = now - (collected ?? Number.NEGATIVE_INFINITY);
   if (online && age <= 40 * minute) return;
   // By then the effective flux has expired and only the monthly values are left.
-  if (!collected || age > 72 * 60 * minute)
+  if (!collected || age > fluxLife)
     return `${online ? "No recent data" : "Offline"}, typical conditions`;
   const stamp = new Date(collected);
   const day = stamp.toLocaleDateString("en-GB", {

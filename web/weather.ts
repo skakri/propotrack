@@ -1,5 +1,5 @@
 import { get, set, setMany } from "idb-keyval";
-import { type Feed, periods } from "../worker/periods.ts";
+import { archive, type Feed, periods } from "../worker/periods.ts";
 import {
   absorption,
   effectiveFlux,
@@ -10,7 +10,7 @@ import {
   oval,
   solarSeries,
 } from "./feeds.ts";
-import { fluxOutlook, kpAt, kpRows } from "./space.ts";
+import { fluxOutlook, grace, kpAt, kpRows } from "./space.ts";
 
 // `time` is when the server collected the data, `fetched` when this browser downloaded it.
 type Snapshot = { body: string; time: number; fetched?: number };
@@ -28,10 +28,10 @@ const slotOf = (time: number, name: Feed) => {
 const lasts = (name: string, time: number) =>
   (name === "flux" || name === "solar") &&
   Date.now() < slotOf(time, name) + periods[name] * minute + settling;
-// Bounded ring in IndexedDB, one entry per slot of the last 30 hours. Aurora is on by default and
-// takes 0.9 MB, so only the last one stays. The HTTP cache covers a short look back.
+// Bounded ring in IndexedDB, one entry per slot of the archive. Aurora is on by default and takes
+// 0.9 MB, so only the last one stays. The HTTP cache covers a short look back.
 const place = (name: string, slot?: string) =>
-  slot && name !== "aurora" ? name + (Number(slot) % (30 * 60 * minute)) : name;
+  slot && name !== "aurora" ? name + (Number(slot) % (archive * 60 * minute)) : name;
 
 // Keep the timeout and cancellation working on browsers without AbortSignal.any.
 async function within<T>(
@@ -143,7 +143,7 @@ async function grid<T>(
 ) {
   const now = Date.now();
   const deadline = now + patience;
-  if (time < now - 30 * 60 * minute || time > now + 90 * minute) return;
+  if (time < now - archive * 60 * minute || time > now + 90 * minute) return;
   if (name === "drap" && time >= now - minute) {
     const latest = await read(name, time, parse, signal, deadline);
     if (latest) return latest;
@@ -170,7 +170,7 @@ async function newest(now: number, signal: AbortSignal): Promise<Ionosphere | un
   const kept = await stored(() => get<Ionosphere>("ionosphere"));
   const last = kept && kept.time <= now ? { ...kept, es: undefined } : undefined;
   if (navigator.onLine === false) return last;
-  // The collector may have stopped. The server keeps its snapshots for 30 hours.
+  // The collector may have stopped. Its last snapshots are still in the archive.
   const slot = slotOf(now - settling, "ion");
   for (const hours of [1, 3, 6, 12, 24]) {
     const time = slot - hours * 60 * minute;
@@ -191,7 +191,7 @@ function ahead(now: number, signal: AbortSignal) {
   };
 }
 
-const isLive = (time: number, now: number) => time > now - 10 * minute;
+const isLive = (time: number, now: number) => time > now - grace;
 // Its correction has faded to 2% by then.
 const usable = <T extends { time: number }>(ion: T | undefined, time: number) =>
   ion && time - ion.time <= 24 * 60 * minute ? ion : undefined;

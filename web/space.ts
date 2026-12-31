@@ -114,8 +114,9 @@ export const date = (time: number) =>
   new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 export const stamp = (time: number) =>
   `${date(time)} ${new Date(time).toISOString().slice(11, 16)} UTC`;
-// A minute's grace: the page's "now" trails the clock.
-export const isPast = (time: number, now: number) => time < now - 10 * minute;
+// Ten minutes' grace: the page's "now" trails the clock.
+export const grace = 10 * minute;
+export const isPast = (time: number, now: number) => time < now - grace;
 
 function trend(flux: Flux, time: number, now: number) {
   const present = fluxAt(flux, time, now);

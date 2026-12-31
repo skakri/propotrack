@@ -12,13 +12,13 @@ import {
   type Warning,
   warnings,
 } from "./kp.ts";
-import { type Feed, periods } from "./periods.ts";
+import { archive, type Feed, periods } from "./periods.ts";
 
 interface Env {
   WEATHER: KVNamespace;
 }
 const minute = 60000;
-const retention = 30 * 3600;
+const retention = archive * 3600;
 // A download that outlives its tick could overwrite newer data.
 const patience = 20000;
 const noaa = "https://services.swpc.noaa.gov";

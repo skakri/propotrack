@@ -1,4 +1,4 @@
-import type { Station } from "./chance";
+import type { Path, Station } from "./chance";
 import type { Viewport } from "./viewport";
 import type { EsSnapshot } from "./weather/feeds";
 export type Point = { lat: number; lon: number };
@@ -39,4 +39,14 @@ export type Frame = {
   esMuf?: number;
   esMaxHop: number;
   mhz: number;
+};
+export type Prediction = {
+  // Set in the chart of the year, from 1 for January.
+  month?: number;
+  hour: number;
+  scores: number[];
+  paths: Path[];
+  kp?: number;
+  flux?: number;
+  drap?: number;
 };

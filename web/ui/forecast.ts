@@ -1,6 +1,6 @@
-import { bands, hours, type Prediction } from "../bands";
+import { bands, hours } from "../bands";
 import { chance, describe, type Station, scale } from "../chance";
-import type { Point } from "../types";
+import type { Point, Prediction } from "../types";
 import { minute } from "../weather/feeds";
 
 const date = new Intl.DateTimeFormat("en-GB", {

@@ -1,7 +1,7 @@
 import init from "../../pkg/propotrack";
-import { bands, hours, type Prediction } from "../bands";
+import { bands, hours } from "../bands";
 import { toPath } from "../chance";
-import type { Point } from "../types";
+import type { Point, Prediction } from "../types";
 import { minute } from "../weather/feeds";
 import { cycle, series } from "../weather/weather";
 import { model } from "./model";

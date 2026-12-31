@@ -1,4 +1,4 @@
-const minute = 60000;
+import { minute } from "./periods.ts";
 
 // WSPR contacts between Maidenhead fields in the 20 minutes before the slot, for the whole world
 // so that one cached answer serves everyone. At least three stations at each end keep single

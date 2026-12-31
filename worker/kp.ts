@@ -1,4 +1,4 @@
-const minute = 60000;
+import { minute } from "./periods.ts";
 // Rows cover three hours unless `minutes` says otherwise. The browser takes the first that fits.
 export type Kp = { time_tag: string; kp: number; observed: string; minutes?: number };
 export type Alert = { issue_datetime: string; message: string };

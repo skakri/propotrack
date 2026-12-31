@@ -1,0 +1,244 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { browser, errors, shown, url } from "./setup.mjs";
+
+export function mapTests() {
+  test("bands and pinching", async () => {
+    // Tuning anywhere highlights the closest band.
+    const touch = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await touch.goto(`${url}#grid=KO26&band=40m`);
+    const pressed = () =>
+      touch.$$eval('#bands [aria-pressed="true"]', (all) => all.map((band) => band.id).join());
+    assert.equal(await pressed(), "b40");
+    for (const [mhz, band] of [
+      [7.2, "b40"],
+      [14.3, "b20"],
+      [29.6, "b10"],
+      [1.9, "b160"],
+      [9.5, "b30"],
+    ]) {
+      await touch.fill("#frequency", String(mhz));
+      await touch.press("#frequency", "Enter");
+      assert.equal(await pressed(), band);
+      await touch.fill("#dial", "18.15");
+      assert.equal(await pressed(), "b17");
+    }
+    // Pinching zooms the map around the fingers and never counts as a tap.
+    await shown(touch);
+    // Chrome drops touches for about half a second after these steps, and the map is ready sooner.
+    await touch.waitForTimeout(800);
+    const area = await touch.locator("#map").boundingBox();
+    const cdp = await touch.context().newCDPSession(touch);
+    const pinch = async (from, to) => {
+      const at = (gap) =>
+        [-gap, gap].map((x, id) => ({
+          x: area.x + area.width / 2 + x,
+          y: area.y + area.height / 2,
+          id,
+        }));
+      const send = (type, touchPoints) =>
+        cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+      await send("touchStart", at(from));
+      for (let i = 1; i <= 8; i++) await send("touchMove", at(from + ((to - from) * i) / 8));
+      await send("touchEnd", []);
+      await touch.waitForTimeout(150);
+      await shown(touch);
+      return touch.getAttribute("#map", "data-resolution");
+    };
+    assert.equal(await pinch(30, 120), "detail");
+    // The zoom survives a reload. A link to a destination shows the whole path but leaves it saved.
+    const reopened = async (hash) => {
+      await touch.goto("about:blank");
+      await touch.goto(url + hash);
+      await shown(touch);
+      return touch.getAttribute("#map", "data-resolution");
+    };
+    assert.equal(await reopened("#grid=KO26&band=40m"), "detail");
+    assert.equal(await reopened("#grid=KO26&to=FN31&band=40m"), "global");
+    assert.equal(await reopened("#grid=KO26&band=40m"), "detail");
+    assert.equal(await pinch(140, 20), "global");
+    assert.ok(await touch.locator("#forecast").isHidden());
+    await touch.close();
+  });
+  test("layers on a zoomed map", async () => {
+    // Every part of a zoomed map follows a layer switch, also those outside the view.
+    const layer = await browser.newPage({ viewport: { width: 1300, height: 900 } });
+    await layer.addInitScript(() => localStorage.setItem("map.zoom", "4"));
+    await layer.goto(`${url}#grid=KO26&band=40m`);
+    await shown(layer);
+    await layer.waitForSelector('#map[data-resolution="detail"]');
+    for (const id of ["night", "support"]) await layer.uncheck(`#${id}`);
+    const vivid = await layer.evaluate(() => {
+      const map = document.querySelector("#map");
+      const { left, top, width, height } = map.getBoundingClientRect();
+      const send = (type, dx) =>
+        map.dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: 1,
+            isPrimary: true,
+            bubbles: true,
+            buttons: 1,
+            clientX: left + width / 2 + dx,
+            clientY: top + height / 2,
+          }),
+        );
+      map.setPointerCapture = () => {};
+      const count = () => {
+        const { data } = map.getContext("2d").getImageData(0, 0, map.width, map.height);
+        let n = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if (
+            Math.max(data[i], data[i + 1], data[i + 2]) -
+              Math.min(data[i], data[i + 1], data[i + 2]) >
+            50
+          )
+            n++;
+        return n;
+      };
+      const before = count();
+      send("pointerdown", 0);
+      send("pointermove", 200);
+      send("pointermove", 400);
+      return [before, count()];
+    });
+    assert.ok(vivid[1] <= vivid[0] + 200, `${vivid}`);
+    await layer.close();
+  });
+  test("canvases emptied in the background", async () => {
+    // Phones may take the graphics memory of a hidden page and return it only half a second after
+    // the page is shown again. A picture of the map stands in until then.
+    const back = await browser.newPage();
+    await back.addInitScript(() => {
+      localStorage.setItem("map.zoom", "4");
+      const { getContext } = HTMLCanvasElement.prototype;
+      window.canvases = new Set();
+      HTMLCanvasElement.prototype.getContext = function (...args) {
+        if (!this.isConnected || this.id === "map") window.canvases.add(this);
+        return getContext.apply(this, args);
+      };
+      window.show = (visible) => {
+        Object.defineProperty(document, "hidden", { value: !visible, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+      window.lose = () => {
+        window.dead = [...window.canvases];
+        for (const canvas of window.dead) {
+          canvas.getContext("2d").reset();
+          canvas.getContext("2d").isContextLost = () => true;
+          canvas.getContext("2d").putImageData = () => {};
+        }
+      };
+      // What is on the screen.
+      window.seen = () => {
+        const [item] = [...document.querySelectorAll("#map, #plot > img")].filter((item) =>
+          item.checkVisibility({ visibilityProperty: true }),
+        );
+        if (item.id) return `map ${item.toDataURL()}`;
+        const copy = document.createElement("canvas");
+        copy.width = item.naturalWidth;
+        copy.height = item.naturalHeight;
+        copy.getContext("2d").drawImage(item, 0, 0);
+        return `picture ${copy.toDataURL()}`;
+      };
+    });
+    await back.goto(`${url}#grid=KO26&band=40m`);
+    await shown(back);
+    await back.waitForSelector('#map[data-resolution="detail"]');
+    const seen = async () => (await back.evaluate(() => window.seen())).split(" ");
+    const [, before] = await seen();
+    assert.ok(before.length > 10000);
+    const away = async () => {
+      await back.evaluate(() => window.show(false));
+      await back.waitForSelector("#plot > img", { state: "visible" });
+    };
+    const same = async (kind, when) => {
+      const [item, picture] = await seen();
+      assert.equal(item, kind, when);
+      assert.ok(picture === before, `The ${kind} differs ${when}`);
+    };
+    await away();
+    await same("picture", "in the background");
+    await back.evaluate(() => {
+      window.lose();
+      window.show(true);
+      // Leaving again too early must not replace the picture with the empty map.
+      window.show(false);
+      window.show(true);
+    });
+    await same("picture", "until the graphics memory is back");
+    const restore = () =>
+      back.evaluate(() => {
+        // Only the map itself hears of it at once.
+        const map = document.querySelector("#map");
+        map.getContext("2d").isContextLost = () => false;
+        map.dispatchEvent(new Event("contextrestored"));
+      });
+    await restore();
+    await same("map", "after the loss");
+    // A page that was frozen learns of the loss only after it is shown.
+    await away();
+    await back.evaluate(() => {
+      window.show(true);
+      window.lose();
+      document.querySelector("#map").dispatchEvent(new Event("contextlost"));
+    });
+    await same("picture", "after a late loss");
+    await restore();
+    await same("map", "after a late loss");
+    await back.close();
+  });
+  test("coastlines after a failed download", async () => {
+    // One failed download is not final.
+    const coast = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    let asked = 0;
+    await coast.route("**/map_outlines.bin", (route) =>
+      asked++ ? route.continue() : route.abort(),
+    );
+    await coast.goto(`${url}#grid=KO26&band=40m`);
+    await shown(coast);
+    await coast.click("#station");
+    await coast.fill("#coords", "JO62");
+    await coast.click("#settings .primary");
+    await shown(coast);
+    assert.equal(asked, 2);
+    assert.deepEqual(errors, []);
+    await coast.close();
+  });
+  test("weather nobody waited for", async () => {
+    // A failed answer is not kept for the next visit to that time.
+    const back = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    let asked = 0;
+    let broken = true;
+    await back.route("**/api/solar", async (route) => {
+      asked++;
+      if (broken) {
+        await new Promise((r) => setTimeout(r, 300));
+        return route.fulfill({ status: 503 });
+      }
+      const now = new Date();
+      return route.fulfill({
+        json: [{ "time-tag": now.toISOString().slice(0, 7), "predicted_f10.7": 135 }],
+      });
+    });
+    await back.goto(`${url}#grid=KO26&band=40m&time=2026-12-20T12:00:00Z`);
+    await shown(back);
+    const move = (m) =>
+      back.evaluate((m) => {
+        const o = document.querySelector("#offset");
+        o.value = m;
+        o.dispatchEvent(new Event("input"));
+      }, m);
+    await move("-60");
+    await back.waitForTimeout(150);
+    await move("0");
+    await shown(back);
+    await back.waitForTimeout(400);
+    broken = false;
+    asked = 0;
+    await move("-60");
+    await back.waitForTimeout(200);
+    await shown(back);
+    assert.ok(asked > 0, "asks again");
+    await back.close();
+  });
+}

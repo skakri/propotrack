@@ -30,7 +30,7 @@ try {
     if (!gpu) throw Error("No hardware WebGL 2 adapter");
     const compile = performance.now() - start;
     const rows = [];
-    for (const [size, mhz, month, lat, lon, kp] of [
+    for (const [size, mhz, month, lat, lon, kp, flux = 120] of [
       [80, 7.074, 12, 56.95, 24.1, 2],
       [320, 7.074, 12, 56.95, 24.1, 2],
       [420, 7.074, 12, 56.95, 24.1, 2],
@@ -40,6 +40,8 @@ try {
       [128, 21.074, 6, 74, -160, 6],
       [129, 14.074, 9, 0, 0, 4],
       [97, 28.074, 3, -80, -170, 7],
+      [96, 28.074, 6, 10, 60, 5, 250],
+      [112, 10.136, 12, -20, -60, 9, 70],
     ]) {
       const width = size,
         height = size === 125 ? 89 : size;
@@ -48,7 +50,9 @@ try {
           ? { left: -0.3, top: -0.4, width: 0.8, height: 0.8 }
           : size === 125
             ? { left: -0.87, top: -0.4, width: 1.55, height: 0.9 }
-            : undefined;
+            : size === 112
+              ? { left: -0.02, top: -0.02, width: 0.04, height: 0.04 }
+              : undefined;
       const window = view
         ? new Float64Array([view.left, view.top, view.width, view.height, height])
         : new Float64Array();
@@ -59,11 +63,21 @@ try {
       const oval =
         kp > 4 ? Uint8Array.from({ length: 360 * 181 }, (_, i) => i % 100) : new Uint8Array();
       const time = Date.UTC(2026, month - 1, 20, 8);
-      const engine = new Engine(lat, lon, month, time, 120, kp, drap);
+      const engine = new Engine(lat, lon, month, time, flux, kp, drap);
       // A strong regional correction gives the GPU a sharper F2 grid to interpolate.
       const none = new Float32Array();
       const region = new Float64Array([lat, lon, 9, 3.4]);
-      if (kp > 4) engine.assimilate(1, time, none, none, time, region);
+      // The longest hop, and with it foE, only counts where M(3000)F2 is high.
+      const high = Float64Array.from(
+        Array.from({ length: 306 }, (_, i) => [
+          10 * (i % 17) - 80,
+          20 * Math.floor(i / 17) - 180,
+          9,
+          4.5,
+        ]).flat(),
+      );
+      if (flux !== 120) engine.assimilate(1, time, none, none, time, high);
+      else if (kp > 4) engine.assimilate(1, time, none, none, time, region);
       const t0 = performance.now();
       const reference = engine.rows(mhz, width, 0, height, oval, window, none);
       const wasm = Math.round(performance.now() - t0);
@@ -86,7 +100,7 @@ try {
       // The chance of being heard against chance() at every pixel, with and without flares.
       const heard = { mean: 0, max: 0, bad: 0, most: 0 };
       if (size < 200) {
-        const station = { watts: 100, mode: "FT8", type: "wire", height: 3, length: 20 };
+        const station = { watts: 100, mode: "WSPR", type: "wire", height: 3, length: 20 };
         const shade = chanceTable(station, mhz);
         const drawn = await gpu.render({ engine, mhz, drap, oval, width, height, view, shade });
         const {
@@ -138,7 +152,7 @@ try {
   for (const row of results.rows) {
     assert.equal(row.max[3], 0);
     assert.ok(row.mean[1] < 0.5 && row.mean[2] < 0.5);
-    assert.ok(row.heard.mean < 1 && row.heard.bad < row.width * row.height * 0.005);
+    assert.ok(row.heard.mean < 0.4 && row.heard.bad < row.width * row.height * 0.005);
     assert.ok(row.mean[0] < 0.5 && row.bad < row.width * row.height * 0.005);
   }
 } finally {

@@ -1,4 +1,5 @@
 import { bands, nearest } from "./bands.ts";
+import { rim } from "./geo.ts";
 
 // Chance that a typical multiband WSPR receiver near the destination decodes the station at least
 // once in ten minutes. Fitted to 590,000 heard and unheard pairs from 22 November to
@@ -157,7 +158,7 @@ export function chance(
 // frequency over MUF, up to limit.ratio. The others hold the start by distance, one row for each
 // number of hops.
 export const columns = 1024;
-export const limit = { ratio: 2.6, km: Math.PI * 6371.393 };
+export const limit = { ratio: 2.6, km: rim };
 export type ChanceTable = { table: Float32Array; loss: [number, number, number] };
 export function chanceTable(station: Station, mhz: number): ChanceTable | undefined {
   if (!usable(station)) return;

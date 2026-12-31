@@ -116,8 +116,8 @@ export class GpuRaster {
   }
 }
 
-// Pipeline compilation happens concurrently with the Wasm preview. No GPU
-// availability check or compilation can block the first usable map.
+// WebGPU compiles its pipeline while Wasm draws the preview. Compiling for WebGL can hold up the
+// first map by about 100 ms.
 export async function initializeGpu() {
   let reason = "Browser did not offer a hardware WebGPU adapter";
   try {

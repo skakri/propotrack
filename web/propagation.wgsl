@@ -55,7 +55,7 @@ fn deciles(q: vec2f) -> vec2f {
     let row = abs(q.y) / 5.;
     let y = min(floor(row), 17.);
     let start = (select(0u, 19u, q.y < 0.) + u32(y)) * 24u;
-    let i = start + u32(h);
+    let i = start + u32(h) % 24u; // Rounding can make h exactly 24.
     let j = start + (u32(h) + 1u) % 24u;
     return mix(mix(readFactors(i), readFactors(j), fract(h)),
                mix(readFactors(i+24u), readFactors(j+24u), fract(h)), row - y);

@@ -119,7 +119,8 @@ fn max_hop([fo, m]: [f64; 2], e: f64) -> f64 {
     (4780. + factor * (1. / b - 0.303)).min(4000.)
 }
 
-// Obliquity factor for a hop with half-angle sine and cosine s and c.
+// MUF in MHz of one hop with half-angle sine and cosine s and c. A mirror at the height that gives
+// M(3000)F2 at 3000 km stands in for P.533-14 equation 3, without its gyrofrequency term.
 fn hop_muf([fo, m]: [f64; 2], (s, c): Turn) -> f64 {
     // Equivalent reflection height calibrated to M(3000)F2: sine and cosine of 1500 km / R.
     const S: f64 = 0.23325854232671395;
@@ -260,5 +261,31 @@ impl Model {
             }
         }
         best
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // Worked out separately from P.1239-3. Only the longest hop needs foE, so no map shows a slip.
+    #[test]
+    fn fo_e_follows_p1239() {
+        for (lat, lon, sun, sun_lon, flux, expected) in [
+            (12., 20., 10., 0., 120., 3.71300852726794),
+            (13., 20., 10., 0., 120., 3.715611514270894),
+            (31., 0., -20., 30., 90., 2.975127998636859),
+            (33., 0., -20., 30., 90., 2.94034224551078),
+            // Low sun, the hours after sunset, polar night.
+            (57., 60., -10., 0., 200., 2.2779883918875914),
+            (40., 120., 15., 0., 100., 1.0877289386271507),
+            (80., 0., -23., 180., 70., 0.3952423514912312),
+        ] {
+            let sun = Point {
+                lat: sun,
+                lon: sun_lon,
+            };
+            let got = fo_e(Point { lat, lon }, sun, flux);
+            assert!((got - expected).abs() < 1e-9, "{lat} {lon}: {got}");
+        }
     }
 }

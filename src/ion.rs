@@ -31,7 +31,8 @@ fn interpolate(p: Point, rows: usize, cols: usize, get: impl Fn(usize) -> f64) -
     mix(row(i), row(i + cols), r - y as f64)
 }
 
-/// Modified dip in degrees, P.1239 equation 4.
+/// Modified dip in degrees, P.1239 equation 4. The field is that of 2027, not of 1960 as P.1239 asks:
+/// it fits the foF2 of GloTEC better, most of all over South America.
 pub fn modip(p: Point) -> f64 {
     interpolate(p, 91, 91, |i| float(&MODIP[13..], i))
 }
@@ -107,6 +108,8 @@ impl Ion {
         // Not the flux formula of the E layer in path.rs, which starts at 63.7.
         let r12 =
             (((0.728_f64.powi(2) + 0.00356 * (flux - 63.75)).sqrt() - 0.728) / 0.00178).max(0.);
+        // IG12 from R12 as in IRI. It levels off by itself, so foF2 is not held at an R12 of 160 like
+        // in P.1239-3 and P.533-14.
         let ig = -11.5634 + 1.5332 * r12 - 0.0031 * r12 * r12;
         let bytes = &CCIR[5 + (month - 1) * 8 * (F_SIZE + M_SIZE)..];
         let f = coefficients(bytes, 76, 13, hour, ig);
@@ -257,6 +260,13 @@ impl Ion {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn deciles_follow_the_local_season() {
+        let at = |month, lat| Ion::new(month, 12., 120.).deciles(Point { lat, lon: 30. });
+        assert_eq!(at(12, -50.), at(6, 50.));
+        assert_eq!(at(6, -50.), at(12, 50.));
+        assert_ne!(at(12, 50.), at(6, 50.));
+    }
     #[test]
     fn m3000_stays_at_its_value_for_r12_of_160() {
         // R12 is 159.99 at a flux of 203.

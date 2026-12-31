@@ -1,197 +1,9 @@
-import { layers, regions } from "./es.ts";
-import { type F2, type Flux, fluxHistory, glotec } from "./f2.ts";
-import { daily, type FluxDays, monthly, noon } from "./flux.ts";
+import { collectDue } from "./collect.ts";
 import { heard } from "./heard.ts";
-import {
-  type Alert,
-  type Hp30,
-  type Kp,
-  mergeKp,
-  type Reading,
-  readings,
-  type Warning,
-  warnings,
-} from "./kp.ts";
 import { archive, type Feed, minute, periods } from "./periods.ts";
 
 interface Env {
   WEATHER: KVNamespace;
-}
-const retention = archive * 3600;
-// A download that outlives its tick could overwrite newer data.
-const patience = 20000;
-const noaa = "https://services.swpc.noaa.gov";
-// Receiving and parsing GloTEC takes most of the CPU limit. A separate invocation gives the
-// ionosphere snapshot its own limit and protects the other feeds.
-const ionCron = "1-56/5 * * * *";
-const feeds: { name: Feed; path?: string; marker?: string; min?: number }[] = [
-  { name: "ion" },
-  {
-    name: "drap",
-    path: "text/drap_global_frequencies.txt",
-    marker: "Valid At :",
-    min: 40000,
-  },
-  {
-    name: "aurora",
-    path: "json/ovation_aurora_latest.json",
-    marker: '"Forecast Time"',
-    min: 800000,
-  },
-  {
-    name: "kp",
-    path: "products/noaa-planetary-k-index-forecast.json",
-    marker: '"predicted"',
-    min: 500,
-  },
-  {
-    name: "solar",
-    path: "json/solar-cycle/predicted-solar-cycle.json",
-    marker: '"predicted_f10.7"',
-    min: 500,
-  },
-  { name: "flux" },
-];
-// These have no latest copy, just an entry for each slot.
-const slotted = (name: string) => name === "ion" || name === "aurora";
-
-async function download(
-  name: string,
-  url: string,
-  signal = AbortSignal.timeout(patience),
-  headers?: HeadersInit,
-) {
-  const response = await fetch(url, { headers, signal });
-  if (!response.ok) throw Error(`${name} ${response.status}`);
-  return response;
-}
-const json = async <T>(name: string, url: string) => (await download(name, url)).json<T>();
-const kc2g = <T>(name: string) => json<T>(name, `https://prop.kc2g.com/api/${name}.json`);
-
-// The index lists a month of files and ends with the newest. Fetch just its tail.
-async function newestGlotec(now: number) {
-  // Both requests share one limit.
-  const signal = AbortSignal.timeout(patience);
-  const list = `${noaa}/products/glotec/geojson_2d_urt.json`;
-  const index = await download("glotec", list, signal, { Range: "bytes=-400" });
-  const entry = /"(\/products\/glotec\/[\w/.]+)", "time_tag": "([\dT:-]+Z)"\}\]\s*$/.exec(
-    await index.text(),
-  );
-  const time = Date.parse(entry?.[2] ?? "");
-  // The product normally trails real time by about half an hour.
-  if (!entry || !(Math.abs(now - time) <= 90 * minute)) throw Error("Stale glotec");
-  const { body } = await download("glotec", noaa + entry[1], signal);
-  if (!body) throw Error("Invalid glotec");
-  return glotec(body, time);
-}
-
-// Throw one error naming every failure, after all the work has settled.
-function report(results: PromiseSettledResult<unknown>[]) {
-  const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
-  if (errors.length) throw new AggregateError(errors, errors.map((e) => e.message).join("; "));
-}
-
-type Snapshot = { flux?: Flux; f2?: F2 };
-
-// Flux and GloTEC carry their own timestamps and the browser fades them with age, so an earlier
-// value beats none. Regional readings are only good for minutes and are never reused.
-async function lastGood(time: number, kv: KVNamespace): Promise<Snapshot> {
-  // Six hours, in case the collector missed some time.
-  for (let i = 1; i <= 36; i++) {
-    const found = await kv.get<Snapshot>(`ion/${time - i * periods.ion * minute}`, "json");
-    if (!found) continue;
-    const { flux, f2 } = found;
-    return { flux, f2: f2 && time - f2.time <= 360 * minute ? f2 : undefined };
-  }
-  return {};
-}
-
-// One compact snapshot holds everything derived from ionospheric measurements.
-// Sources fail independently. A missing field tells the browser to do without it.
-async function collectIon(time: number, kv: KVNamespace) {
-  const results = await Promise.allSettled([
-    kc2g<Parameters<typeof fluxHistory>[0]>("essn").then((data) => ({ flux: fluxHistory(data) })),
-    newestGlotec(time).then((f2) => ({ f2 })),
-    kc2g<Parameters<typeof regions>[0]>("stations").then((rows) => ({
-      cells: regions(rows, time),
-      regions: layers(rows, time),
-    })),
-  ]);
-  const [flux, f2] = results;
-  const previous =
-    flux.status === "rejected" || f2.status === "rejected" ? await lastGood(time, kv) : {};
-  const snapshot = Object.assign(
-    { ...previous },
-    ...results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])),
-  );
-  if (Object.values(snapshot).some(Boolean))
-    await kv.put(`ion/${time}`, JSON.stringify({ time, ...snapshot }), {
-      metadata: { time },
-      expirationTtl: retention,
-    });
-  report(results);
-}
-
-// NOAA's table is required. Warnings, the live index and the last series only improve it.
-async function collectKp(table: Kp[], time: number, kv: KVNamespace) {
-  const stamp = (at: number) => `${new Date(at).toISOString().slice(0, 19)}Z`;
-  const range = `start=${stamp(time - 240 * minute)}&end=${stamp(time)}`;
-  const extras = await Promise.allSettled([
-    json<Alert[]>("alerts", `${noaa}/products/alerts.json`).then(warnings),
-    json<Hp30>("Hp30", `https://kp.gfz.de/app/json/?${range}&index=Hp30`).then(readings),
-    kv.get<Kp[]>("kp", "json").then((rows) => rows ?? []),
-  ]);
-  const [storms, live, previous] = extras.map((r) => (r.status === "fulfilled" ? r.value : []));
-  const rows = mergeKp(table, storms as Warning[], live as Reading[], time, previous as Kp[]);
-  await kv.put("kp", JSON.stringify(rows), { metadata: { time } });
-  report(extras);
-}
-
-// Measured and predicted F10.7 for the space weather panel. The model never sees them.
-async function collectFlux(time: number, kv: KVNamespace) {
-  const load = (path: string) => download(path, `${noaa}/${path}`);
-  const results = await Promise.allSettled([
-    load("json/f107_cm_flux.json").then(async (r) => ({ measured: noon(await r.json()) })),
-    load("text/3-day-solar-geomag-predictions.txt").then(async (r) => ({
-      near: daily(await r.text()),
-    })),
-    load("text/27-day-outlook.txt").then(async (r) => ({ far: monthly(await r.text()) })),
-  ]);
-  const fresh = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-  if (fresh.length) {
-    // Every value carries its date, so an old part cannot pass for a new one.
-    const previous = fresh.length < 3 ? await kv.get<FluxDays>("flux", "json") : {};
-    const days: FluxDays = Object.assign({ ...previous }, ...fresh);
-    await kv.put("flux", JSON.stringify(days), { metadata: { time } });
-  }
-  report(results);
-}
-
-async function collect(feed: (typeof feeds)[number], time: number, kv: KVNamespace) {
-  if (feed.name === "ion") return collectIon(time, kv);
-  if (feed.name === "flux") return collectFlux(time, kv);
-  const response = await download(feed.name, `${noaa}/${feed.path}`);
-  // Check the envelope here. Full grid validation runs in the browser.
-  const body = await response.arrayBuffer();
-  const sample = new TextDecoder().decode(feed.name === "aurora" ? body.slice(0, 512) : body);
-  if (!feed.min || !feed.marker || body.byteLength < feed.min || !sample.includes(feed.marker))
-    throw Error(`Invalid ${feed.name}`);
-  if (feed.name === "kp" || feed.name === "solar") {
-    // These replace the only copy, and a cut-off file would last until the next collection.
-    let series: Kp[];
-    try {
-      series = JSON.parse(sample);
-    } catch {
-      throw Error(`Invalid ${feed.name}`);
-    }
-    if (feed.name === "kp") return collectKp(series, time, kv);
-  }
-  const options = { metadata: { time } };
-  if (feed.name === "aurora" || feed.name === "drap") {
-    await kv.put(`${feed.name}/${time}`, body, { ...options, expirationTtl: retention });
-    if (feed.name === "aurora") return;
-  }
-  await kv.put(feed.name, body, options);
 }
 
 // Keep the edge cache independent of the zone's browser cache TTL.
@@ -234,26 +46,7 @@ async function pastDay(name: string, slot: number, step: number, kv: KVNamespace
 }
 
 export default {
-  async scheduled(event, env) {
-    const slot = Math.floor(event.scheduledTime / (5 * minute)) * 5;
-    const due = feeds.filter((feed) => (feed.name === "ion") === (event.cron === ionCron));
-    // Let every feed finish before reporting a failure. The runtime may cancel
-    // pending work once this handler rejects.
-    const results = await Promise.allSettled(
-      due.map(async (feed) => {
-        const late = slot % periods[feed.name];
-        const time = (slot - late) * minute;
-        if (late) {
-          const key = slotted(feed.name) ? `${feed.name}/${time}` : feed.name;
-          const existing = await env.WEATHER.getWithMetadata<{ time: number }>(key, "stream");
-          await existing.value?.cancel();
-          if (existing.metadata && existing.metadata.time >= time) return;
-        }
-        await collect(feed, slotted(feed.name) ? time : slot * minute, env.WEATHER);
-      }),
-    );
-    report(results);
-  },
+  scheduled: (event, env) => collectDue(event.cron, event.scheduledTime, env.WEATHER),
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const reports = /^\/api\/heard\/(\d{13})$/.exec(url.pathname);
@@ -271,7 +64,7 @@ export default {
     const step = periods[name] * minute;
     const slot = Number(stamp);
     const age = Date.now() - slot;
-    if (stamp && (slot % step !== 0 || age < 0 || age > (day ? 3600 : retention) * 1000))
+    if (stamp && (slot % step !== 0 || age < 0 || age > (day ? 3600 : archive * 3600) * 1000))
       return new Response(null, { status: 404 });
     const cached = await caches.default.match(request);
     if (cached) return forBrowser(cached, Boolean(stamp));

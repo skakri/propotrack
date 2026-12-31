@@ -70,7 +70,7 @@ Generated links use the URL fragment so station data stays out of HTTP requests.
 
 Click or tap a destination to compare ten band presets over 49 hourly samples centred on the current time. Amber through green indicates increasing model support. Hover or focus a cell for its UTC date, score and inputs. Select it to tune the map to that band and time. On mobile, scroll the chart horizontally. Arrow keys move between cells and Enter selects one.
 
-A separate Wasm worker shares the solar and Kp series across all hours. `/api/drap-day/<slot>` and `/api/ion-day/<slot>` each return all 24 past columns, because Worker requests are the scarcest quota on the Free plan. One request for both would exceed its CPU limit. Map and chart both look back up to two slots when one is missing. A chart centred on a shared past moment asks for its slots one by one. Future columns omit D-RAP.
+A separate Wasm worker shares the solar and Kp series across all hours. `/api/drap-day/<slot>` and `/api/ion-day/<slot>` each return all 24 past columns, which saves Worker requests. One request for both would exceed the CPU limit of the Free plan. An archive missing from the edge cache takes at least 24 KV reads, so with many open charts the reads can run out first. Map and chart both look back up to two slots when one is missing. A chart centred on a shared past moment asks for its slots one by one. Future columns use D-RAP only during a proton event.
 
 Zooming and panning keep the global raster visible while the worker calculates a rectangular patch for the viewport. The underlying ionospheric model still uses a 5° grid.
 
@@ -101,13 +101,27 @@ Measurements come from IndexedDB. The last ionosphere snapshot stands in for a m
 - **Cloudflare Workers Static Assets** serves the frontend. A TypeScript Worker handles only the weather API and a scheduled collector.
 - **Workers KV** stores shared NOAA inputs and derived Es estimates. No station coordinates, frequency selections or rendered maps are needed by the server.
 
+## Path support
+
+The model in `src/path.rs` tries up to eight hop counts from the shortest possible one and keeps the strongest. Each one scores
+
+```
+support = P(f / MUF) * (1 − S(loss, 30, 45)) * (1 − S(Kp, 4, 9) * (0.1 + 0.4 * S(|modip|, 45, 70)))
+```
+
+`S(x, a, b)` rises smoothly from 0 at `a` to 1 at `b`.
+
+- **MUF** is the lowest of the hops, from the CCIR maps of foF2 and M(3000)F2. `P` is the probability that the frequency is supported (ITU-R P.533-14).
+- **Loss** in dB adds 2 dB per ground bounce and the absorption at each crossing of the D layer, which is slanted and in sunlight. Its scale is `677.2 * (1 + 0.0037 * R12) / ((f + 1.2)^1.98 + 10.2)`, with the frequency dependence of IONCAP and VOACAP. A flare adds `(D-RAP / f)^1.5`. Both count for a vertical round trip, so one crossing takes half. The limits of 30 and 45 dB are this project's own.
+- **Storms** take 10% everywhere and up to 50% where a hop reflects at high modified dip latitude. Modified dip is not geomagnetic latitude: Riga has 59.5° against 54.8°.
+
 ## Numerical reference
 
 `tests/ft8yl.csv` contains 120 outputs from FT8YL commit `11c5003`, using Java PathMuf.Evaluator at 56.95° N, 24.1° E without D-RAP. Each row contains month, Unix milliseconds, MHz, east km, north km, support, MUF in MHz, loss in dB and hop count. The fixture uses F10.7 = 90 + 5 × month and Kp = month modulo 9. Native Rust and compiled Wasm tests compare all four outputs with absolute tolerance 0.000001. Agreement verifies the port, not real-world signal quality.
 
 ## Weather archive
 
-Run a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/) every five minutes. Fetch each due product once for all users. Store the source payload with its collection time and source validity metadata where available. Validate the response before replacing a good value. Stream large bodies and leave full grid parsing to Wasm. Measure scheduled CPU on Cloudflare, especially for OVATION.
+Run a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/) every five minutes. Fetch each due product once for all users. Store the source payload with its collection time and source validity metadata where available. Validate the response before replacing a good value. The collector checks only the size and a marker of large files and leaves parsing the grids to the browser. Measure scheduled CPU on Cloudflare, especially for OVATION.
 
 | Input                                                                                                    | Collection | KV keys               | Writes/day |
 | -------------------------------------------------------------------------------------------------------- | ---------- | --------------------- | ---------: |
@@ -150,7 +164,7 @@ The 18 beacons of the [NCDXF/IARU International Beacon Project](https://www.ncdx
 
 ### Chance of being heard
 
-The map opens in this view and assumes 100 W of FT8 until the visitor enters a power under **My station**. For a selected destination it estimates how often a typical multiband WSPR receiver there would decode the station at least once in ten minutes. Mode, antenna type, height and wire length are optional, and everything stays in `localStorage`. `web/chance.ts` holds the model. The switch on the map colours both the map and the 48-hour chart by path support or by this chance, from 0% to 55% and more. The render worker works the map out on a coarse grid, and per pixel where the number of hops changes, then puts it in the support channel of the finished raster. This takes about 0.3 seconds on a desktop with any renderer. The chart keeps the modelled path of every cell, so station changes only recolour it.
+The map opens in this view and assumes 100 W of FT8 until the visitor enters a power under **My station**. For a selected destination it estimates how often a typical multiband WSPR receiver there would decode the station at least once in ten minutes. Mode, antenna type, height and wire length are optional, and everything stays in `localStorage`. `web/chance.ts` holds the model. The switch on the map colours both the map and the 48-hour chart by path support or by this chance, from 0% to 55% and more. The chance is worked out for every pixel and takes the place of path support in the raster, on the GPU or from the path that Wasm keeps for each pixel. The chart keeps the modelled path of every cell, so station changes only recolour it.
 
 The estimate adds the transmitter power to a table by band and distance, then corrects it for modelled absorption and frequency over MUF, with straight lines between the fitted points. It treats real stations as scattered around that value by 20 dB, so it gives a chance, not a signal report. It was fitted to about 590,000 heard and unheard pairs of four-character squares, a random 35% of the 1.7 million used to score it. They come from 112 ten-minute slots at 03, 09, 15 and 21 UTC between 22 November and 21 December 2026.
 
@@ -158,7 +172,7 @@ Stations that hear nothing, or that nobody hears, leave no reports. Counting onl
 
 On receivers left out of the fit, it put a heard path above an unheard one with the same slot, band and similar distance in 75.5% of pairs. Band, distance and power alone reach 60.9%, the map score 64.4% and guessing 50%. Estimates up to 60% matched the share actually heard within 2 points. Above that they were too high, so the page only says "over 55%". At 1.5 times the MUF and above, each band was within 3 points.
 
-Above Kp 4 the chance falls on paths with a reflection point at high magnetic latitude, by up to 40% at Kp 9. This is the high-latitude part of the storm factor in path support. The fit had no storms, so the size is an assumption. In the storm of 23 and 24 December 2026, high-latitude paths were heard 33% to 51% as often as estimated in the three slots at Kp 5 and above, though quiet days ranged from 29% to 108%. Low latitudes lost nothing, so the flat 10% that path support takes everywhere is left out. With it the ranking got worse (52.0% against 53.2% without any factor). The high-latitude part alone made no difference that four slots can show (53.1%).
+Above Kp 4 the chance falls on paths with a reflection point at high modified dip latitude, by up to 40% at Kp 9. This is the high-latitude part of the storm factor in path support. The fit had no storms, so the size is an assumption. In the storm of 23 and 24 December 2026, high-latitude paths were heard 33% to 51% as often as estimated in the three slots at Kp 5 and above, though quiet days ranged from 29% to 108%. Low latitudes lost nothing, so the flat 10% that path support takes everywhere is left out. With it the ranking got worse (52.0% against 53.2% without any factor). The high-latitude part alone made no difference that four slots can show (53.1%).
 
 Three parts are unchecked. The other modes use the WSPR fit with the stronger signal they need: −21 dB for FT8, −17.5 for FT4, −15 for CW and +10 for SSB, against −29 for WSPR. CW and SSB also assume that someone is listening on the frequency. The antenna correction uses textbook figures against a half-wave wire 10 m up, because WSPR reports do not describe antennas. Flare absorption counts in full, because the fit saw no D-RAP data. The data cover one winter month.
 
@@ -184,7 +198,7 @@ The optional Es layer uses [GIRO](https://giro.uml.edu/didbase/RulesOfTheRoad.ht
 
 For a selected path, Rust finds the nearest sampled bin centre within 200 km of its great-circle midpoint. It rescales reference MUF by the ratio of secants of incidence at the shell, rejecting paths beyond the geometric horizon. Height, bin size, age and proximity cutoffs are modelling assumptions. Circles indicate sampled regions, with a minimum marker size for visibility. A white dot marks a centre usable as a single-hop midpoint. Tap it to select a destination at twice the distance along the same bearing, or use the Es path button to cycle through these destinations. The selected frequency can still exceed the estimated MUF. Sparse or missing data cannot establish that a band is closed. Es is independent of the F2 model and has no forecast. DIAS is used for manual spot checks only.
 
-Expose read-only same-origin endpoints for the two series and individual grid snapshots. Restrict requests to known products and recent UTC slots. Cache shared responses at the edge, tolerate [KV propagation delay](https://developers.cloudflare.com/kv/concepts/how-kv-works/), and fall back to a preceding valid slot. The browser asks for a slot only once it is three minutes old, and a missing one is an empty 204 answer. Fetch historical grids on demand after scrubbing settles. Avoid downloading an entire day of aurora on startup.
+Expose read-only same-origin endpoints for the three series (`kp`, `solar` and `flux`) and individual grid snapshots. Restrict requests to known products and recent UTC slots. Cache shared responses at the edge, tolerate [KV propagation delay](https://developers.cloudflare.com/kv/concepts/how-kv-works/), and fall back to a preceding valid slot. The browser asks for a slot only once it is three minutes old, and a missing one is an empty 204 answer. Fetch historical grids on demand after scrubbing settles. Avoid downloading an entire day of aurora on startup.
 
 ## Time semantics
 

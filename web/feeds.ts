@@ -1,7 +1,4 @@
 export const minute = 60000;
-export function solar(text: string, time: number) {
-  return solarSeries(text)(time);
-}
 export function solarSeries(text: string) {
   const rows: { "time-tag": string; "predicted_f10.7": number }[] = JSON.parse(text);
   if (!Array.isArray(rows)) throw Error("Invalid solar series");
@@ -12,9 +9,6 @@ export function solarSeries(text: string) {
   };
 }
 
-export function planetary(text: string, time: number) {
-  return kpSeries(text)(time);
-}
 export function kpSeries(text: string) {
   const rows: { time_tag: string; kp: number; observed: string; minutes?: number }[] =
     JSON.parse(text);

@@ -146,10 +146,10 @@ test("older snapshots stand in while the server has no new ones", async (t) => {
   assert.equal(found.es, undefined);
 });
 
-test("an open page asks for flux and the solar cycle once the server has collected them again", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now });
-  // As much of IndexedDB as idb-keyval uses.
-  const stored = new Map<string, unknown>();
+// As much of IndexedDB as idb-keyval uses. It opens the database once, so all tests share it.
+const stored = new Map<string, unknown>();
+function fakeDatabase(t: TestContext) {
+  stored.clear();
   const answer = (result?: unknown) => {
     const request: Record<string, unknown> = { result };
     queueMicrotask(() => ((request.onsuccess ?? request.oncomplete) as () => void)?.());
@@ -165,6 +165,32 @@ test("an open page asks for flux and the solar cycle once the server has collect
     value: { open: () => answer({ transaction: () => ({ objectStore }) }) },
   });
   t.after(() => Reflect.deleteProperty(globalThis, "indexedDB"));
+}
+
+test("a stored copy that does not reach the chosen time is not downloaded again", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now });
+  fakeDatabase(t);
+  const bodies: Record<string, unknown> = {
+    kp: [{ time_tag: "2026-12-21T12:00:00", kp: 2, observed: "predicted" }],
+    solar: [{ "time-tag": "2026-12", "predicted_f10.7": 118 }],
+  };
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    const name = url.replace("/api/", "");
+    if (!bodies[name]) return new Response(null, { status: 404 });
+    asked.push(name);
+    return new Response(JSON.stringify(bodies[name]), { headers: { "X-Collected": `${now}` } });
+  });
+  for (const days of [20, 21, 22])
+    assert.equal((await weather(now + days * 24 * hour, false, false, signal)).kp, undefined);
+  const present = await weather(now, false, false, signal);
+  assert.deepEqual([present.kp?.kp, present.flux], [2, 118]);
+  assert.deepEqual(asked.sort(), ["kp", "solar"]);
+});
+
+test("an open page asks for flux and the solar cycle once the server has collected them again", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now });
+  fakeDatabase(t);
   // The server collects flux every three hours and the solar cycle forecast at midnight.
   const midnight = Date.UTC(2026, 11, 22);
   const asked: [string, number][] = [];

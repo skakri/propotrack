@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { kpSeries, minute, planetary } from "../web/feeds.ts";
+import { kpSeries, minute } from "../web/feeds.ts";
 import { mergeKp, readings, warnings } from "../worker/kp.ts";
 
+const planetary = (text: string, time: number) => kpSeries(text)(time);
 const at = (stamp: string) => Date.parse(`2026-12-${stamp}Z`);
 const row = (stamp: string, kp: number, observed: string) => ({
   time_tag: `2026-12-${stamp}:00`,

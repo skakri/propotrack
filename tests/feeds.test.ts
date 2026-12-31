@@ -1,24 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { absorption, basis, held, minute, oval, planetary, saved, solar } from "../web/feeds.ts";
+import {
+  absorption,
+  basis,
+  held,
+  kpSeries,
+  minute,
+  oval,
+  saved,
+  solarSeries,
+} from "../web/feeds.ts";
 import { locator, station } from "../web/geo.ts";
 import { dimensions, spacing, viewport } from "../web/viewport.ts";
 
 const time = Date.UTC(2026, 11, 20, 6);
 test("Kp intervals use UTC and end at the next three-hour boundary", () => {
-  const series = JSON.stringify([
-    { time_tag: "2026-12-20T06:00:00", kp: 0, observed: "estimated" },
-    { time_tag: "2026-12-20T09:00:00", kp: 5, observed: "predicted" },
-  ]);
-  assert.equal(planetary(series, time - 1), undefined);
-  assert.equal(planetary(series, time)?.kp, 0);
-  assert.equal(planetary(series, time + 180 * minute)?.observed, "predicted");
-  assert.equal(planetary(series, time + 360 * minute), undefined);
+  const kp = kpSeries(
+    JSON.stringify([
+      { time_tag: "2026-12-20T06:00:00", kp: 0, observed: "estimated" },
+      { time_tag: "2026-12-20T09:00:00", kp: 5, observed: "predicted" },
+    ]),
+  );
+  assert.equal(kp(time - 1), undefined);
+  assert.equal(kp(time)?.kp, 0);
+  assert.equal(kp(time + 180 * minute)?.observed, "predicted");
+  assert.equal(kp(time + 360 * minute), undefined);
 });
 test("monthly flux never borrows a different month", () => {
-  const series = '[{"time-tag":"2026-12","predicted_f10.7":128.1}]';
-  assert.equal(solar(series, time), 128.1);
-  assert.equal(solar(series, Date.UTC(2027, 0)), undefined);
+  const solar = solarSeries('[{"time-tag":"2026-12","predicted_f10.7":128.1}]');
+  assert.equal(solar(time), 128.1);
+  assert.equal(solar(Date.UTC(2027, 0)), undefined);
 });
 test("D-RAP requires complete rows and a valid time within the previous hour", () => {
   const rows = Array.from({ length: 90 }, (_, i) => `${89 - 2 * i} | ${"1 ".repeat(90)}`);

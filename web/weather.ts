@@ -9,8 +9,6 @@ import {
   kpSeries,
   minute,
   oval,
-  planetary,
-  solar,
   solarSeries,
 } from "./feeds.ts";
 import { fluxOutlook, kpRows } from "./space.ts";
@@ -211,8 +209,8 @@ export async function weather(
   const now = Date.now();
   const last = newest(now, signal);
   const [predicted, kp, drap, forecast, latest, ion] = await Promise.all([
-    read("solar", time, solar, signal),
-    read("kp", time, planetary, signal),
+    read("solar", time, solarSeries, signal),
+    read("kp", time, kpSeries, signal),
     time <= now ? grid("drap", time, absorption, signal) : ahead(now, signal)(time),
     aurora ? grid("aurora", time, oval, signal) : undefined,
     last,
@@ -220,10 +218,10 @@ export async function weather(
   ]);
   const effective = effectiveFlux(latest?.flux, time);
   return {
-    flux: effective ?? predicted,
+    flux: effective ?? predicted?.(time),
     effective: effective !== undefined,
     collected: latest?.time,
-    kp,
+    kp: kp?.(time),
     drap,
     forecast,
     ion: usable(ion, time),

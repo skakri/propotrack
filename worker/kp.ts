@@ -1,7 +1,13 @@
 import { minute } from "./periods.ts";
 // Rows cover three hours unless `minutes` says otherwise. The browser prefers
-// measured rows and then takes the first that fits.
-export type Kp = { time_tag: string; kp: number; observed: string; minutes?: number };
+// measured rows and then takes the first that fits. Under a warning, `forecast` keeps NOAA's own value.
+export type Kp = {
+  time_tag: string;
+  kp: number;
+  observed: string;
+  minutes?: number;
+  forecast?: number;
+};
 export type Alert = { issue_datetime: string; message: string };
 export type Hp30 = { datetime: string[]; Hp30: number[] };
 export type Warning = { level: number; from: number; to: number };
@@ -38,26 +44,41 @@ export const readings = ({ datetime, Hp30 }: Hp30): Reading[] =>
 // NOAA's table holds measured values for finished intervals and its forecast for the rest of the
 // day, all marked "estimated". Put GFZ's half-hourly Hp30 in front where NOAA has not measured,
 // and raise the hours ahead to any storm warning. For some minutes around midnight UTC the table
-// has no row for the new day, so hours ahead that it leaves out keep their previous row. If GFZ
-// failed, `hp` is missing and the previous half hours count until they expire.
+// has no row for the new day, so hours ahead that it leaves out keep their previous forecast. If GFZ
+// failed, `hp` is missing and the previous half hours count until they expire. If the alerts failed,
+// `storms` is missing and the previous warnings stay. An empty list means that none is in force.
 export function mergeKp(
   table: Kp[],
-  storms: Warning[],
+  storms: Warning[] | undefined,
   hp: Reading[] | undefined,
   now: number,
   previous: Kp[] = [],
 ): Kp[] {
-  const rows = table.map((row) => {
+  const listed = new Set(table.map(({ time_tag }) => time_tag));
+  const kept = previous
+    .filter(
+      ({ time_tag, observed }) =>
+        observed !== "Hp30" && !listed.has(time_tag) && utc(time_tag) + 180 * minute > now,
+    )
+    .map(({ forecast, ...row }) => ({ ...row, kp: forecast ?? row.kp }));
+  const warned = new Map(
+    previous
+      .filter(({ observed }) => observed === "warning")
+      .map(({ time_tag, kp }) => [time_tag, kp]),
+  );
+  const rows = [...table, ...kept].map((row) => {
     const start = utc(row.time_tag);
     const end = start + 180 * minute;
     if (row.observed === "observed" || end <= now) return row;
     // ponytail: a warning for part of an interval raises all of it. Split rows if that misleads.
-    const level = Math.max(
-      ...storms.filter(({ from, to }) => from < end && to > start).map((storm) => storm.level),
-      0,
-    );
+    const level = storms
+      ? Math.max(
+          ...storms.filter(({ from, to }) => from < end && to > start).map((storm) => storm.level),
+          0,
+        )
+      : (warned.get(row.time_tag) ?? 0);
     return level > row.kp
-      ? { ...row, kp: level, observed: "warning" }
+      ? { ...row, kp: level, observed: "warning", forecast: row.kp }
       : { ...row, observed: "predicted" };
   });
   const measured = (time: number) =>
@@ -87,10 +108,5 @@ export function mergeKp(
       const before = all[1]?.time === time - 30 * minute ? all[1].kp : 0;
       return [{ time_tag, kp: Math.max(kp, before), observed: "Hp30", minutes: 90 }];
     });
-  const listed = new Set(table.map(({ time_tag }) => time_tag));
-  const kept = previous.filter(
-    ({ time_tag, observed }) =>
-      observed !== "Hp30" && !listed.has(time_tag) && utc(time_tag) + 180 * minute > now,
-  );
-  return [...live, ...rows, ...kept];
+  return [...live, ...rows];
 }

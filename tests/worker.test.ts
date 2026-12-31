@@ -92,6 +92,12 @@ const near = {
   ],
 };
 
+const solar = (flux: unknown) =>
+  Array.from({ length: 24 }, (_, i) => ({
+    "time-tag": new Date(Date.UTC(2026, 6 + i)).toISOString().slice(0, 7),
+    "predicted_f10.7": flux,
+  }));
+
 // Every source works except GloTEC.
 function upstream(url: string) {
   if (url.endsWith("essn.json"))
@@ -115,8 +121,7 @@ function upstream(url: string) {
         600,
       ),
     );
-  if (url.includes("solar-cycle"))
-    return new Response(JSON.stringify([{ "predicted_f10.7": 120 }]).padEnd(600));
+  if (url.includes("solar-cycle")) return new Response(JSON.stringify(solar(120)).padEnd(600));
   if (url.includes("f107"))
     return Response.json([
       { time_tag: "2026-12-19T20:00:00", flux: 84, reporting_schedule: "Noon" },
@@ -155,10 +160,15 @@ test("cold start fills all feeds and later ticks respect the KV budget", async (
 });
 
 test("a day of collecting stays within 1,000 KV writes", async (t) => {
-  t.mock.method(globalThis, "fetch", async (url: string) => upstream(url));
+  let time = december(20);
+  t.mock.method(globalThis, "fetch", async (url: string) =>
+    url.endsWith("essn.json")
+      ? Response.json({ "24h": [{ time: time / 1000 - 600, ssn: 24.6 }] })
+      : upstream(url),
+  );
   const kv = fakeKv();
   for (let i = 0; i < 288; i++) {
-    const time = december(20) + i * 300000;
+    time = december(20) + i * 300000;
     await scheduled(main, time, kv.env);
     // GloTEC is down, which costs no extra write.
     await scheduled(ion, time + 60000, kv.env).catch(() => {});
@@ -251,6 +261,50 @@ test("the ionosphere snapshot keeps the sources that worked", async (t) => {
   );
   await assert.rejects(scheduled(ion, time, kv.env), /glotec 503.*stations 503/);
   assert.deepEqual(kv.json(`ion/${time}`), { time, flux: [[time / 1000, 90.3]] });
+});
+
+test("a solar cycle with unusable values does not replace the last good one", async (t) => {
+  for (const [name, series] of [
+    ["text for numbers", solar("110")],
+    ["no month names", solar(110).map((row) => ({ ...row, "time-tag": "soon" }))],
+    ["ends before today", solar(110).slice(0, 5)],
+    ["not a list", { "predicted_f10.7": 110 }],
+  ] as const) {
+    const good = JSON.stringify(solar(120));
+    const kv = fakeKv({ solar: good });
+    const fetch = t.mock.method(globalThis, "fetch", async (url: string) =>
+      url.includes("solar-cycle")
+        ? new Response(JSON.stringify(series).padEnd(600))
+        : upstream(url),
+    );
+    await assert.rejects(scheduled(main, december(20, 6), kv.env), /Invalid solar/, name);
+    assert.deepEqual(kv.json("solar"), JSON.parse(good));
+    fetch.mock.restore();
+  }
+});
+
+test("an older effective flux does not replace a newer one", async (t) => {
+  const slot = december(20, 6);
+  const minute = 60000;
+  const seconds = (age: number) => (slot - age * minute) / 1000;
+  const run = async (age: number, before: number) => {
+    const time = slot - 10 * minute;
+    const flux = [[seconds(before), 123]];
+    const kv = fakeKv({ [`ion/${time}`]: { time, flux } });
+    const fetch = t.mock.method(globalThis, "fetch", async (url: string) =>
+      url.endsWith("essn.json")
+        ? Response.json({ "24h": [{ time: seconds(age), ssn: 24.2 }] })
+        : new Response(null, { status: 503 }),
+    );
+    await scheduled(ion, slot, kv.env).catch(() => {});
+    fetch.mock.restore();
+    return kv.json(`ion/${slot}`);
+  };
+  // The kept value counts as saved, since nothing new came in.
+  const time = slot;
+  const kept = { time, measured: slot - 10 * minute, flux: [[seconds(20), 123]] };
+  assert.deepEqual(await run(300, 20), kept);
+  assert.deepEqual(await run(10, 20), { time, flux: [[seconds(10), 81.9]] });
 });
 
 test("both GloTEC requests share one time limit", async (t) => {

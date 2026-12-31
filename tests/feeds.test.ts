@@ -24,6 +24,13 @@ test("monthly flux never borrows a different month", () => {
   const solar = solarSeries('[{"time-tag":"2026-12","predicted_f10.7":128.1}]');
   assert.equal(solar(time), 128.1);
   assert.equal(solar(Date.UTC(2027, 0)), undefined);
+  // Text would pass for a number until the year chart formats it.
+  const mixed = [
+    { "time-tag": "2026-12", "predicted_f10.7": "110" },
+    { "time-tag": "2027-01", "predicted_f10.7": 108 },
+  ];
+  const some = solarSeries(JSON.stringify(mixed));
+  assert.deepEqual([some(time), some(Date.UTC(2027, 0))], [undefined, 108]);
   // A stored copy only gives way to a series with something in it.
   assert.throws(() => solarSeries('[null,{"time-tag":"2026-12","predicted_f10.7":null}]'));
 });

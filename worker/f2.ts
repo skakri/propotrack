@@ -1,13 +1,25 @@
+import { minute } from "./periods.ts";
+
 // Inputs that adjust the monthly F2 climatology towards current conditions.
 export type Flux = [seconds: number, sfi: number][];
 
 // KC2G fits an effective sunspot number to ionosonde data every 15 minutes. Keep one value per hour.
 // Convert it with the curve that ion.rs inverts. KC2G's own `sfi` uses a tenth of its square term.
-export function fluxHistory(data: { "24h": { time: number; ssn: number }[] }): Flux {
+export function fluxHistory(data: { "24h": { time: number; ssn: number }[] }, now: number): Flux {
   const rows = data["24h"];
+  // Seconds in ascending order. Milliseconds would lie far ahead.
+  const latest = (now + 15 * minute) / 1000;
   if (
     !rows?.length ||
-    !rows.every(({ time, ssn }) => Number.isFinite(time) && ssn >= -30 && ssn <= 350)
+    !rows.every(
+      ({ time, ssn }, i) =>
+        Number.isFinite(time) &&
+        time > (rows[i - 1]?.time ?? -1) &&
+        time <= latest &&
+        Number.isFinite(ssn) &&
+        ssn >= -30 &&
+        ssn <= 350,
+    )
   )
     throw Error("Invalid essn");
   return rows

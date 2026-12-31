@@ -9,19 +9,34 @@ const time = Date.UTC(2026, 11, 20, 12);
 const hour = 60 * minute;
 test("effective flux history is thinned to hourly values ending with the newest", () => {
   const rows = Array.from({ length: 9 }, (_, i) => ({ time: i * 900, ssn: i / 8 }));
-  assert.deepEqual(fluxHistory({ "24h": rows }), [
+  assert.deepEqual(fluxHistory({ "24h": rows }, 7200 * 1000), [
     [0, 63.8],
     [3600, 64.1],
     [7200, 64.5],
   ]);
   // The model turns flux back into sunspot number with the same curve. KC2G's own sfi does not.
-  const [[, flux]] = fluxHistory({ "24h": [{ time: 0, ssn: 100 }] });
+  const [[, flux]] = fluxHistory({ "24h": [{ time: 0, ssn: 100 }] }, 0);
   assert.equal(
     Math.round((Math.sqrt(0.728 ** 2 + 0.00356 * (flux - 63.75)) - 0.728) / 0.00178),
     100,
   );
-  assert.throws(() => fluxHistory({ "24h": [] }), /Invalid/);
-  assert.throws(() => fluxHistory({ "24h": [{ time: 0, ssn: 900 }] }), /Invalid/);
+  const row = (time: unknown, ssn: unknown) => ({ time, ssn }) as { time: number; ssn: number };
+  const now = 1.8e12;
+  const newest = now / 1000;
+  assert.equal(fluxHistory({ "24h": [row(newest + 600, 100)] }, now).length, 1);
+  for (const bad of [
+    [],
+    [row(newest, 900)],
+    // Null counts as 0 in a comparison, which would make up a flux of 63.8.
+    [row(newest, null)],
+    [row(newest, "100")],
+    [row(`${newest}`, 100)],
+    // Milliseconds, a clock that is ahead, and rows out of order.
+    [row(now, 100)],
+    [row(newest + 3600, 100)],
+    [row(newest, 100), row(newest - 900, 100)],
+  ])
+    assert.throws(() => fluxHistory({ "24h": bad }, now), /Invalid/, JSON.stringify(bad));
 });
 test("effective flux covers its history and persists for three days", () => {
   const flux: [number, number][] = [

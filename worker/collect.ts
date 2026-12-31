@@ -1,6 +1,6 @@
 import { layers, regions } from "./es.ts";
 import { type F2, type Flux, fluxHistory, glotec } from "./f2.ts";
-import { daily, type FluxDays, monthly, noon } from "./flux.ts";
+import { daily, type FluxDays, monthly, noon, solarMonths } from "./flux.ts";
 import { type Alert, type Hp30, type Kp, mergeKp, readings, warnings } from "./kp.ts";
 import { archive, type Feed, fluxLife, minute, periods } from "./periods.ts";
 
@@ -105,21 +105,25 @@ async function lastGood(time: number, kv: KVNamespace): Promise<Partial<Snapshot
 // Sources fail independently. A missing field tells the browser to do without it.
 async function collectIon(time: number, kv: KVNamespace) {
   const results = await Promise.allSettled([
-    kc2g<Parameters<typeof fluxHistory>[0]>("essn").then((data) => ({ flux: fluxHistory(data) })),
+    kc2g<Parameters<typeof fluxHistory>[0]>("essn").then((data) => fluxHistory(data, time)),
     newestGlotec(time).then((f2) => ({ f2 })),
     kc2g<Parameters<typeof regions>[0]>("stations").then((rows) => ({
       cells: regions(rows, time),
       regions: layers(rows, time),
     })),
   ]);
-  const [flux, f2, stations] = [
+  const [fetched, f2, stations] = [
     fulfilled(results[0]),
     fulfilled(results[1]),
     fulfilled(results[2]),
   ];
-  const { measured, ...previous } = flux && f2 ? {} : await lastGood(time, kv);
-  const snapshot = { ...previous, ...flux, ...f2, ...stations };
-  const fitted = (snapshot.flux?.at(-1)?.[0] ?? 0) * 1000;
+  const newest = (flux: Flux | undefined) => (flux?.at(-1)?.[0] ?? 0) * 1000;
+  // KC2G fits every 15 minutes. It may answer with an older fit than the last snapshot holds.
+  const current = time - newest(fetched) <= 30 * minute;
+  const { measured, ...previous } = current && f2 ? {} : await lastGood(time, kv);
+  const flux = newest(fetched) >= newest(previous.flux) ? fetched : undefined;
+  const snapshot = { ...previous, ...(flux && { flux }), ...f2, ...stations };
+  const fitted = newest(snapshot.flux);
   // GloTEC checks its own age. A source may also answer with nothing or with old data.
   const fresh =
     f2 ||
@@ -145,7 +149,7 @@ async function collectKp(table: Kp[], time: number, kv: KVNamespace) {
     json<Hp30>("Hp30", `https://kp.gfz.de/app/json/?${range}&index=Hp30`).then(readings),
     kv.get<Kp[]>("kp", "json").then((rows) => rows ?? []),
   ]);
-  const rows = mergeKp(table, fulfilled(storms) ?? [], fulfilled(live), time, fulfilled(previous));
+  const rows = mergeKp(table, fulfilled(storms), fulfilled(live), time, fulfilled(previous));
   await kv.put("kp", JSON.stringify(rows), { metadata: { time } });
   report([storms, live, previous]);
 }
@@ -188,6 +192,10 @@ async function collect(feed: (typeof feeds)[number], time: number, kv: KVNamespa
       throw Error(`Invalid ${feed.name}`);
     }
     if (feed.name === "kp") return collectKp(series, time, kv);
+    // The year chart needs a year of it.
+    const months = solarMonths(series);
+    const month = new Date(time).toISOString().slice(0, 7);
+    if (!months.has(month) || months.size < 12) throw Error("Invalid solar");
   }
   const options = { metadata: { time } };
   if (feed.name === "aurora" || feed.name === "drap") {

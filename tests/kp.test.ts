@@ -173,7 +173,7 @@ test("hours that NOAA leaves out for a while keep the previous forecast", () => 
     live,
     at("24T23:45"),
   );
-  const rows = mergeKp([row("24T18:00", 3.33, "observed"), later], [], [], now, before);
+  const rows = mergeKp([row("24T18:00", 3.33, "observed"), later], warned, [], now, before);
   const text = JSON.stringify(rows);
   assert.deepEqual([planetary(text, at("25T01:00"))?.kp], [2.33]);
   assert.deepEqual(
@@ -184,6 +184,36 @@ test("hours that NOAA leaves out for a while keep the previous forecast", () => 
   assert.equal(planetary(text, at("26T01:00"))?.kp, 4.33);
   assert.equal(planetary(text, at("24T21:10")), undefined);
   assert.equal(rows.length, 4);
+});
+
+test("warnings also cover the hours that NOAA leaves out", () => {
+  const warned = (level: number) => [{ level, from: at("25T03:00"), to: at("25T06:00") }];
+  const day = [row("25T00:00", 2, "estimated"), row("25T03:00", 2, "estimated")];
+  const gap = [row("24T18:00", 3, "observed"), row("26T00:00", 2, "predicted")];
+  type Storms = Parameters<typeof mergeKp>[1];
+  const night = (...storms: Storms[]) => {
+    let rows = mergeKp([...day, ...gap], storms[0], [], at("24T23:45"));
+    storms.slice(1).forEach((storm, i) => {
+      rows = mergeKp(gap, storm, [], at("25T00:00") + i * 15 * minute, rows);
+    });
+    const found = planetary(JSON.stringify(rows), at("25T04:00"));
+    return [found?.kp, found?.observed];
+  };
+  // New, raised, lowered and cancelled. Then the feed fails, which cancels nothing.
+  assert.deepEqual(night([], warned(6)), [6, "warning"]);
+  assert.deepEqual(night(warned(5), warned(6)), [6, "warning"]);
+  assert.deepEqual(night(warned(6), warned(5)), [5, "warning"]);
+  assert.deepEqual(night(warned(6), []), [2, "predicted"]);
+  assert.deepEqual(night(warned(6), undefined, undefined), [6, "warning"]);
+  assert.deepEqual(night(warned(6), undefined, []), [2, "predicted"]);
+  // The same while the table lists the hours, until NOAA has measured them.
+  const listed = (kp: number, observed: string) => {
+    const before = mergeKp([...day, ...gap], warned(6), [], at("24T23:45"));
+    const table = [row("25T03:00", kp, observed)];
+    const rows = mergeKp(table, undefined, [], at("25T05:00"), before);
+    return planetary(JSON.stringify(rows), at("25T04:00"))?.kp;
+  };
+  assert.deepEqual([listed(3, "estimated"), listed(4, "observed")], [6, 4]);
 });
 
 test("the last half hours outlive a failed download until they expire", () => {

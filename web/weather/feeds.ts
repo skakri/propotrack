@@ -1,10 +1,9 @@
+import { solarMonths } from "../../worker/flux.ts";
 import { fluxLife as hours } from "../../worker/periods.ts";
 import { date, minute, utc } from "../shared/time.ts";
 
 export function solarSeries(text: string) {
-  const all: ({ "time-tag": string; "predicted_f10.7": number } | null)[] = JSON.parse(text);
-  const months = new Map(all.map((row) => [row?.["time-tag"], row?.["predicted_f10.7"] ?? 0]));
-  for (const [month, flux] of months) if (!(flux >= 60 && flux <= 400)) months.delete(month);
+  const months = solarMonths(JSON.parse(text));
   if (!months.size) throw Error("Invalid solar series");
   return (time: number) => months.get(new Date(time).toISOString().slice(0, 7));
 }

@@ -1,5 +1,19 @@
 // Solar flux at 10.7 cm, once a day: [time or start of the UTC day, flux].
 type Day = [time: number, flux: number];
+
+// NOAA's monthly forecast of the solar cycle: the smoothed flux by month, such as "2026-12". Leaves
+// out rows that it cannot use. The Worker and the browser both read it.
+export function solarMonths(rows: unknown) {
+  const months = new Map<string, number>();
+  if (!Array.isArray(rows)) return months;
+  for (const row of rows) {
+    const [month, flux] = [row?.["time-tag"], row?.["predicted_f10.7"]];
+    if (typeof month === "string" && /^\d{4}-(0\d|1[0-2])$/.test(month) && typeof flux === "number")
+      if (flux >= 60 && flux <= 400) months.set(month, flux);
+  }
+  return months;
+}
+
 type Forecast = { issued: number; rows: Day[] };
 export type FluxDays = { measured?: Day[]; near?: Forecast; far?: Forecast };
 type Reading = { time_tag: string; flux: number; reporting_schedule: string };

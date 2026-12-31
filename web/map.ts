@@ -5,7 +5,22 @@ import { store } from "./store";
 import type { Frame, Point } from "./types";
 import { spacing, viewport } from "./viewport";
 
-const data = fetch("/map_outlines.bin").then((r) => r.arrayBuffer());
+// A failed download is tried again with the next station. Until then the map has no coastlines.
+let coastline: Promise<ArrayBuffer | undefined> | undefined;
+function load() {
+  coastline ??= fetch("/map_outlines.bin")
+    .then((response) => {
+      if (!response.ok) throw Error(`Coastlines ${response.status}`);
+      return response.arrayBuffer();
+    })
+    .catch((error) => {
+      console.warn(error);
+      coastline = undefined;
+      return undefined;
+    });
+  return coastline;
+}
+void load();
 function context(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw Error("Canvas unavailable");
@@ -22,6 +37,9 @@ export function chart(
   const raster = document.createElement("canvas");
   const detail = document.createElement("canvas");
   let patch: Frame["view"];
+  // The last frame, and the last one of the whole map.
+  let last: Frame | undefined;
+  let whole: Frame | undefined;
   function visible() {
     return viewport(canvas.clientWidth, canvas.clientHeight, dx, dy, radius);
   }
@@ -254,6 +272,16 @@ export function chart(
     ctx.stroke();
   }
 
+  function fill(target: HTMLCanvasElement, frame: Frame, support: boolean, night: boolean) {
+    const { size, pixels } = frame;
+    target.width = size;
+    target.height = pixels.length / (size * 4);
+    const bitmap = context(target);
+    const image = bitmap.createImageData(size, target.height);
+    tint(pixels, image.data, support, night);
+    bitmap.putImageData(image, 0, 0);
+  }
+
   function paint(frame: Frame, support: boolean, night: boolean, showRings: boolean) {
     rings = showRings;
     markers =
@@ -264,15 +292,12 @@ export function chart(
         const endpoint = hop > 0 && hop <= frame.esMaxHop ? [2 * x, 2 * y] : undefined;
         return { x: x / rim, y: -y / rim, muf: cell.muf, active: cell.muf >= frame.mhz, endpoint };
       }) ?? [];
-    const { size, pixels } = frame;
     patch = frame.view;
-    const target = patch ? detail : raster;
-    target.width = size;
-    target.height = pixels.length / (size * 4);
-    const bitmap = context(target);
-    const image = bitmap.createImageData(size, target.height);
-    tint(pixels, image.data, support, night);
-    bitmap.putImageData(image, 0, 0);
+    if (!patch) whole = frame;
+    // The same frame again means that a layer was switched, which also changes the map around it.
+    else if (frame === last && whole) fill(raster, whole, support, night);
+    last = frame;
+    fill(patch ? detail : raster, frame, support, night);
     draw();
     return reachable().length;
   }
@@ -503,13 +528,15 @@ export function chart(
       selected = destination;
       raster.width = 0;
       patch = undefined;
+      whole = undefined;
       stop();
       // Keep the zoom, unless that could hide the destination of a link.
       if (destination) zoom = 1;
       dx = dy = 0;
       // The first job asks for the visible part before anything is drawn.
       radius = fit() * zoom;
-      paths = outlines(await data, p);
+      const data = await load();
+      paths = data ? outlines(data, p) : [];
       draw();
       refine();
     },

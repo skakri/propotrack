@@ -27,7 +27,9 @@ const api = {
     regions: [{ lat: 55, lon: 20, fo: 5, m: 3 }],
     cells: [],
   }),
+  flux: () => ({ measured: [[Date.now() - 3 * hour, 111]] }),
 };
+let failing = false;
 // What the server does to a request for the page itself.
 let page = (body) => body;
 let release = (body) => body;
@@ -37,7 +39,7 @@ const server = createServer(async (request, response) => {
   const { pathname } = new URL(request.url, "http://localhost");
   const [, name, slot] = /^\/api\/(\w+)\/?(\d*)$/.exec(pathname) ?? [];
   if (name) {
-    if (!api[name]) return response.writeHead(404).end();
+    if (!api[name] || failing) return response.writeHead(404).end();
     return response
       .writeHead(200, { "X-Collected": slot || String(Date.now()) })
       .end(JSON.stringify(api[name](slot)));
@@ -161,6 +163,30 @@ try {
   assert.ok(Date.now() - start < 6000);
   await status("CCIR");
   assert.deepEqual(errors, []);
+
+  // After an outage everything that is missing is asked for at once, also for a fixed time.
+  failing = true;
+  const time = new Date(Math.floor(Date.now() / hour) * hour - hour).toISOString();
+  for (const link of ["", `&time=${time}`]) {
+    const outage = await browser.newContext({ serviceWorkers: "block" });
+    const page = await outage.newPage();
+    await page.goto(`${url}#grid=KO26&band=40m${link}`);
+    const shows = (id, value) =>
+      page.waitForFunction(
+        ([id, value]) => document.getElementById(id).textContent === value,
+        [id, value],
+        { timeout: 15000 },
+      );
+    await shows("modelFluxSource", "Assumed");
+    await outage.setOffline(true);
+    failing = false;
+    await outage.setOffline(false);
+    await shows("modelFluxSource", "Effective");
+    await shows("kp", "2.00");
+    if (!link) await shows("flux", "111");
+    await outage.close();
+    failing = true;
+  }
   console.log("offline ok");
 } finally {
   await browser.close();

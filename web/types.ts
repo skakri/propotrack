@@ -5,6 +5,8 @@ export type Point = { lat: number; lon: number };
 export type Job = Point & {
   id: number;
   time: number;
+  // How often the connection came back. A new number downloads the weather again.
+  reconnects: number;
   mhz: number;
   aurora: boolean;
   es: boolean;

@@ -105,6 +105,8 @@ function updatePanel(unfold = false) {
   showDestination();
   void refreshHeard();
   map.hold(() => panel.show(home, pick, now, pinned, unfold));
+  // The chart may have new cells.
+  panel.mark(nearest(mhz)[1], offset.valueAsNumber / 60);
 }
 const map = chart(
   el("map"),
@@ -124,10 +126,7 @@ const panel = forecast(
     timeline();
   },
   () => leave(),
-  () => {
-    updatePanel();
-    panel.mark(nearest(mhz)[1], offset.valueAsNumber / 60);
-  },
+  () => updatePanel(),
 );
 function leave() {
   pick = undefined;
@@ -136,6 +135,10 @@ function leave() {
   updatePanel(true);
   request();
 }
+// Set when the worker's file is gone, most likely replaced by a release.
+let unusable = false;
+// Weather that could not be downloaded is asked for again after each reconnection.
+let reconnects = 0;
 // Whether a job is due without waiting.
 let urgent = false;
 // The part of the map in the last job, unless another job is due.
@@ -150,8 +153,12 @@ function request(moving = false, wait = moving) {
   urgent = false;
   id++;
   clearTimeout(timer);
-  esPath.disabled = true;
   if (waitingForLocation) return;
+  if (unusable) {
+    loading(false);
+    text("status", "The map could not load. Reload the page.");
+    return;
+  }
   text("status", "Calculating…");
   if (!moving) el("path").hidden = true;
   panel.mark(nearest(mhz)[1], offset.valueAsNumber / 60);
@@ -163,6 +170,7 @@ function request(moving = false, wait = moving) {
     sent = part();
     const job: Job = {
       ...home,
+      reconnects,
       id,
       mhz,
       time,
@@ -352,7 +360,6 @@ function repaint() {
     input("rings").checked,
   );
   esPath.hidden = !count || !input("es").checked;
-  esPath.disabled = frame.id !== id;
   esPath.textContent = count > 1 ? `Cycle Es paths (${count})` : "Show Es path";
 }
 
@@ -457,10 +464,16 @@ function showBasis() {
 window.addEventListener("offline", showBasis);
 window.addEventListener("online", () => {
   showBasis();
-  refreshLive();
+  retry = 0;
+  reconnects++;
+  if (pinned) request();
+  else refreshLive();
 });
 
-worker.onerror = () => {
+worker.onerror = (event) => {
+  // Errors inside the worker arrive as an ErrorEvent, a file that did not load as a plain Event.
+  unusable = !(event instanceof ErrorEvent);
+  if (unusable) return request();
   loading(false);
   text("status", "Model failed to load");
 };
@@ -573,6 +586,11 @@ suggest(input("coords"), el("coordsPlaces"), ({ label, grid }) => {
 });
 
 let locating = 0;
+// What is typed counts, also when the location arrives later.
+input("coords").addEventListener("input", () => {
+  locating++;
+  text("locationHint", "Location stays in your browser.");
+});
 function locate(auto: boolean) {
   const token = ++locating;
   const fail = () => {
@@ -621,7 +639,10 @@ el("settings").onsubmit = (e) => {
   locationDialog.close();
 };
 
-el("locate").onclick = () => locate(false);
+el("locate").onclick = () => {
+  text("locationHint", "Locating…");
+  locate(false);
+};
 // A later answer to the location question still moves the map.
 el("demo").onclick = () => center(demo, "Riga (demo)", destination);
 el("station").onclick = () => {

@@ -64,6 +64,8 @@ async function drawGpu(renderer: Accelerator, input: RasterInput) {
     report(`${renderer.name} failed during rendering. Using Wasm until reload.`);
     renderer.close();
     gpu = undefined;
+    // Its drawings have no paths to colour the chance of being heard from.
+    rasters.clear();
   } finally {
     clearTimeout(timer);
   }
@@ -100,7 +102,7 @@ async function drawWasm(
 
 async function render(job: Job, signal: AbortSignal) {
   const { time, lat, lon, mhz, pick, id } = job;
-  const key = [lat, lon, time, job.aurora].join("/");
+  const key = [lat, lon, time, job.aurora, job.reconnects].join("/");
   // Switching Sporadic E on asks again for reports that are missing.
   if (job.es && !withEs && !conditions?.es && time <= Date.now()) previous = undefined;
   withEs = job.es;
@@ -123,6 +125,10 @@ async function render(job: Job, signal: AbortSignal) {
     });
     rasters.clear();
     previous = key;
+  } else {
+    // A request for a time left before its weather arrived would be old by the next visit.
+    incoming?.abort.abort();
+    incoming = undefined;
   }
 
   const { flux, effective, collected, kp, drap, forecast, ion } = conditions;

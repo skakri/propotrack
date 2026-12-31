@@ -188,6 +188,9 @@ const kpSources: Record<string, string> = {
 };
 let stored: Promise<Space> = Promise.resolve({});
 let loaded = 0;
+window.addEventListener("online", () => {
+  loaded = 0;
+});
 let newest: Frame;
 // What the frame says about the weather, then the measurements and forecasts behind it.
 export async function showWeather(data: Frame, time: number) {

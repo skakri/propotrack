@@ -110,6 +110,31 @@ try {
       await worker.evaluate(() => globalThis.testDevice.destroy());
       await page.click("#home");
       await ready();
+      // What the graphics chip drew cannot be coloured by the chance any more.
+      const brightest = () =>
+        page.evaluate(() => {
+          const map = document.querySelector("#map");
+          const middle = [map.width / 2 - 40, map.height / 2 - 40, 80, 80];
+          const { data } = map.getContext("2d").getImageData(...middle);
+          let green = 0;
+          for (let i = 0; i < data.length; i += 4) if (data[i + 1] - data[i] > 60) green++;
+          return green;
+        });
+      await page.evaluate(() => {
+        for (const [id, value] of Object.entries({ txMode: "SSB", watts: "0.001" })) {
+          const field = document.querySelector(`#${id}`);
+          field.value = value;
+          field.dispatchEvent(new Event("input"));
+        }
+      });
+      await page.click("#b30");
+      await ready();
+      assert.ok((await brightest()) > 100);
+      await page.click("#byChance");
+      await ready();
+      assert.ok((await brightest()) < 100);
+      await page.click("#bySupport");
+      await ready();
     }
     await page.click("#b15");
     await ready();

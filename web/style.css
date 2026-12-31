@@ -1049,6 +1049,8 @@ label:has(#coords) {
     padding: 48px 0 0 calc(100% - var(--side));
     overflow: hidden auto;
     overscroll-behavior: contain;
+    /* The focused control stays clear of the header. */
+    scroll-padding-top: 52px;
   }
   header {
     position: fixed;

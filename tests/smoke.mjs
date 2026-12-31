@@ -250,7 +250,7 @@ try {
   for (let i = 0; i < 8; i++) await typed.click("#plus");
   await enter("fn31");
   await typed.waitForSelector("#path:visible");
-  assert.match(await typed.innerText("#path"), /^FN31\w\w, 6[5-9]\d\d km/);
+  assert.match(await typed.innerText("#path"), /^FN31\w\w, 6[5-9]\d\d km, 30\d°/);
   assert.equal(await typed.inputValue("#to"), "FN31");
   await typed.waitForFunction(() => document.querySelector("#to").offsetWidth === 0);
   assert.ok(await typed.isVisible("#forecast"));
@@ -272,6 +272,8 @@ try {
   assert.match(await typed.innerText("#path"), /^FN31/);
   await enter("-33.9, 151.2");
   await typed.waitForFunction(() => /^QF56/.test(document.querySelector("#path").textContent));
+  // The chart still marks the tuned band and hour for the next point.
+  assert.equal(await typed.locator('#matrix [aria-current="true"]').count(), 1);
   await typed.click("#target");
   await typed.fill("#to", "");
   assert.ok(await typed.isHidden("#path"));
@@ -603,6 +605,10 @@ try {
   assert.match(await live.innerText("#heardStatus"), /^Too few reports, /);
   assert.equal(asked, 1);
   await live.close();
+  const wrong = await browser.newPage();
+  await wrong.goto(`${url}#grid=KO26&freq=99`);
+  assert.ok(await wrong.isVisible("#invalid"));
+  await wrong.close();
   // A selected path compares the estimate with the same reports, even with the layer off.
   const proof = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await proof.route("**/api/heard/*", (route) =>
@@ -698,6 +704,11 @@ try {
   await complete();
   assert.equal(await keys.locator("#before").count(), 0);
   assert.ok(await keys.evaluate((id) => document.activeElement?.matches(id), focused));
+  // Arrow keys move between hours and bands.
+  await keys.press(focused, "ArrowRight");
+  await keys.keyboard.press("ArrowDown");
+  const next = '[data-band="17"][data-hour="7"]';
+  assert.ok(await keys.evaluate((id) => document.activeElement?.matches(id), next));
   await keys.close();
   // A release removes the old files. An open page without an offline copy says what helps.
   const stale = await browser.newPage();
@@ -721,6 +732,199 @@ try {
   // The only errors this test expects.
   assert.deepEqual([...new Set(errors.splice(0))], ["Failed to fetch"]);
 
+  {
+    // Every part of a zoomed map follows a layer switch, also those outside the view.
+    const layer = await browser.newPage({ viewport: { width: 1300, height: 900 } });
+    await layer.addInitScript(() => localStorage.setItem("map.zoom", "4"));
+    await layer.goto(`${url}#grid=KO26&band=40m`);
+    await shown(layer);
+    await layer.waitForSelector('#map[data-resolution="detail"]');
+    for (const id of ["night", "support"]) await layer.uncheck(`#${id}`);
+    const vivid = await layer.evaluate(() => {
+      const map = document.querySelector("#map");
+      const { left, top, width, height } = map.getBoundingClientRect();
+      const send = (type, dx) =>
+        map.dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: 1,
+            isPrimary: true,
+            bubbles: true,
+            buttons: 1,
+            clientX: left + width / 2 + dx,
+            clientY: top + height / 2,
+          }),
+        );
+      map.setPointerCapture = () => {};
+      const count = () => {
+        const { data } = map.getContext("2d").getImageData(0, 0, map.width, map.height);
+        let n = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if (
+            Math.max(data[i], data[i + 1], data[i + 2]) -
+              Math.min(data[i], data[i + 1], data[i + 2]) >
+            50
+          )
+            n++;
+        return n;
+      };
+      const before = count();
+      send("pointerdown", 0);
+      send("pointermove", 200);
+      send("pointermove", 400);
+      return [before, count()];
+    });
+    assert.ok(vivid[1] <= vivid[0] + 200, `${vivid}`);
+    await layer.close();
+  }
+  {
+    // One failed download of the coastlines is not final.
+    const coast = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    let asked = 0;
+    await coast.route("**/map_outlines.bin", (route) =>
+      asked++ ? route.continue() : route.abort(),
+    );
+    await coast.goto(`${url}#grid=KO26&band=40m`);
+    await shown(coast);
+    await coast.click("#station");
+    await coast.fill("#coords", "JO62");
+    await coast.click("#settings .primary");
+    await shown(coast);
+    assert.equal(asked, 2);
+    assert.deepEqual(errors, []);
+    await coast.close();
+  }
+  {
+    // Weather that failed while nobody waited for it is asked for again.
+    const back = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    let asked = 0;
+    let broken = true;
+    await back.route("**/api/solar", async (route) => {
+      asked++;
+      if (broken) {
+        await new Promise((r) => setTimeout(r, 300));
+        return route.fulfill({ status: 503 });
+      }
+      const now = new Date();
+      return route.fulfill({
+        json: [{ "time-tag": now.toISOString().slice(0, 7), "predicted_f10.7": 135 }],
+      });
+    });
+    await back.goto(`${url}#grid=KO26&band=40m&time=2026-12-20T12:00:00Z`);
+    await shown(back);
+    const move = (m) =>
+      back.evaluate((m) => {
+        const o = document.querySelector("#offset");
+        o.value = m;
+        o.dispatchEvent(new Event("input"));
+      }, m);
+    await move("-60");
+    await back.waitForTimeout(150);
+    await move("0");
+    await shown(back);
+    await back.waitForTimeout(400);
+    broken = false;
+    asked = 0;
+    await move("-60");
+    await back.waitForTimeout(200);
+    await shown(back);
+    assert.ok(asked > 0, "asks again");
+    await back.close();
+  }
+  {
+    // The button keeps the focus, so that the next press shows the next path.
+    const es = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await es.route("**/api/ion/*", (route) => {
+      const time = Number(route.request().url().split("/").at(-1));
+      return route.fulfill({
+        headers: { "X-Collected": String(time) },
+        json: {
+          time,
+          cells: [
+            { lat: 0, lon: 10, muf: 22 },
+            { lat: 8, lon: 0, muf: 16 },
+          ],
+        },
+      });
+    });
+    await es.goto(`${url}#grid=JJ00&to=JJ90&band=40m`);
+    await shown(es);
+    await es.check("#es");
+    await es.waitForSelector("#esPath:visible");
+    await es.focus("#esPath");
+    const seen = [];
+    for (let i = 0; i < 2; i++) {
+      await es.keyboard.press("Enter");
+      await shown(es);
+      seen.push(await es.inputValue("#to"));
+    }
+    assert.equal(await es.evaluate(() => document.activeElement.id), "esPath");
+    assert.notEqual(seen[0], seen[1]);
+    await es.close();
+  }
+  {
+    // What is typed counts, also when the location arrives later.
+    const slow = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await slow.addInitScript(() => {
+      navigator.geolocation.getCurrentPosition = (success) => {
+        window.resolveLocation = () => success({ coords: { latitude: 51.5, longitude: -0.1 } });
+      };
+    });
+    await slow.goto(`${url}#grid=KO26&band=40m`);
+    await shown(slow);
+    await slow.click("#station");
+    await slow.click("#locate");
+    assert.equal(await slow.innerText("#locationHint"), "Locating…");
+    await slow.fill("#coords", "JO62");
+    await slow.evaluate(() => window.resolveLocation());
+    assert.equal(await slow.inputValue("#coords"), "JO62");
+    assert.notEqual(await slow.innerText("#locationHint"), "Locating…");
+    await slow.close();
+  }
+  {
+    // Tabbing backwards does not hide a control under the fixed header.
+    const side = await browser.newPage({ viewport: { width: 800, height: 360 } });
+    await side.goto(`${url}#grid=KO26&band=40m`);
+    await shown(side);
+    await side.focus("#about");
+    for (let i = 0; i < 12; i++) {
+      await side.keyboard.press("Shift+Tab");
+      const [id, top] = await side.evaluate(() => {
+        const a = document.activeElement;
+        return [a.id, a.closest("header, #plot") ? 99 : a.getBoundingClientRect().top];
+      });
+      assert.ok(top >= 48, `${id} at ${top}`);
+    }
+    await side.close();
+  }
+  {
+    // After a release the old worker file is gone.
+    const gone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await gone.route(/render-.*\.js$/, (route) => route.fulfill({ status: 404 }));
+    await gone.goto(`${url}#grid=KO26&band=40m`);
+    await gone.waitForFunction(() =>
+      /failed to load|Reload/.test(document.querySelector("#status").textContent),
+    );
+    await gone.click("#b20");
+    await gone.waitForTimeout(100);
+    assert.match(await gone.innerText("#status"), /Reload the page/);
+    await gone.close();
+  }
+  {
+    // A station is only stored while the box is ticked.
+    const f = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await f.goto(`${url}#grid=KO26&band=40m`);
+    await shown(f);
+    const set = async (keep) => {
+      await f.click("#station");
+      await f.fill("#coords", "FN31PR");
+      await f.setChecked("#remember", keep);
+      await f.click("#settings .primary");
+      return f.evaluate(() => localStorage.station);
+    };
+    assert.equal(await set(true), "FN31PR");
+    assert.equal(await set(false), undefined);
+    await f.close();
+  }
   // The beacon whose turn it is changes every ten seconds, without a new calculation.
   const turns = await browser.newPage({ viewport: { width: 1300, height: 900 } });
   await turns.clock.install({ time: new Date("2026-12-26T12:02:15Z") });

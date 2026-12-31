@@ -6,12 +6,11 @@ import {
   held,
   type Ionosphere,
   ionosphere,
-  kpSeries,
   minute,
   oval,
   solarSeries,
 } from "./feeds.ts";
-import { fluxOutlook, kpRows } from "./space.ts";
+import { fluxOutlook, kpAt, kpRows } from "./space.ts";
 
 // `time` is when the server collected the data, `fetched` when this browser downloaded it.
 type Snapshot = { body: string; time: number; fetched?: number };
@@ -210,7 +209,7 @@ export async function weather(
   const last = newest(now, signal);
   const [predicted, kp, drap, forecast, latest, ion] = await Promise.all([
     read("solar", time, solarSeries, signal),
-    read("kp", time, kpSeries, signal),
+    read("kp", time, kpRows, signal),
     time <= now ? grid("drap", time, absorption, signal) : ahead(now, signal)(time),
     aurora ? grid("aurora", time, oval, signal) : undefined,
     last,
@@ -221,7 +220,7 @@ export async function weather(
     flux: effective ?? predicted?.(time),
     effective: effective !== undefined,
     collected: latest?.time,
-    kp: kp?.(time),
+    kp: kp && kpAt(kp, time),
     drap,
     forecast,
     ion: usable(ion, time),
@@ -254,7 +253,7 @@ export async function series(centre: number, signal: AbortSignal) {
   const proton = ahead(now, signal);
   const [flux, kp, latest] = await Promise.all([
     read("solar", centre, solarSeries, signal),
-    read("kp", centre, kpSeries, signal),
+    read("kp", centre, kpRows, signal),
     newest(now, signal),
   ]);
   return async (time: number) => {
@@ -268,7 +267,7 @@ export async function series(centre: number, signal: AbortSignal) {
       ion: usable(ion, time),
       flux: effective ?? flux?.(time),
       effective: effective !== undefined,
-      kp: kp?.(time)?.kp,
+      kp: kp && kpAt(kp, time)?.kp,
       drap,
     };
   };

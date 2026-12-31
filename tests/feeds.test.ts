@@ -1,26 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  absorption,
-  basis,
-  held,
-  kpSeries,
-  minute,
-  oval,
-  saved,
-  solarSeries,
-} from "../web/feeds.ts";
+import { absorption, basis, held, minute, oval, saved, solarSeries } from "../web/feeds.ts";
 import { locator, station } from "../web/geo.ts";
+import { kpAt, kpRows } from "../web/space.ts";
 import { dimensions, spacing, viewport } from "../web/viewport.ts";
 
 const time = Date.UTC(2026, 11, 20, 6);
 test("Kp intervals use UTC and end at the next three-hour boundary", () => {
-  const kp = kpSeries(
+  const rows = kpRows(
     JSON.stringify([
       { time_tag: "2026-12-20T06:00:00", kp: 0, observed: "estimated" },
       { time_tag: "2026-12-20T09:00:00", kp: 5, observed: "predicted" },
     ]),
   );
+  const kp = (time: number) => kpAt(rows, time);
   assert.equal(kp(time - 1), undefined);
   assert.equal(kp(time)?.kp, 0);
   assert.equal(kp(time + 180 * minute)?.observed, "predicted");

@@ -1,13 +1,14 @@
+import type { FluxDays } from "../worker/flux.ts";
+import type { Kp } from "../worker/kp.ts";
 import { minute } from "./feeds.ts";
 
-// What the space weather panel says. None of it reaches the propagation model.
+// What the space weather panel says. Only Kp also reaches the propagation model.
 const hour = 60 * minute;
 const day = 24 * hour;
 
 export type KpRow = { from: number; to: number; kp: number; observed: string };
 export function kpRows(text: string): KpRow[] {
-  const rows: { time_tag: string; kp: number; observed: string; minutes?: number }[] =
-    JSON.parse(text);
+  const rows: Kp[] = JSON.parse(text);
   return (
     rows
       .map(({ time_tag, kp, observed, minutes = 180 }) => {
@@ -87,14 +88,7 @@ export type Flux = {
   forecast: { time: number; flux: number; issued: number }[];
 };
 export function fluxOutlook(text: string): Flux {
-  type Rows = [number, number][];
-  const {
-    measured = [],
-    near,
-    far,
-  }: Partial<Record<"near" | "far", { issued: number; rows: Rows }>> & {
-    measured?: Rows;
-  } = JSON.parse(text);
+  const { measured = [], near, far }: FluxDays = JSON.parse(text);
   const days = new Map<number, Flux["forecast"][number]>();
   // The 3-day prediction is newer and closer than the 27-day outlook and replaces its days.
   for (const source of [far, near])

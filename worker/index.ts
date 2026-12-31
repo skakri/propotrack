@@ -53,7 +53,7 @@ const feeds = [
     marker: '"predicted_f10.7"',
     min: 500,
   },
-  { name: "flux", period: 360 },
+  { name: "flux", period: 180 },
 ];
 
 async function kc2g<T>(name: string) {

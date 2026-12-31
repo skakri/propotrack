@@ -115,10 +115,10 @@ Run a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cro
 | [OVATION](https://services.swpc.noaa.gov/json/ovation_aurora_latest.json)                                | 10 min     | UTC slot              |        144 |
 | [Kp including predictions](https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json) | 15 min     | latest rolling series |         96 |
 | [Smoothed F10.7](https://services.swpc.noaa.gov/json/solar-cycle/predicted-solar-cycle.json)             | daily      | latest monthly series |          1 |
-| [F10.7](https://services.swpc.noaa.gov/json/f107_cm_flux.json), measured and predicted                   | 6 h        | latest series         |          4 |
+| [F10.7](https://services.swpc.noaa.gov/json/f107_cm_flux.json), measured and predicted                   | 3 h        | latest series         |          8 |
 | [Ionosphere snapshot](https://prop.kc2g.com/stations/)                                                   | 10 min     | UTC slot              |        144 |
 
-The collector targets **965 writes/day**, leaving 35 for retries or other usage. Request the most recent completed ten-minute slot when aurora is enabled. Expire slot keys after 30 hours. At sampled payload sizes of 42 KB and 918 KB, the two archives occupy about 181 MB combined. Retain the latest solar series across outages and flag stale data.
+The collector targets **969 writes/day**, leaving 31 for retries or other usage. Request the most recent completed ten-minute slot when aurora is enabled. Expire slot keys after 30 hours. At sampled payload sizes of 42 KB and 918 KB, the two archives occupy about 181 MB combined. Retain the latest solar series across outages and flag stale data.
 
 ### Kp
 

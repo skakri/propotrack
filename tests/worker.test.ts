@@ -42,33 +42,33 @@ function fakeKv(values: Record<string, unknown> = {}) {
     },
   };
   const json = (key: string) => JSON.parse(store.get(key)?.value ?? "null");
-  return { env: { WEATHER }, puts, gets, json };
+  return { env: { WEATHER: WEATHER as unknown as KVNamespace }, puts, gets, json };
 }
 
-// The edge cache, by address.
+// The edge cache, by address. Node has none.
 function fakeCaches(t: TestContext) {
-  const original = globalThis.caches;
-  t.after(() => {
-    globalThis.caches = original;
-  });
   const store = new Map<string, Response>();
-  globalThis.caches = {
-    default: {
-      async match(request: Request) {
-        return store.get(request.url)?.clone();
-      },
-      async put(request: Request, response: Response) {
-        store.set(request.url, response);
-      },
+  const cache = {
+    async match(request: Request) {
+      return store.get(request.url)?.clone();
+    },
+    async put(request: Request, response: Response) {
+      store.set(request.url, response);
     },
   };
+  Object.assign(globalThis, { caches: { default: cache } });
+  t.after(() => Reflect.deleteProperty(globalThis, "caches"));
   return store;
 }
 
-const scheduled = async (cron: string, scheduledTime: number, env: object) =>
-  worker.scheduled({ cron, scheduledTime }, env);
-const ask = (path: string, env: object) =>
-  worker.fetch(new Request(`https://example.test/api/${path}`), env, { waitUntil() {} });
+type Env = { WEATHER: KVNamespace };
+const scheduled = async (cron: string, scheduledTime: number, env: Env) =>
+  worker.scheduled({ cron, scheduledTime, noRetry() {} }, env);
+const ask = (path: string, env: Env, method = "GET") => {
+  const url = `https://example.test/api/${path}`;
+  const request = new Request<unknown, IncomingRequestCfProperties>(url, { method });
+  return worker.fetch(request, env, { waitUntil() {} } as unknown as ExecutionContext);
+};
 
 const days =
   ":Issued: 2026 Dec 19 2200 UTC\n:Prediction_dates:   2026 Dec 20   2026 Dec 21   2026 Dec 22\n:10cm_flux:\n  82  84  86\n";
@@ -374,27 +374,27 @@ test("every address is either a product with the slot it needs or not found", as
     ...["kp/", "KP", "kp?a=1", `ion/${ten}?a=1`, `ion/${ten}/`, `ion/${ten}0`, "ion/123", "/kp"],
   ])
     assert.equal(await status(path), 404, path);
-  const post = new Request("https://example.test/api/kp", { method: "POST" });
-  assert.equal((await worker.fetch(post, env, { waitUntil() {} })).status, 404);
+  assert.equal((await ask("kp", env, "POST")).status, 404);
 });
 
 test("live reports are one cached query for everyone and carry no callsigns", async (t) => {
   const minute = 60000;
   const slot = Math.floor((Date.now() - 6 * minute) / (10 * minute)) * 10 * minute;
   const cache = fakeCaches(t);
+  const { env } = fakeKv();
   let answer = () => new Response('7,"JO","KO",12\n');
   const fetch = t.mock.method(globalThis, "fetch", async (_: string) => answer());
   for (let i = 0; i < 2; i++) {
-    const response = await ask(`heard/${slot}`, {});
+    const response = await ask(`heard/${slot}`, env);
     assert.equal(await response.text(), '7,"JO","KO",12\n');
     assert.equal(response.headers.get("Cache-Control"), "public, max-age=600");
   }
   assert.equal(fetch.mock.callCount(), 1);
-  const query = new URL(fetch.mock.calls[0].arguments[0]).searchParams.get("query") ?? "";
+  const query = new URL(`${fetch.mock.calls[0].arguments[0]}`).searchParams.get("query") ?? "";
   assert.ok(query.includes(`toDateTime(${slot / 1000 - 1200},'UTC')`));
   // Too early, too old, or not a slot: never forwarded.
   for (const path of ["", `/${slot + 10 * minute}`, `/${slot - 60 * minute}`, `/${slot + 1}`])
-    assert.equal((await ask(`heard${path}`, {})).status, 404, path);
+    assert.equal((await ask(`heard${path}`, env)).status, 404, path);
   assert.equal(fetch.mock.callCount(), 1);
   // Anything but field pairs stays here, and a failure is not retried for a minute.
   for (const bad of [
@@ -406,7 +406,7 @@ test("live reports are one cached query for everyone and carry no callsigns", as
     answer = bad;
     const calls = fetch.mock.callCount();
     for (let i = 0; i < 2; i++) {
-      const response = await ask(`heard/${slot}`, {});
+      const response = await ask(`heard/${slot}`, env);
       assert.equal(response.status, 502);
       assert.equal(await response.text(), "");
       assert.equal(response.headers.get("Cache-Control"), "public, max-age=60");

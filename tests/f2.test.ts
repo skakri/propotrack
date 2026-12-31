@@ -67,7 +67,7 @@ function upstream(change = (_: number) => ({}), shift = (_: number) => 0) {
 function download(bytes: Uint8Array) {
   let at = 0;
   const reader = {
-    async readAtLeast(_: number, view: Uint8Array) {
+    async readAtLeast(_: number, view: Uint8Array<ArrayBuffer>) {
       const part = bytes.subarray(at, at + view.length);
       at += part.length;
       const { byteOffset } = view; // zero once the buffer is transferred

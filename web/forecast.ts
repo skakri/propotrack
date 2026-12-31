@@ -277,7 +277,7 @@ export function forecast(
     reveal();
     const task = new Worker(new URL("./predict.ts", import.meta.url), { type: "module" });
     worker = task;
-    task.postMessage({ home, pick, now, yearly });
+    task.postMessage({ home, pick, now, yearly, today: today.getTime() });
     task.onerror = () => {
       // Most likely a release has replaced the file since the page was opened.
       sample.textContent = "The chart could not load. Reload the page.";

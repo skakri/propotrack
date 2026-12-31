@@ -7,7 +7,7 @@ import type { Point } from "./types";
 import { cycle, series } from "./weather";
 
 const ready = init();
-type Query = { home: Point; pick: number[]; now: number; yearly: boolean };
+type Query = { home: Point; pick: number[]; now: number; yearly: boolean; today: number };
 // Nobody knows the weather of a coming month. This is a quiet to normal day.
 const usual = 2;
 globalThis.onmessage = ({ data }: MessageEvent<Query>) => {
@@ -15,7 +15,7 @@ globalThis.onmessage = ({ data }: MessageEvent<Query>) => {
   predict(data).catch(reportError);
 };
 
-async function predict({ home, pick, now, yearly }: Query) {
+async function predict({ home, pick, now, yearly, today }: Query) {
   const inspect = (time: number, conditions: Parameters<typeof model>[2]) => {
     const engine = model(home, time, conditions);
     const infos = bands.map(([, mhz]) => engine.inspect(pick[0], pick[1], mhz));
@@ -26,11 +26,11 @@ async function predict({ home, pick, now, yearly }: Query) {
     };
   };
   if (yearly) {
-    const today = new Date();
+    const first = new Date(today);
     const [predicted] = await Promise.all([cycle(new AbortController().signal), ready]);
     for (let row = 0; row < 12; row++) {
       for (let hour = 0; hour < 24; hour++) {
-        const time = Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + row, 15, hour);
+        const time = Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + row, 15, hour);
         const month = new Date(time).getUTCMonth() + 1;
         const flux = predicted?.(time);
         const result = inspect(time, { flux, kp: usual });

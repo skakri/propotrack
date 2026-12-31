@@ -111,8 +111,9 @@ const map = chart(
   (point) => {
     pick = point;
     destination = undefined;
-    updatePanel(true);
+    // First, so that the frame of the previous point no longer counts.
     request();
+    updatePanel(true);
   },
   (settled) => request(true, !settled),
 );

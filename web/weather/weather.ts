@@ -156,9 +156,18 @@ async function grid<T>(
   }
   const step = periods[name] * minute;
   const slot = slotOf(Math.min(now - settling, time), name);
-  if (known?.has(`${name}/${slot}`)) return decode(known.get(`${name}/${slot}`), time, parse);
-  for (let i = 0; i < 3; i++) {
-    const value = await read(`${name}/${slot - step * i}`, time, parse, signal, deadline);
+  const oldest = slot - 2 * step;
+  let next = slot;
+  if (known?.has(`${name}/${slot}`)) {
+    const item = known.get(`${name}/${slot}`);
+    const value = decode(item, time, parse);
+    // The server has already looked for the others.
+    if (value || !item) return value;
+    // It cannot tell that this one is damaged or stale.
+    next = item.time - step;
+  }
+  for (; next >= oldest; next -= step) {
+    const value = await read(`${name}/${next}`, time, parse, signal, deadline);
     if (value) return value;
   }
 }
@@ -181,7 +190,10 @@ async function newest(now: number, signal: AbortSignal): Promise<Ionosphere | un
     const time = slot - hours * 60 * minute;
     if (last && last.time >= time) break;
     const older = await read(`ion/${time}`, time, ionosphere, signal, deadline);
-    if (older) return { ...older, es: undefined };
+    if (!older) continue;
+    const found = { ...older, es: undefined };
+    void stored(() => set("ionosphere", found));
+    return found;
   }
   return last;
 }
@@ -197,6 +209,22 @@ function ahead(now: number, signal: AbortSignal) {
 }
 
 const isLive = (time: number, now: number) => time > now - grace;
+
+// The newest snapshot serves the present and the future. A moment just before it needs an earlier one.
+async function snapshotAt(
+  time: number,
+  now: number,
+  last: ReturnType<typeof newest>,
+  signal: AbortSignal,
+  known?: Promise<Known | undefined>,
+) {
+  if (isLive(time, now)) {
+    const latest = await last;
+    if (!latest || latest.time <= time) return latest;
+  }
+  return grid("ion", time, ionosphere, signal, await known);
+}
+
 // Its correction has faded to 2% by then.
 const usable = <T extends { time: number }>(ion: T | undefined, time: number) =>
   ion && time - ion.time <= 24 * 60 * minute ? ion : undefined;
@@ -210,7 +238,7 @@ export async function weather(time: number, aurora: boolean, signal: AbortSignal
     time <= now ? grid("drap", time, absorption, signal) : ahead(now, signal)(time),
     aurora ? grid("aurora", time, oval, signal) : undefined,
     last,
-    isLive(time, now) ? last : grid("ion", time, ionosphere, signal),
+    snapshotAt(time, now, last, signal),
   ]);
   const effective = effectiveFlux(latest?.flux, time);
   return {
@@ -248,16 +276,16 @@ export async function series(centre: number, signal: AbortSignal) {
   const drapDay = day("drap");
   const ionDay = day("ion");
   const proton = ahead(now, signal);
+  const last = newest(now, signal);
   const [flux, kp, latest] = await Promise.all([
     read("solar", centre, solarSeries, signal),
     read("kp", centre, kpRows, signal),
-    newest(now, signal),
+    last,
   ]);
   return async (time: number) => {
-    const live = isLive(time, now);
     const [drap, ion] = await Promise.all([
       time <= now ? grid("drap", time, absorption, signal, await drapDay) : proton(time),
-      live ? latest : grid("ion", time, ionosphere, signal, await ionDay),
+      snapshotAt(time, now, last, signal, ionDay),
     ]);
     const effective = effectiveFlux(latest?.flux, time);
     return {

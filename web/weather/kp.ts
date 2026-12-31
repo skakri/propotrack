@@ -15,6 +15,9 @@ export function kpRows(text: string): KpRow[] {
       .map((row) => ({ ...row, kp: Math.min(9, row.kp) }))
   );
 }
-// Hp30 comes first in the series and stands in until NOAA has measured the three hours.
-export const kpAt = (rows: KpRow[], time: number) =>
-  rows.find(({ from, to }) => from <= time && time < to);
+// Hp30 comes first in the series and stands in until NOAA has measured the three hours. The newest
+// half hour lasts longer and may reach into measured ones.
+export function kpAt(rows: KpRow[], time: number) {
+  const fits = rows.filter(({ from, to }) => from <= time && time < to);
+  return fits.find(({ observed }) => observed === "observed") ?? fits[0];
+}

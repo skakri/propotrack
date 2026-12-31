@@ -49,6 +49,25 @@ function serve(t: TestContext, missing: string[] = [], day = true, proton?: stri
   });
   return requests;
 }
+// Answers some requests differently, and the others as before.
+function instead(t: TestContext, bodies: Record<string, string | undefined>) {
+  const usual = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    const response = await usual(url);
+    const body = await response.text();
+    const key = url.replace("/api/", "");
+    if (/-day\//.test(key)) {
+      const parts = body.split("\x1e").map((part) => {
+        const [head] = part.split("\n");
+        const other = bodies[head.split(" ")[0]];
+        return other === undefined ? part : `${head}\n${other}`;
+      });
+      return new Response(parts.join("\x1e"));
+    }
+    const { status, headers } = response;
+    return new Response(status === 200 ? (bodies[key] ?? body) : null, { status, headers });
+  });
+}
 const past = Array.from({ length: 24 }, (_, i) => now - (i + 1) * hour);
 
 test("the chart loads its past day in two requests", async (t) => {
@@ -102,6 +121,51 @@ test("map and chart use the same inputs, also around missing slots", async (t) =
       (await chart(pinned + h * hour)).ion?.time,
       (await weather(pinned + h * hour, false, signal)).ion?.time,
     );
+});
+
+test("a damaged or stale archive entry falls back to the one before, in the chart too", async (t) => {
+  const requests = serve(t);
+  const at = (h: number) => floor(now, 5) - h * hour;
+  const ions = (h: number) => floor(now - h * hour, 10);
+  instead(t, {
+    [`drap/${at(1)}`]: drap(at(1) - 3 * hour),
+    [`drap/${at(2)}`]: drap(at(2)).slice(0, 9000),
+    [`ion/${ions(3)}`]: ion(ions(3)).slice(0, 40),
+  });
+  const chart = await series(now, signal);
+  requests.length = 0;
+  for (const h of [1, 2, 3, 4]) {
+    const time = now - h * hour;
+    const [there, map] = [await chart(time), await weather(time, false, signal)];
+    assert.equal(there.drap?.valid, h < 3 ? at(h) - 5 * minute : at(h), `D-RAP ${h}`);
+    assert.equal(there.ion?.time, h === 3 ? ions(h) - 10 * minute : ions(h), `ion ${h}`);
+    assert.deepEqual([map.drap?.valid, map.ion?.time], [there.drap?.valid, there.ion?.time]);
+  }
+});
+
+test("a past moment does not see what was measured after it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const slot = floor(now, 10);
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    const [name, stamp] = url.replace("/api/", "").split("/");
+    if (name !== "ion") return new Response(null, { status: 404 });
+    return new Response(ion(Number(stamp)), { headers: { "X-Collected": stamp } });
+  });
+  t.mock.timers.setTime(slot + 4 * minute);
+  for (const [age, wanted] of [
+    [-1, slot],
+    [0, slot],
+    [1, slot - 10 * minute],
+  ]) {
+    const time = slot - age * minute;
+    const map = await weather(time, false, signal);
+    const chart = await (await series(time, signal))(time);
+    assert.equal(map.ion?.time, wanted, `map ${age}`);
+    assert.equal(map.es?.time, wanted, `Es ${age}`);
+    assert.equal(chart.ion?.time, wanted, `chart ${age}`);
+  }
+  // A forecast starts from the newest.
+  assert.equal((await weather(slot + 60 * minute, false, signal)).ion?.time, slot);
 });
 
 test("a new slot is not asked for before the server has had time to fill it", async (t) => {
@@ -166,6 +230,23 @@ function fakeDatabase(t: TestContext) {
   });
   t.after(() => Reflect.deleteProperty(globalThis, "indexedDB"));
 }
+
+test("an older snapshot found in the archive stays when the connection goes", async (t) => {
+  const slots = [0, 10, 20].map((age) => `ion/${floor(now, 10) - age * minute}`);
+  fakeDatabase(t);
+  serve(t, slots);
+  const online = (value: boolean) =>
+    Object.defineProperty(navigator, "onLine", { configurable: true, value });
+  const before = await weather(now, false, signal);
+  assert.equal(before.collected, floor(now, 10) - hour);
+  t.mock.method(globalThis, "fetch", async () => {
+    throw Error("offline");
+  });
+  online(false);
+  t.after(() => Reflect.deleteProperty(navigator, "onLine"));
+  const after = await weather(now, false, signal);
+  assert.deepEqual([after.collected, after.flux, after.es], [before.collected, 82, undefined]);
+});
 
 test("a stored copy that does not reach the chosen time is not downloaded again", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now });

@@ -1,5 +1,6 @@
 import { minute } from "./periods.ts";
-// Rows cover three hours unless `minutes` says otherwise. The browser takes the first that fits.
+// Rows cover three hours unless `minutes` says otherwise. The browser prefers
+// measured rows and then takes the first that fits.
 export type Kp = { time_tag: string; kp: number; observed: string; minutes?: number };
 export type Alert = { issue_datetime: string; message: string };
 export type Hp30 = { datetime: string[]; Hp30: number[] };

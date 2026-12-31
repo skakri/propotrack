@@ -215,3 +215,17 @@ test("older half hours stay through repeated failures", () => {
     assert.deepEqual(kept, mergeKp(table, [], hp, now), new Date(now).toISOString());
   }
 });
+
+test("a measured interval counts before the half hour that reaches into it", () => {
+  // The newest half hour covers 05:30 to 07:00, and NOAA has just measured 03 to 06.
+  const rows = kpRows(
+    JSON.stringify([
+      { time_tag: "2026-12-20T05:30:00", kp: 7, observed: "Hp30", minutes: 90 },
+      { time_tag: "2026-12-20T03:00:00", kp: 3, observed: "observed" },
+      { time_tag: "2026-12-20T06:00:00", kp: 4, observed: "predicted" },
+    ]),
+  );
+  const at = (hours: number, minutes: number) =>
+    kpAt(rows, Date.UTC(2026, 11, 20, hours, minutes))?.kp;
+  assert.deepEqual([at(5, 45), at(5, 59), at(6, 0), at(6, 59), at(7, 0)], [3, 3, 7, 7, 4]);
+});

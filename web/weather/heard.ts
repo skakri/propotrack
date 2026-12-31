@@ -9,15 +9,17 @@ export type Link = { field: string; count: number };
 // A slot covers the 20 minutes before it. Reports need a few minutes to arrive.
 export const heardSlot = (time: number) => Math.floor((time / minute - 6) / 10) * 10 * minute;
 
-export function links(csv: string, mhz: number, grid: string): Link[] {
-  const band = Math.floor(nearest(mhz)[1]);
-  const home = grid.slice(0, 2);
-  return [...csv.matchAll(/^(\d+),"(..)","(..)",(\d+)$/gm)].flatMap(
-    ([, b, from = "", to = "", count]) =>
-      Number(b) === band && (from === home || to === home)
-        ? [{ field: from === home ? to : from, count: Number(count) }]
-        : [],
-  );
+// Reads an answer once and returns what finds the links of a station on the tuned band.
+export function contacts(csv: string) {
+  const found = new Map<string, Link[]>();
+  const add = (key: string, field: string, count: number) =>
+    found.set(key, [...(found.get(key) ?? []), { field, count }]);
+  for (const [, band, from = "", to = "", count] of csv.matchAll(/^(\d+),"(..)","(..)",(\d+)$/gm)) {
+    add(`${band}/${from}`, to, Number(count));
+    if (from !== to) add(`${band}/${to}`, from, Number(count));
+  }
+  return (mhz: number, grid: string) =>
+    found.get(`${Math.floor(nearest(mhz)[1])}/${grid.slice(0, 2)}`) ?? [];
 }
 
 export const amount = (count: number) => (count < 10 ? "3–9" : count < 30 ? "10–29" : "30+");

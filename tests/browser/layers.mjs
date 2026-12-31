@@ -133,6 +133,37 @@ export function layersTests() {
     assert.equal(asked, 1);
     await live.close();
   });
+  test("old reports are not proof", async () => {
+    const old = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    let down = false;
+    await old.route("**/api/heard/*", (route) =>
+      down
+        ? route.fulfill({ status: 502 })
+        : route.fulfill({ contentType: "text/csv", body: '7,"JO","KO",12\n' }),
+    );
+    await old.clock.install();
+    await old.goto(`${url}#grid=KO26&to=JO62&band=40m`);
+    const says = (there) =>
+      old.waitForFunction(
+        (there) => {
+          const path = document.querySelector("#path").textContent;
+          return path.includes("Support") && path.includes("WSPR now") === there;
+        },
+        there,
+        { timeout: 15000, polling: 100 },
+      );
+    await old.clock.runFor(1000);
+    await says(true);
+    down = true;
+    await old.clock.fastForward(35 * 60000);
+    await old.clock.runFor(1000);
+    await says(false);
+    assert.equal(await old.locator("#matrix .proof").count(), 0);
+    // The layer names the time of its reports, so it may keep them.
+    await old.evaluate(() => document.querySelector("#heard").click());
+    assert.match(await old.innerText("#heardStatus"), /^1 field, \d\d:\d\d–/);
+    await old.close();
+  });
   test("reports on the path", async () => {
     // A selected path compares the estimate with the same reports, even with the layer off.
     const proof = await browser.newPage({ viewport: { width: 390, height: 844 } });

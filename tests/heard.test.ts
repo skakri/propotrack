@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { heardSlot, links, outline } from "../web/weather/heard.ts";
+import { contacts, heardSlot, outline } from "../web/weather/heard.ts";
 
-const csv = '7,"JO","KO",12\n7,"KO","PM",3\n7,"JO","PM",40\n14,"FN","KO",31\n';
+const csv = '7,"JO","KO",12\n7,"KO","PM",3\n7,"JO","PM",40\n14,"FN","KO",31\n7,"PM","PM",5\n';
 
 test("only links with the station's own field on the tuned band are shown", () => {
-  assert.deepEqual(links(csv, 7.074, "KO26"), [
+  assert.deepEqual(contacts(csv)(7.074, "KO26"), [
     { field: "JO", count: 12 },
     { field: "PM", count: 3 },
   ]);
   // Bands carry the whole megahertz of their frequency. 14.2 MHz still belongs to 20 m.
-  assert.deepEqual(links(csv, 14.2, "KO"), [{ field: "FN", count: 31 }]);
-  assert.deepEqual(links(csv, 28.074, "KO26"), []);
-  assert.deepEqual(links("", 7.074, "KO26"), []);
+  assert.deepEqual(contacts(csv)(14.2, "KO"), [{ field: "FN", count: 31 }]);
+  assert.deepEqual(contacts(csv)(28.074, "KO26"), []);
+  assert.deepEqual(contacts("")(7.074, "KO26"), []);
 });
 test("a slot is requested once its reports have had time to arrive", () => {
   const at = (minute: number) => Date.UTC(2026, 11, 22, 9, minute);

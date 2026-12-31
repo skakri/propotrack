@@ -108,7 +108,8 @@ impl Ion {
         let ig = -11.5634 + 1.5332 * r12 - 0.0031 * r12 * r12;
         let bytes = &CCIR[5 + (month - 1) * 8 * (F_SIZE + M_SIZE)..];
         let f = coefficients(bytes, 76, 13, hour, ig);
-        let m = coefficients(&bytes[8 * F_SIZE..], 49, 9, hour, r12);
+        // P.1239-3 section 3.1 holds M(3000)F2 at its value for an R12 of 160.
+        let m = coefficients(&bytes[8 * F_SIZE..], 49, 9, hour, r12.min(160.));
         let waves: Vec<[(f64, f64); 9]> = (0..73)
             .map(|i| std::array::from_fn(|k| (node(i).lon * k as f64).to_radians().sin_cos()))
             .collect();
@@ -248,5 +249,19 @@ impl Ion {
         let season = if south { 2 - season } else { season };
         let activity = usize::from(self.r12 >= 50.) + usize::from(self.r12 > 100.);
         (season * 3 + activity) * 19 * 48
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn m3000_stays_at_its_value_for_r12_of_160() {
+        // R12 is 159.99 at a flux of 203.
+        let [low, high] = [203., 300.].map(|flux| Ion::new(6, 12., flux));
+        assert!(high.r12 > 230.);
+        for ([_, a], [_, b]) in low.grid.iter().zip(&high.grid) {
+            assert!((a - b).abs() < 1e-4, "{a} {b}");
+        }
     }
 }

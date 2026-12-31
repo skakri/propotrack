@@ -15,7 +15,7 @@ const close = (a: number, b: number, error: number) =>
   assert.ok(Math.abs(a / b - 1) < error, `${a} ${b}`);
 
 test("without data the model takes a flux of 120 and no storm", () => {
-  const plain = new Engine(50, 10, 12, now, 120, 0, none);
+  const plain = new Engine(50, 10, now, 120, 0, none);
   const engine = model(home, now, {});
   assert.deepEqual(engine.parameters(), plain.parameters());
   assert.deepEqual(engine.layers(), plain.layers());

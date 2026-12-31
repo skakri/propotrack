@@ -15,7 +15,7 @@ test("Wasm matches FT8YL at the JavaScript boundary", () => {
     const [month, time, mhz, x, y, ...expected] = line.split(",").map(Number);
     if (!engine || previous !== time) {
       engine?.free();
-      engine = new Engine(56.95, 24.1, month, time, 90 + 5 * month, month % 9, new Float32Array());
+      engine = new Engine(56.95, 24.1, time, 90 + 5 * month, month % 9, new Float32Array());
       previous = time;
     }
     const result = engine.inspect(x, y, mhz);
@@ -27,7 +27,7 @@ test("Wasm matches FT8YL at the JavaScript boundary", () => {
 });
 test("D-RAP adds loss and OVATION only changes the aurora channel", () => {
   const model = (drap: Float32Array) =>
-    new Engine(56.95, 24.1, 12, Date.UTC(2026, 11, 20, 8), 120, 2, drap);
+    new Engine(56.95, 24.1, Date.UTC(2026, 11, 20, 8), 120, 2, drap);
   const quiet = model(new Float32Array());
   const flare = model(new Float32Array(8100).fill(10));
   assert.ok(flare.inspect(500, 200, 7)[4] > quiet.inspect(500, 200, 7)[4]);
@@ -52,7 +52,7 @@ test("aurora blends between NOAA's whole degrees, also across Greenwich", () => 
   const none = new Uint8Array();
   // About 0.05° per pixel, centred on the station.
   const strip = (oval: Uint8Array, view: number[], size: number, rows: number) => {
-    const engine = new Engine(60, 0, 12, time, 120, 2, new Float32Array());
+    const engine = new Engine(60, 0, time, 120, 2, new Float32Array());
     const pixels = engine.rows(
       7,
       size,
@@ -83,7 +83,7 @@ test("aurora blends between NOAA's whole degrees, also across Greenwich", () => 
 });
 
 test("rectangular detail tiles match the same pixels on a full-resolution globe", () => {
-  const engine = new Engine(56.95, 24.1, 12, Date.UTC(2026, 11, 20, 8), 120, 2, new Float32Array());
+  const engine = new Engine(56.95, 24.1, Date.UTC(2026, 11, 20, 8), 120, 2, new Float32Array());
   const oval = new Uint8Array();
   const globe = engine.rows(7.074, 64, 0, 64, oval, new Float64Array(), new Float32Array());
   const window = new Float64Array([-0.5, -0.75, 1, 0.5, 16]);
@@ -98,7 +98,7 @@ test("rectangular detail tiles match the same pixels on a full-resolution globe"
 test("a storm lowers the chance of being heard at high latitudes only", () => {
   const time = Date.UTC(2026, 11, 24, 16);
   const at = (lat: number, lon: number, kp: number) => {
-    const engine = new Engine(lat, lon, 12, time, 90, kp, new Float32Array());
+    const engine = new Engine(lat, lon, time, 90, kp, new Float32Array());
     const info = engine.inspect(0, 1500, 7.074);
     engine.free();
     return chance({ watts: 100, mode: "FT8" }, 7.074, toPath(1500, info)) ?? Number.NaN;
@@ -113,7 +113,7 @@ test("a storm lowers the chance of being heard at high latitudes only", () => {
 test("the map keeps the path of every pixel for the chance of being heard", () => {
   const drap = Float32Array.from({ length: 8100 }, (_, i) => (i % 90) / 9);
   const time = Date.UTC(2026, 5, 20, 3);
-  const engine = new Engine(-33.9, 151.2, 6, time, 150, 6, drap);
+  const engine = new Engine(-33.9, 151.2, time, 150, 6, drap);
   const station: Station = { watts: 50, mode: "FT8", type: "vertical" };
   const mhz = 14.074;
   const table = chanceTable(station, mhz);

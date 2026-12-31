@@ -63,7 +63,7 @@ try {
       const oval =
         kp > 4 ? Uint8Array.from({ length: 360 * 181 }, (_, i) => i % 100) : new Uint8Array();
       const time = Date.UTC(2026, month - 1, 20, 8);
-      const engine = new Engine(lat, lon, month, time, flux, kp, drap);
+      const engine = new Engine(lat, lon, time, flux, kp, drap);
       // A strong regional correction gives the GPU a sharper F2 grid to interpolate.
       const none = new Float32Array();
       const region = new Float64Array([lat, lon, 9, 3.4]);

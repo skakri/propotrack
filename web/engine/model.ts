@@ -18,7 +18,6 @@ export function model(home: Point, time: number, { flux, kp, drap, ion }: Condit
   const engine = new Engine(
     home.lat,
     home.lon,
-    new Date(time).getUTCMonth() + 1,
     time,
     flux ?? 120,
     kp ?? 0,

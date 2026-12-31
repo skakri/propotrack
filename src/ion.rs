@@ -138,8 +138,8 @@ impl Ion {
         }
     }
 
-    pub fn at(&self, hour: f64) -> Self {
-        Self::new(self.month, hour, self.flux)
+    pub fn at(&self, month: usize, hour: f64) -> Self {
+        Self::new(month, hour, self.flux)
     }
 
     /// Compare measured foF2 (MHz, 72 columns without the repeated antimeridian) with this

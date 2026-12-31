@@ -13,6 +13,15 @@ fn hour(time: f64) -> f64 {
     (time / 60000.).floor().rem_euclid(1440.) / 60.
 }
 
+// UTC month from 1 to 12, counting the days of each 400 years from 1 March.
+// https://howardhinnant.github.io/date_algorithms.html#civil_from_days
+fn month(time: f64) -> usize {
+    let day = ((time / 86400e3).floor() as i64 + 719468).rem_euclid(146097);
+    let year = (day - day / 1460 + day / 36524 - day / 146096) / 365;
+    let day = day - (365 * year + year / 4 - year / 100);
+    ((5 * day + 2) / 153 + 2) as usize % 12 + 1
+}
+
 #[wasm_bindgen]
 pub struct Engine {
     model: Model,
@@ -23,22 +32,14 @@ pub struct Engine {
 #[wasm_bindgen]
 impl Engine {
     #[wasm_bindgen(constructor)]
-    pub fn new(
-        lat: f64,
-        lon: f64,
-        month: usize,
-        time: f64,
-        flux: f64,
-        kp: f64,
-        drap: &[f32],
-    ) -> Self {
+    pub fn new(lat: f64, lon: f64, time: f64, flux: f64, kp: f64, drap: &[f32]) -> Self {
         let home = Point { lat, lon };
         let sun = Point::sun(time);
         Self {
             home,
             from: Home::new(home, sun),
             model: Model {
-                ion: Ion::new(month.clamp(1, 12), hour(time), flux),
+                ion: Ion::new(month(time), hour(time), flux),
                 sun,
                 kp,
                 drap: drap.to_vec(),
@@ -60,8 +61,9 @@ impl Engine {
         regions: &[f64],
     ) {
         let ion = &mut self.model.ion;
-        let mut correction = ion.at(hour(time)).correction(fo, cover);
-        let mut then = ion.at(hour(observed));
+        let model = |time| ion.at(month(time), hour(time));
+        let mut correction = model(time).correction(fo, cover);
+        let mut then = model(observed);
         then.apply(&correction, 1.);
         then.refine(&mut correction, regions);
         ion.apply(&correction, weight);
@@ -216,7 +218,6 @@ mod tests {
                 engine = Some(Engine::new(
                     56.95,
                     24.1,
-                    v[0] as usize,
                     v[1],
                     90. + v[0] * 5.,
                     v[0] % 9.,
@@ -234,14 +235,14 @@ mod tests {
     #[test]
     fn one_look_gives_the_path_with_and_without_flares() {
         let flare: Vec<f32> = (0..8100).map(|i| (i % 90) as f32 / 3.).collect();
-        for (lat, lon, month, kp) in [
-            (56.95, 24.1, 12, 2.),
-            (-33.9, 151.2, 12, 6.),
-            (0., -78.5, 3, 9.),
-            (70., -160., 6, 4.5),
+        // In December, March and June.
+        for (lat, lon, time, kp) in [
+            (56.95, 24.1, 1797768000000., 2.),
+            (-33.9, 151.2, 1797768000000., 6.),
+            (0., -78.5, 1773576000000., 9.),
+            (70., -160., 1781524800000., 4.5),
         ] {
-            let time = 1797768000000.;
-            let engine = |drap: &[f32]| Engine::new(lat, lon, month, time, 120., kp, drap);
+            let engine = |drap: &[f32]| Engine::new(lat, lon, time, 120., kp, drap);
             let (live, calm) = (engine(&flare), engine(&[]));
             for i in 0..400 {
                 let (x, y) = (
@@ -274,8 +275,7 @@ mod tests {
         let added = |cell: usize| {
             let mut drap = vec![0.; 8100];
             drap[cell] = 10.;
-            let info =
-                Engine::new(lat, lon, 12, 1797768000000., 120., 0., &drap).inspect(0., km, mhz);
+            let info = Engine::new(lat, lon, 1797768000000., 120., 0., &drap).inspect(0., km, mhz);
             assert_eq!([info[5], info[8]], [1., 1.]);
             info[4] - info[7]
         };
@@ -294,7 +294,7 @@ mod tests {
     fn night_falls_between_85_and_105_degrees() {
         let time = 1797768000000.;
         let sun = Point::sun(time);
-        let engine = Engine::new(sun.lat, sun.lon, 12, time, 120., 0., &[]);
+        let engine = Engine::new(sun.lat, sun.lon, time, 120., 0., &[]);
         for (zenith, night) in [
             (84.9, 0),
             (90.1, 65),
@@ -310,7 +310,7 @@ mod tests {
     #[test]
     fn assimilation_follows_coverage_and_weight() {
         let time = 1797768000000.;
-        let engine = || Engine::new(50., 10., 12, time, 100., 0., &[]);
+        let engine = || Engine::new(50., 10., time, 100., 0., &[]);
         let base = engine().layers();
         // Twice the modelled foF2 everywhere, observed only in the northern hemisphere.
         let fo: Vec<f32> = (0..37 * 72)
@@ -337,7 +337,7 @@ mod tests {
     #[test]
     fn regions_correct_both_layers_nearby_and_fade_with_distance() {
         let time = 1797768000000.;
-        let engine = || Engine::new(50., 10., 12, time, 100., 0., &[]);
+        let engine = || Engine::new(50., 10., time, 100., 0., &[]);
         let base = engine().layers();
         let node = |lat: usize, lon: usize| 2 * (lat * 73 + lon);
         // A region on the node at 50 N, 10 E reading twice the foF2 and 1.1 times M(3000)F2.
@@ -360,36 +360,51 @@ mod tests {
         assert!((ratio(&partial, i) - 2_f32.sqrt()).abs() < 1e-3);
     }
 
+    #[test]
+    fn months_begin_at_midnight_utc() {
+        for (time, expected) in [
+            (0., 1),
+            (-1., 12),
+            (1709164800000., 2), // 29 February 2024
+            (1709251200000., 3),
+            (1788220799999., 8), // the last moment of August 2026
+            (1788220800000., 9),
+            (1798761599999., 12),
+            (1798761600000., 1),
+        ] {
+            assert_eq!(month(time), expected, "{time}");
+        }
+    }
+
     // GloTEC and the ionosondes carry separate times, and neither needs to match the map's.
     #[test]
     fn assimilation_compares_each_source_with_the_model_at_its_own_time() {
         let hours = 3600e3;
-        let time = 1797768000000.;
-        let engine = |time| Engine::new(50., 10., 12, time, 100., 0., &[]);
-        let (f2, observed) = (time - 5. * hours, time - 2. * hours);
-        // Readings that agree with the model at their own times change nothing now.
-        let then = engine(f2).layers();
-        let fo: Vec<f32> = (0..37 * 72)
-            .map(|i| then[2 * (i / 72 * 73 + i % 72)])
-            .collect();
-        let i = 2 * (28 * 73 + 38);
-        let seen = engine(observed).layers();
-        let region = [50., 10., seen[i] as f64, seen[i + 1] as f64];
-        let mut now = engine(time);
-        now.assimilate(1., f2, &fo, &vec![1.; fo.len()], observed, &region);
-        let base = engine(time).layers();
-        for (a, b) in now.layers().iter().zip(&base) {
-            assert!((a / b - 1.).abs() < 1e-3, "{a} {b}");
+        let engine = |time| Engine::new(50., 10., time, 120., 0., &[]);
+        // Midday, then midnight at the start of September and of January.
+        for time in [1797768000000., 1788220800000., 1798761600000.] {
+            let (f2, observed) = (time - 5. * hours, time - 0.5 * hours);
+            // Readings that agree with the model at their own times change nothing now.
+            let then = engine(f2).layers();
+            let fo: Vec<f32> = (0..37 * 72)
+                .map(|i| then[2 * (i / 72 * 73 + i % 72)])
+                .collect();
+            let cover = vec![1.; fo.len()];
+            let i = 2 * (15 * 73 + 31);
+            let seen = engine(observed).layers();
+            let region = [-15., -25., seen[i] as f64, seen[i + 1] as f64];
+            let base = engine(time).layers();
+            let error = |f2, observed, fo: &[f32], region: &[f64]| {
+                let mut now = engine(time);
+                now.assimilate(1., f2, fo, &cover, observed, region);
+                let ratios = now.layers().into_iter().zip(&base).map(|(a, b)| a / b);
+                ratios.fold(0_f32, |most, ratio| most.max((ratio - 1.).abs()))
+            };
+            assert!(error(f2, observed, &fo, &[]) < 1e-3, "GloTEC, {time}");
+            assert!(error(f2, observed, &[], &region) < 1e-3, "region, {time}");
+            assert!(error(f2, observed, &fo, &region) < 1e-3, "both, {time}");
+            // The same readings at the wrong time do change it.
+            assert!(error(time, time, &fo, &region) > 0.1);
         }
-        // The same readings at the wrong time do change it.
-        let mut wrong = engine(time);
-        wrong.assimilate(1., time, &fo, &vec![1.; fo.len()], time, &region);
-        assert!(
-            wrong
-                .layers()
-                .iter()
-                .zip(&base)
-                .any(|(a, b)| (a / b - 1.).abs() > 0.1)
-        );
     }
 }

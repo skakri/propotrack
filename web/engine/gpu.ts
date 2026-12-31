@@ -158,7 +158,7 @@ async function webGpu() {
 }
 
 async function verify(gpu: Accelerator) {
-  const engine = new Engine(56.95, 24.1, 12, Date.UTC(2026, 11, 20, 8), 120, 6, new Float32Array());
+  const engine = new Engine(56.95, 24.1, Date.UTC(2026, 11, 20, 8), 120, 6, new Float32Array());
   try {
     // Check nontrivial support and the globe mask before trusting a driver.
     const oval = new Uint8Array();

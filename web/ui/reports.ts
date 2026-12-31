@@ -1,11 +1,11 @@
 import { el, input, text } from "../shared/dom.ts";
 import { minute, utc } from "../shared/time.ts";
-import type { View } from "../state.ts";
+import type { State } from "../state.ts";
 import { amount, heardSlot, type Link, links } from "../weather/heard.ts";
 
 // Downloads the reports while someone needs them, and passes on the fields with contacts. They say
 // nothing about any other moment.
-export function reports(current: () => View, show: (fields: Link[]) => void) {
+export function reports(current: () => State, show: (fields: Link[]) => void) {
   let latest: { slot: number; csv: string } | undefined;
   let asking = false;
   let retry = 0;

@@ -1,18 +1,23 @@
+import type { Station } from "../engine/chance.ts";
+import type { Frame } from "../engine/messages.ts";
 import { mapLink } from "../links.ts";
 import type { PropagationMap } from "../map/map.ts";
 import { el, input, text } from "../shared/dom.ts";
 import { flowing } from "../shared/logo.ts";
 import { utc } from "../shared/time.ts";
-import type { View } from "../state.ts";
+import type { State } from "../state.ts";
 import { saved } from "../weather/feeds.ts";
 import { card } from "./card.ts";
 
-const describe = ({ grid, to, mhz }: View) =>
+const describe = ({ grid, to, mhz }: State) =>
   `${grid}${to ? ` → ${to}` : ""}, ${mhz.toFixed(3)} MHz`;
+
+// What the picture shows besides the state of the page.
+type Shown = State & { frame?: Frame; settled: boolean; station?: Station };
 
 // The window that shares the map as a link or a picture. The function it returns draws the picture
 // again, for when the map has changed.
-export function share(current: () => View, snapshot: PropagationMap["snapshot"]) {
+export function share(current: () => Shown, snapshot: PropagationMap["snapshot"]) {
   const sharing = el<HTMLDialogElement>("sharing");
   const liveLink = input("liveLink");
   const permalink = input("permalink");

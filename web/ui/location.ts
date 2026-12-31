@@ -2,7 +2,7 @@ import { el, input, text } from "../shared/dom.ts";
 import { locator, station } from "../shared/geo.ts";
 import { store } from "../shared/store.ts";
 import type { Point } from "../shared/types.ts";
-import type { View } from "../state.ts";
+import type { State } from "../state.ts";
 import { suggest } from "./suggest.ts";
 
 export const demo = { point: { lat: 56.95, lon: 24.1 }, label: "Riga (demo)" };
@@ -18,7 +18,7 @@ export const cached = () => {
 // Finds the station: from the browser, or as entered in the dialog. Without a point only the label
 // changes. A place entered in the dialog resets the zoom first.
 export function stationDialog(
-  current: () => View,
+  current: () => State,
   go: (point: Point | undefined, label: string, to?: string) => void,
   reset: () => void,
 ) {

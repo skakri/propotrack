@@ -69,6 +69,12 @@ test("percentages are no more precise than the check that supports them", () => 
   assert.equal(describe(0.002), "under 5%");
   assert.equal(describe(0.41), "about 40%");
   assert.equal(describe(0.93), "over 55%");
+  // A higher chance does not read as a lower one.
+  const words = Array.from({ length: 101 }, (_, i) => describe(i / 100));
+  assert.deepEqual(
+    [...new Set(words)],
+    ["under 5%", ...Array.from({ length: 11 }, (_, i) => `about ${5 * (i + 1)}%`), "over 55%"],
+  );
 });
 
 test("a closed band gets almost no chance, also on short paths", () => {

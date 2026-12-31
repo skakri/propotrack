@@ -211,5 +211,6 @@ export function colour(
 // Above 60% the check found the estimate too optimistic.
 export function describe(p: number) {
   if (p < 0.05) return "under 5%";
-  return p >= 0.6 ? "over 55%" : `about ${Math.round(p * 20) * 5}%`;
+  const percent = Math.round(p * 20) * 5;
+  return percent > 55 ? "over 55%" : `about ${percent}%`;
 }

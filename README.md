@@ -103,7 +103,7 @@ Measurements come from IndexedDB. The last ionosphere snapshot stands in for a m
 
 ## Path support
 
-The model in `src/path.rs` tries up to eight hop counts from the shortest possible one and keeps the strongest. Each one scores
+The model in `src/path.rs` tries every number of hops from the fewest possible up to eight and keeps the strongest. Each one scores
 
 ```
 support = P(f / MUF) * (1 − S(loss, 30, 45)) * (1 − S(Kp, 4, 9) * (0.1 + 0.4 * S(|modip|, 45, 70)))
@@ -112,8 +112,11 @@ support = P(f / MUF) * (1 − S(loss, 30, 45)) * (1 − S(Kp, 4, 9) * (0.1 + 0.4
 `S(x, a, b)` rises smoothly from 0 at `a` to 1 at `b`.
 
 - **MUF** is the lowest of the hops, from the CCIR maps of foF2 and M(3000)F2. `P` is the probability that the frequency is supported (ITU-R P.533-14).
-- **Loss** in dB adds 2 dB per ground bounce and the absorption at each crossing of the D layer, which is slanted and in sunlight. Its scale is `677.2 * (1 + 0.0037 * R12) / ((f + 1.2)^1.98 + 10.2)`, with the frequency dependence of IONCAP and VOACAP. A flare adds `(D-RAP / f)^1.5`. Both count for a vertical round trip, so one crossing takes half. The limits of 30 and 45 dB are this project's own.
-- **Storms** take 10% everywhere and up to 50% where a hop reflects at high modified dip latitude. Modified dip is not geomagnetic latitude: Riga has 59.5° against 54.8°.
+- **Loss** in dB adds 2 dB per ground bounce and the absorption at each crossing of the D layer, two per hop. A crossing takes `0.5 / cos(i) * (quiet + flare)`, where `i` is the angle from vertical at 90 km. The half is there because both terms count for a vertical round trip.
+  - `quiet = 677.2 * (1 + 0.0037 * R12) / ((f + 1.2)^1.98 + 10.2) * cos(0.881 * z)^1.3`, where `z` is the zenith angle of the Sun. It is zero at night, from 102°. The frequency dependence is that of IONCAP and VOACAP.
+  - `flare = (D-RAP / f)^1.5`, by day and night. D-RAP is NOAA's frequency in MHz that loses 1 dB.
+  - The limits of 30 and 45 dB are this project's own.
+- **Storms** take up to 10% everywhere and up to 50% where a hop reflects at high modified dip latitude. Modified dip is not geomagnetic latitude: Riga has 59.5° against 54.8°.
 
 ## Numerical reference
 
@@ -121,7 +124,7 @@ support = P(f / MUF) * (1 − S(loss, 30, 45)) * (1 − S(Kp, 4, 9) * (0.1 + 0.4
 
 ## Weather archive
 
-Run a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/) every five minutes. Fetch each due product once for all users. Store the source payload with its collection time and source validity metadata where available. Validate the response before replacing a good value. The collector checks only the size and a marker of large files and leaves parsing the grids to the browser. Measure scheduled CPU on Cloudflare, especially for OVATION.
+Run a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/) every five minutes. Fetch each due product once for all users. Store the source payload with its collection time and source validity metadata where available. Validate the response before replacing a good value. The collector checks only the size and a marker of large files and leaves parsing the D-RAP and aurora grids to the browser. GloTEC is reduced on the server. Measure scheduled CPU on Cloudflare, especially for OVATION.
 
 | Input                                                                                                    | Collection | KV keys               | Writes/day |
 | -------------------------------------------------------------------------------------------------------- | ---------- | --------------------- | ---------: |

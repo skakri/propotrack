@@ -147,6 +147,9 @@ async function render(job: Job, signal: AbortSignal) {
     let paths: Float32Array | undefined;
     const drawn = stage === 80 ? undefined : rasters.get(rasterKey(view));
     if (drawn) {
+      // Used again, so it is the newest.
+      rasters.delete(rasterKey(view));
+      rasters.set(rasterKey(view), drawn);
       ({ size, backend, paths } = drawn);
       pixels = drawn.pixels.slice();
     } else {
@@ -166,7 +169,7 @@ async function render(job: Job, signal: AbortSignal) {
       }
       if (stage !== 80) {
         rasters.set(rasterKey(view), { pixels: pixels.slice(), size, backend, paths });
-        // The oldest goes first.
+        // The one unused for longest goes first.
         if (rasters.size > 4) rasters.delete(rasters.keys().next().value ?? "");
       }
     }

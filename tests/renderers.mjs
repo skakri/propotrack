@@ -118,6 +118,27 @@ try {
     await page.waitForSelector('#map[data-resolution="detail"]');
     await ready();
     assert.match(await renderer(), /^Wasm, .*420/);
+    // Every pan uses the whole map, so it stays while the parts come and go.
+    await worker.evaluate(() => {
+      globalThis.sizes = [];
+      const post = globalThis.postMessage.bind(globalThis);
+      globalThis.postMessage = (frame, options) => {
+        if (frame.pixels) sizes.push(frame.size);
+        post(frame, options);
+      };
+    });
+    const area = await page.locator("#map").boundingBox();
+    const [x, y] = [area.x + area.width / 2, area.y + area.height / 2];
+    for (let i = 1; i <= 6; i++) {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + 10 * i);
+      await page.mouse.up();
+      await page.waitForTimeout(150);
+      await ready();
+    }
+    const sizes = await worker.evaluate(() => globalThis.sizes);
+    assert.ok(sizes.length >= 12 && !sizes.includes(80), `${sizes}`);
     // The rough preview is coloured by the chance of being heard too. For 1 mW of SSB that is
     // nearly nothing, while path support is strong.
     await page.click("#home");

@@ -36,10 +36,51 @@ export function chart(
   repaint: () => void,
 ) {
   const ctx = context(canvas);
-  const raster = document.createElement("canvas");
-  const detail = document.createElement("canvas");
-  // Phones may take the graphics memory of a hidden page. Its canvases come back empty.
-  for (const lost of [canvas, raster, detail]) lost.addEventListener("contextrestored", repaint);
+  let raster = document.createElement("canvas");
+  let detail = document.createElement("canvas");
+  // Phones may take the graphics memory of a hidden page. Its canvases come back empty, half a
+  // second after the page is shown. A picture, which needs no such memory, stands in until then.
+  const still = new Image();
+  still.alt = "";
+  still.decoding = "sync";
+  still.hidden = true;
+  canvas.before(still);
+  // Whether the picture still shows what the map shows.
+  let kept = false;
+  function swap(away: boolean) {
+    canvas.style.visibility = away ? "hidden" : "";
+    still.hidden = !away;
+  }
+  function resume() {
+    if (document.hidden || ctx.isContextLost?.()) return;
+    const same = kept;
+    // These may be lost too, and learn of it later. New ones work at once.
+    raster = document.createElement("canvas");
+    detail = document.createElement("canvas");
+    repaint();
+    kept = same;
+    swap(false);
+  }
+  canvas.addEventListener("contextrestored", resume);
+  // A page that was frozen may learn of the loss only after it is shown.
+  canvas.addEventListener("contextlost", () => {
+    if (kept && still.naturalWidth) swap(true);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return resume();
+    // Left again before the map was back: the picture is still the good one.
+    if (!still.hidden) return;
+    kept = true;
+    URL.revokeObjectURL(still.src);
+    still.removeAttribute("src");
+    canvas.toBlob((blob) => {
+      if (blob) still.src = URL.createObjectURL(blob);
+    });
+  });
+  // Not decode(), which hidden pages put off.
+  still.onload = () => {
+    if (kept && document.hidden) swap(true);
+  };
   let patch: Frame["view"];
   // The last frame, and the last one of the whole map.
   let last: Frame | undefined;
@@ -99,6 +140,7 @@ export function chart(
     ctx.fillText(label, x, y);
   }
   function draw(scale = devicePixelRatio) {
+    kept = false;
     // The chart may have grown since the last frame. Catch up, or the scale would drift.
     follow?.();
     const w = canvas.clientWidth,

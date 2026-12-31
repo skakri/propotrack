@@ -814,7 +814,8 @@ describe("map", { concurrency: 4 }, () => {
     await layer.close();
   });
   test("canvases emptied in the background", async () => {
-    // Phones may take the graphics memory of a hidden page. Its canvases come back empty.
+    // Phones may take the graphics memory of a hidden page and return it only half a second after
+    // the page is shown again. A picture of the map stands in until then.
     const back = await browser.newPage();
     await back.addInitScript(() => {
       localStorage.setItem("map.zoom", "4");
@@ -824,21 +825,75 @@ describe("map", { concurrency: 4 }, () => {
         if (!this.isConnected || this.id === "map") window.canvases.add(this);
         return getContext.apply(this, args);
       };
+      window.show = (visible) => {
+        Object.defineProperty(document, "hidden", { value: !visible, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+      window.lose = () => {
+        window.dead = [...window.canvases];
+        for (const canvas of window.dead) {
+          canvas.getContext("2d").reset();
+          canvas.getContext("2d").isContextLost = () => true;
+          canvas.getContext("2d").putImageData = () => {};
+        }
+      };
+      // What is on the screen.
+      window.seen = () => {
+        const [item] = [...document.querySelectorAll("#map, #plot > img")].filter((item) =>
+          item.checkVisibility({ visibilityProperty: true }),
+        );
+        if (item.id) return `map ${item.toDataURL()}`;
+        const copy = document.createElement("canvas");
+        copy.width = item.naturalWidth;
+        copy.height = item.naturalHeight;
+        copy.getContext("2d").drawImage(item, 0, 0);
+        return `picture ${copy.toDataURL()}`;
+      };
     });
     await back.goto(`${url}#grid=KO26&band=40m`);
     await shown(back);
     await back.waitForSelector('#map[data-resolution="detail"]');
-    const [before, empty, after] = await back.evaluate(() => {
-      const map = document.querySelector("#map");
-      const lost = [...window.canvases];
-      const before = map.toDataURL();
-      for (const canvas of lost) canvas.getContext("2d").reset();
-      const empty = map.toDataURL();
-      for (const canvas of lost) canvas.dispatchEvent(new Event("contextrestored"));
-      return [before, empty, map.toDataURL()];
+    const seen = async () => (await back.evaluate(() => window.seen())).split(" ");
+    const [, before] = await seen();
+    assert.ok(before.length > 10000);
+    const away = async () => {
+      await back.evaluate(() => window.show(false));
+      await back.waitForSelector("#plot > img", { state: "visible" });
+    };
+    const same = async (kind, when) => {
+      const [item, picture] = await seen();
+      assert.equal(item, kind, when);
+      assert.ok(picture === before, `The ${kind} differs ${when}`);
+    };
+    await away();
+    await same("picture", "in the background");
+    await back.evaluate(() => {
+      window.lose();
+      window.show(true);
+      // Leaving again too early must not replace the picture with the empty map.
+      window.show(false);
+      window.show(true);
     });
-    assert.notEqual(empty, before);
-    assert.ok(after === before, "The map stayed empty");
+    await same("picture", "until the graphics memory is back");
+    const restore = () =>
+      back.evaluate(() => {
+        // Only the map itself hears of it at once.
+        const map = document.querySelector("#map");
+        map.getContext("2d").isContextLost = () => false;
+        map.dispatchEvent(new Event("contextrestored"));
+      });
+    await restore();
+    await same("map", "after the loss");
+    // A page that was frozen learns of the loss only after it is shown.
+    await away();
+    await back.evaluate(() => {
+      window.show(true);
+      window.lose();
+      document.querySelector("#map").dispatchEvent(new Event("contextlost"));
+    });
+    await same("picture", "after a late loss");
+    await restore();
+    await same("map", "after a late loss");
     await back.close();
   });
   test("coastlines after a failed download", async () => {

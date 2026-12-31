@@ -136,6 +136,11 @@ h1 img {
   display: block;
   width: 100%;
 }
+#plot > img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
 h1 canvas {
   inset: 0;
   cursor: inherit;

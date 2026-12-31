@@ -66,11 +66,14 @@ input {
   font: inherit;
   color: inherit;
 }
-button {
+button,
+#target {
   border: 1px solid #414346;
   background: #242729;
   border-radius: 8px;
   cursor: pointer;
+}
+button {
   padding: 9px 13px;
   justify-content: center;
 }
@@ -310,7 +313,6 @@ label {
   justify-content: space-between;
   font-size: 14px;
 }
-/* Only the icon, until it is pressed or holds a destination. */
 #locator {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -320,14 +322,11 @@ header:has(#to:focus) #station {
   flex-shrink: 1;
   min-width: 0;
 }
+/* Only the icon, until it is pressed or holds a destination. */
 #target {
   gap: 0;
   min-width: 0;
   padding: 9px;
-  border: 1px solid #414346;
-  background: #242729;
-  border-radius: 8px;
-  cursor: pointer;
 }
 #target:not(:focus-within) {
   flex-shrink: 0;
@@ -490,10 +489,15 @@ dialog p {
   display: block;
   width: 100%;
   padding: 12px;
+  margin-top: 6px;
+}
+#permalink,
+#coords,
+#linkTime,
+#gear :is(input, select) {
   background: #101315;
   border: 1px solid #565656;
   border-radius: 6px;
-  margin-top: 6px;
 }
 .esKey {
   display: none;
@@ -529,9 +533,6 @@ label:has(:checked) + .esKey {
 #gear :is(input, select) {
   width: 150px;
   padding: 7px 9px;
-  background: #101315;
-  border: 1px solid #565656;
-  border-radius: 6px;
   color: inherit;
   font: inherit;
 }
@@ -546,111 +547,6 @@ label:has(#coords) {
   margin-top: 22px;
   width: 100%;
 }
-@media (max-width: 800px), (max-height: 500px) {
-  body {
-    display: flex;
-    flex-direction: column;
-    height: auto;
-  }
-  header {
-    height: 56px;
-  }
-  h1 {
-    font-size: 18px;
-    gap: 5px;
-  }
-  h1,
-  h1 a {
-    min-width: 24px;
-  }
-  h1 a,
-  h1 span {
-    height: 24px;
-  }
-  h1 span {
-    width: 24px;
-  }
-  /* The open field needs the room, and closed there is only space for the icon. */
-  header:has(#to:focus) h1 {
-    display: none;
-  }
-  #to:not(:focus, :placeholder-shown) {
-    width: 0;
-    margin: 0;
-  }
-  .subtitle {
-    display: none;
-  }
-  main {
-    display: contents;
-  }
-  #plot {
-    height: clamp(340px, 108vw, 60vh);
-  }
-  .zoom {
-    top: 8px;
-    left: 8px;
-    gap: 3px;
-  }
-  .zoom button {
-    padding: 5px;
-  }
-  .legend,
-  #status {
-    font-size: 10px;
-    padding: 5px;
-    bottom: 4px;
-    left: 6px;
-  }
-  .legend b {
-    width: 55px;
-  }
-  #esPath {
-    left: 6px;
-    bottom: 70px;
-  }
-  #status {
-    left: auto;
-    right: 6px;
-  }
-  output {
-    right: 4px;
-    top: 4px;
-  }
-  aside {
-    order: 2;
-    border: 0;
-  }
-  aside section {
-    padding: 16px 20px;
-  }
-  footer {
-    display: block;
-    padding: 12px 18px;
-    border-bottom: 1px solid var(--line);
-  }
-  footer strong {
-    font-size: 13px;
-  }
-  #now {
-    margin-left: auto;
-  }
-  .timeline {
-    margin-top: 12px;
-  }
-}
-@media (min-width: 801px) and (min-height: 501px) {
-  main {
-    grid-template-columns: minmax(0, 1fr) 340px;
-    grid-template-rows: minmax(270px, 1fr) auto;
-  }
-  aside {
-    grid-area: 1 / 2 / 3 / 3;
-  }
-  #forecast {
-    grid-area: 2 / 1;
-  }
-}
 #modes {
   position: absolute;
   left: 24px;
@@ -661,16 +557,6 @@ label:has(#coords) {
 #modes button {
   padding: 7px 11px;
   font-size: 12px;
-}
-@media (max-width: 800px), (max-height: 500px) {
-  #modes {
-    left: 6px;
-    bottom: 34px;
-  }
-  #modes button {
-    padding: 6px 8px;
-    font-size: 11px;
-  }
 }
 #forecast {
   background: #16191b;
@@ -743,15 +629,6 @@ label:has(#coords) {
   border-radius: 2px;
   min-height: 16px;
 }
-@media (min-width: 801px) and (min-height: 501px) {
-  /* Thirteen rows as tall as the eleven of the two days, so that the map keeps its size. */
-  #matrix.year button {
-    min-height: 13px;
-  }
-  #matrix.year span {
-    line-height: 13px;
-  }
-}
 #matrix button.current {
   color: var(--accent);
   box-shadow: inset 0 0 0 1px #ffdb9fb0;
@@ -769,40 +646,11 @@ label:has(#coords) {
   outline: 2px solid white;
   z-index: 1;
 }
-@media (max-width: 800px), (max-height: 500px) {
-  #forecast {
-    padding: 10px;
-  }
-  .forecast-head {
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  #sample {
-    order: 1;
-    width: 100%;
-    min-height: 28px;
-  }
-  #matrix {
-    /* At 390px, show roughly twelve hours on either side of the selection. */
-    min-width: 696px;
-    gap: 1px;
-  }
-  #matrix button {
-    min-height: 14px;
-    border-radius: 1px;
-  }
-  #matrix span {
-    line-height: 14px;
-  }
-  #matrix button:is(:hover, :focus-visible, [aria-current]) {
-    outline-width: 1px;
-  }
-}
 
 #matrix span.current {
   color: var(--accent);
 }
-@media (min-width: 801px) and (max-width: 1180px) and (min-height: 501px) {
+@media (max-width: 1180px), (max-height: 500px) {
   .forecast-head {
     flex-wrap: wrap;
     gap: 4px;
@@ -811,11 +659,6 @@ label:has(#coords) {
     order: 1;
     width: 100%;
     min-height: 28px;
-  }
-}
-@media (min-width: 801px) and (min-height: 501px) {
-  body:has(#forecast:not([hidden])) {
-    min-height: 720px;
   }
 }
 #invalid {
@@ -882,27 +725,8 @@ label:has(#coords) {
   padding: 8px;
   width: 100%;
   min-width: 0;
-  background: #101315;
-  border: 1px solid #565656;
-  border-radius: 6px;
   color: var(--accent);
   font: 13px var(--mono);
-}
-@media (max-width: 800px), (max-height: 500px) {
-  #share span {
-    display: none;
-  }
-  #station,
-  #share {
-    padding: 8px;
-    gap: 4px;
-  }
-  header {
-    gap: 5px;
-  }
-  h1 {
-    margin-right: 0;
-  }
 }
 
 #wait {
@@ -1035,6 +859,157 @@ label:has(#coords) {
 }
 #gear summary + label {
   margin-top: 16px;
+}
+@media (max-width: 800px), (max-height: 500px) {
+  body {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+  header {
+    height: 56px;
+    gap: 5px;
+  }
+  h1 {
+    margin-right: 0;
+    font-size: 18px;
+    gap: 5px;
+  }
+  h1,
+  h1 a {
+    min-width: 24px;
+  }
+  h1 a,
+  h1 span {
+    height: 24px;
+  }
+  h1 span {
+    width: 24px;
+  }
+  /* The open field needs the room, and closed there is only space for the icon. */
+  header:has(#to:focus) h1 {
+    display: none;
+  }
+  #to:not(:focus, :placeholder-shown) {
+    width: 0;
+    margin: 0;
+  }
+  .subtitle {
+    display: none;
+  }
+  main {
+    display: contents;
+  }
+  #plot {
+    height: clamp(340px, 108vw, 60vh);
+  }
+  .zoom {
+    top: 8px;
+    left: 8px;
+    gap: 3px;
+  }
+  .zoom button {
+    padding: 5px;
+  }
+  .legend,
+  #status {
+    font-size: 10px;
+    padding: 5px;
+    bottom: 4px;
+    left: 6px;
+  }
+  .legend b {
+    width: 55px;
+  }
+  #esPath {
+    left: 6px;
+    bottom: 70px;
+  }
+  #status {
+    left: auto;
+    right: 6px;
+  }
+  output {
+    right: 4px;
+    top: 4px;
+  }
+  aside {
+    order: 2;
+    border: 0;
+  }
+  aside section {
+    padding: 16px 20px;
+  }
+  footer {
+    display: block;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  footer strong {
+    font-size: 13px;
+  }
+  #now {
+    margin-left: auto;
+  }
+  .timeline {
+    margin-top: 12px;
+  }
+  #modes {
+    left: 6px;
+    bottom: 34px;
+  }
+  #modes button {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+  #forecast {
+    padding: 10px;
+  }
+  #matrix {
+    /* At 390px, show roughly twelve hours on either side of the selection. */
+    min-width: 696px;
+    gap: 1px;
+  }
+  #matrix button {
+    min-height: 14px;
+    border-radius: 1px;
+  }
+  #matrix span {
+    line-height: 14px;
+  }
+  #matrix button:is(:hover, :focus-visible, [aria-current]) {
+    outline-width: 1px;
+  }
+  #share span {
+    display: none;
+  }
+  #station,
+  #share {
+    padding: 8px;
+    gap: 4px;
+  }
+}
+@media (min-width: 801px) and (min-height: 501px) {
+  main {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-rows: minmax(270px, 1fr) auto;
+  }
+  aside {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+  #forecast {
+    grid-area: 2 / 1;
+  }
+  /* Thirteen rows as tall as the eleven of the two days, so that the map keeps its size. */
+  #matrix.year button {
+    min-height: 13px;
+  }
+  #matrix.year span {
+    line-height: 13px;
+  }
+  body:has(#forecast:not([hidden])) {
+    min-height: 720px;
+  }
 }
 
 /* A phone on its side: the map stays, and everything else scrolls beside it. The page itself does

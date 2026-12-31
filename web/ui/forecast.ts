@@ -2,6 +2,7 @@ import { bands, hours } from "../bands";
 import { chance, describe, type Station, scale } from "../chance";
 import type { Point, Prediction } from "../types";
 import { minute } from "../weather/feeds";
+import { el } from "./dom";
 
 const date = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
@@ -30,16 +31,13 @@ export function forecast(
   close: () => void,
   refresh: () => void,
 ) {
-  const panel = document.querySelector<HTMLElement>("#forecast");
-  const matrix = document.querySelector<HTMLElement>("#matrix");
-  const sample = document.querySelector<HTMLElement>("#sample");
-  const dismiss = document.querySelector<HTMLButtonElement>("#dismiss");
-  const title = document.querySelector<HTMLElement>("#chartTitle");
-  if (!title || !panel || !matrix || !sample || !dismiss) throw Error("Missing forecast controls");
-  dismiss.onclick = close;
-  const daily = document.querySelector<HTMLButtonElement>("#daily");
-  const year = document.querySelector<HTMLButtonElement>("#yearly");
-  if (!daily || !year) throw Error("Missing forecast controls");
+  const panel = el("forecast");
+  const matrix = el("matrix");
+  const sample = el("sample");
+  const title = el("chartTitle");
+  const daily = el("daily");
+  const year = el("yearly");
+  el("dismiss").onclick = close;
   let yearly = false;
   // The year does not change while it is shown, unlike the two days.
   let drawn: string | undefined;
@@ -54,11 +52,11 @@ export function forecast(
   year.onclick = () => span(true);
   let worker: Worker | undefined;
   let active: HTMLButtonElement | undefined;
-  const scroller = matrix.parentElement;
+  const scroller = el("scroll");
   let focusCell: HTMLButtonElement | undefined;
   let selectedHour = 0;
   const reveal = () => {
-    if (!scroller || panel.hidden || yearly) return;
+    if (panel.hidden || yearly) return;
     const target = matrix.querySelector<HTMLButtonElement>(`[data-hour="${selectedHour}"]`);
     if (target)
       scroller.scrollLeft =

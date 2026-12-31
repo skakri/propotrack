@@ -1,6 +1,7 @@
 import { bands, nearest } from "./bands";
 import { locator, project, rad, station } from "./geo";
 import { parseLink } from "./links";
+import { createMap } from "./map/map";
 import type { Frame, Job, Point, View } from "./types";
 import { beaconLayer } from "./ui/beaconLayer";
 import { el, input, text, utc } from "./ui/dom";
@@ -8,7 +9,6 @@ import { forecast } from "./ui/forecast";
 import { gear } from "./ui/gear";
 import { cached, demo, remembered, stationDialog } from "./ui/location";
 import { flowing } from "./ui/logo";
-import { chart } from "./ui/map";
 import "./ui/page";
 import { reports } from "./ui/reports";
 import { share } from "./ui/share";
@@ -58,18 +58,17 @@ function updatePanel(unfold = false) {
   // The chart may have new cells.
   panel.mark(nearest(mhz)[1], offset.valueAsNumber / 60);
 }
-const map = chart(
-  el("map"),
-  (point) => {
+const map = createMap(el("map"), {
+  select(point) {
     pick = point;
     destination = undefined;
     // First, so that the frame of the previous point no longer counts.
     request();
     updatePanel(true);
   },
-  (settled) => request(true, !settled),
+  refine: (settled) => request(true, !settled),
   repaint,
-);
+});
 const panel = forecast(
   (frequency, hour) => {
     offset.value = String(hour * 60);

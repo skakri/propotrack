@@ -5,6 +5,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -13,7 +14,12 @@ jobs:
           cache: npm
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown
       - run: rustup default stable
-      - run: cargo install wasm-bindgen-cli --version 0.2.121 --locked
+      # The official binary. Compiling it took more than a minute.
+      - run: |
+          curl -fsSLo wasm-bindgen.tgz https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.121/wasm-bindgen-0.2.121-x86_64-unknown-linux-musl.tar.gz
+          echo "3039f38f65fe237b640cf06a140c919ca8d717ec5012146d145d3f27bb4d6b28  wasm-bindgen.tgz" | sha256sum -c
+          tar xzf wasm-bindgen.tgz -C ~/.cargo/bin --strip-components=1 --wildcards '*/wasm-bindgen'
+          rm wasm-bindgen.tgz
       - run: npm ci
       - run: npm run check
       - run: npx playwright install --with-deps chromium

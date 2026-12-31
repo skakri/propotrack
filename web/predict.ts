@@ -10,8 +10,12 @@ const ready = init();
 type Query = { home: Point; pick: number[]; now: number; yearly: boolean };
 // Nobody knows the weather of a coming month. This is a quiet to normal day.
 const usual = 2;
-globalThis.onmessage = async ({ data }: MessageEvent<Query>) => {
-  const { home, pick, now, yearly } = data;
+globalThis.onmessage = ({ data }: MessageEvent<Query>) => {
+  // The page only hears of errors outside promises.
+  predict(data).catch(reportError);
+};
+
+async function predict({ home, pick, now, yearly }: Query) {
   const inspect = (time: number, conditions: Parameters<typeof model>[2]) => {
     const engine = model(home, time, conditions);
     const infos = bands.map(([, mhz]) => engine.inspect(pick[0], pick[1], mhz));
@@ -47,4 +51,4 @@ globalThis.onmessage = async ({ data }: MessageEvent<Query>) => {
     }
   }
   await Promise.all(Array.from({ length: 4 }, run));
-};
+}

@@ -207,6 +207,6 @@ function start(data: Job) {
   abort = new AbortController();
   const signal = abort.signal;
   render(data, signal).catch((error) => {
-    if (!signal.aborted) throw error;
+    if (!signal.aborted) reportError(error);
   });
 }

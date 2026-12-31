@@ -698,6 +698,16 @@ try {
     document.querySelector("#sample").textContent.includes("Reload the page"),
   );
   await stale.close();
+  // Without the model neither the map nor the chart may seem to calculate forever.
+  const torn = await browser.newPage();
+  await torn.route("**/*.wasm", (route) => route.abort());
+  await torn.goto(`${url}#grid=KO26&to=JO62&band=40m`);
+  await torn.waitForFunction(
+    () =>
+      document.querySelector("#status").textContent === "Model failed to load" &&
+      document.querySelector("#sample").textContent.includes("Reload the page"),
+  );
+  await torn.close();
 
   // The beacon whose turn it is changes every ten seconds, without a new calculation.
   const turns = await browser.newPage({ viewport: { width: 1300, height: 900 } });

@@ -1,30 +1,17 @@
-import type { Station } from "../chance";
 import { mapLink } from "../links";
-import type { Frame } from "../types";
+import type { View } from "../types";
 import { saved } from "../weather/feeds";
 import { card } from "./card";
 import { el, input, text, utc } from "./dom";
 import { flowing } from "./logo";
 import type { chart } from "./map";
 
-type State = {
-  grid: string;
-  to?: string;
-  mhz: number;
-  time: number;
-  live: boolean;
-  frame?: Frame;
-  // Whether the frame is the finished map of this state.
-  settled: boolean;
-  // Colours the map, unless it shows path support.
-  station?: Station;
-};
-const describe = ({ grid, to, mhz }: State) =>
+const describe = ({ grid, to, mhz }: View) =>
   `${grid}${to ? ` → ${to}` : ""}, ${mhz.toFixed(3)} MHz`;
 
 // The window that shares the map as a link or a picture. The function it returns draws the picture
 // again, for when the map has changed.
-export function share(current: () => State, snapshot: ReturnType<typeof chart>["snapshot"]) {
+export function share(current: () => View, snapshot: ReturnType<typeof chart>["snapshot"]) {
   const sharing = el<HTMLDialogElement>("sharing");
   const liveLink = input("liveLink");
   const permalink = input("permalink");

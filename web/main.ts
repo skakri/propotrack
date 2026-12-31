@@ -1,77 +1,29 @@
-import {
-  Antenna,
-  ChevronDown,
-  Crosshair,
-  createIcons,
-  History,
-  Info,
-  Layers,
-  Link2,
-  LocateFixed,
-  MapPin,
-  Minus,
-  Plus,
-  Radio,
-  Scan,
-  Sun,
-  X,
-} from "lucide";
 import { bands, nearest } from "./bands";
-import { beacons, scheduled } from "./beacons";
-import { antenna, chance, describe, type Station, toPath } from "./chance";
-import { legend } from "./engine/raster";
 import { locator, project, rad, station } from "./geo";
 import { parseLink } from "./links";
-import type { Frame, Job, Point } from "./types";
+import type { Frame, Job, Point, View } from "./types";
+import { beaconLayer } from "./ui/beaconLayer";
 import { el, input, text, utc } from "./ui/dom";
 import { forecast } from "./ui/forecast";
+import { gear } from "./ui/gear";
+import { cached, demo, remembered, stationDialog } from "./ui/location";
 import { flowing } from "./ui/logo";
 import { chart } from "./ui/map";
+import "./ui/page";
+import { reports } from "./ui/reports";
 import { share } from "./ui/share";
 import { showWeather } from "./ui/spacePanel";
 import { store } from "./ui/store";
 import { suggest } from "./ui/suggest";
 import { basis, minute, saved } from "./weather/feeds";
-import { amount, heardSlot, links } from "./weather/heard";
 
-createIcons({
-  icons: {
-    Antenna,
-    MapPin,
-    ChevronDown,
-    Crosshair,
-    Plus,
-    Minus,
-    Scan,
-    Radio,
-    Sun,
-    Layers,
-    Info,
-    History,
-    X,
-    Link2,
-    LocateFixed,
-  },
-});
 const worker = new Worker(new URL("./engine/render.ts", import.meta.url), { type: "module" });
-const locationDialog = el<HTMLDialogElement>("location");
 const frequency = input("frequency"),
   dial = input("dial"),
   offset = input("offset");
-const demo = { lat: 56.95, lon: 24.1 };
-let home: Point = demo;
+let home: Point = demo.point;
 let waitingForLocation = false;
 const flow = flowing(el<HTMLCanvasElement>("logo"), el("still"));
-const brand = document.querySelector<HTMLAnchorElement>("h1 a");
-const mark = brand?.querySelector("canvas");
-const picture = brand?.querySelector("img");
-if (brand && mark && picture) {
-  const loop = flowing(mark, picture);
-  // Phones show the simple logo, which the woven loop would replace on a tap.
-  brand.onmouseenter = () => {
-    if (!picture.currentSrc.endsWith("/logo-small.svg")) loop.play(true);
-  };
-}
 // The logo stands in for the map until the first frame.
 function loading(on: boolean) {
   el("plot").classList.toggle("loading", on);
@@ -79,8 +31,6 @@ function loading(on: boolean) {
   if (on) flow.play();
   else flow.pause();
 }
-const colors = legend.map(({ at, color }) => `${color} ${at * 100}%`);
-el("scale").style.background = `linear-gradient(90deg, ${colors})`;
 const usual = 7.074;
 let mhz = usual;
 let now = Date.now(),
@@ -103,7 +53,7 @@ function showDestination() {
 }
 function updatePanel(unfold = false) {
   showDestination();
-  void refreshHeard();
+  void heard.refresh();
   map.hold(() => panel.show(home, pick, now, pinned, unfold));
   // The chart may have new cells.
   panel.mark(nearest(mhz)[1], offset.valueAsNumber / 60);
@@ -162,7 +112,7 @@ function request(moving = false, wait = moving) {
   text("status", "Calculating…");
   if (!moving) el("path").hidden = true;
   panel.mark(nearest(mhz)[1], offset.valueAsNumber / 60);
-  shaded = JSON.stringify(shading());
+  shaded = JSON.stringify(mine.shading());
   urgent = !wait;
   const rest = wait ? 90 : 0;
   timer = window.setTimeout(() => {
@@ -176,7 +126,7 @@ function request(moving = false, wait = moving) {
       time,
       pick,
       view: map.visible(),
-      shade: shading(),
+      shade: mine.shading(),
       es: input("es").checked,
       aurora: input("aurora").checked,
     };
@@ -192,7 +142,7 @@ function tune(value: number, save = true, wait = false) {
   dial.value = String(mhz);
   const [closest] = nearest(mhz);
   for (const [band] of bands) el(`b${band}`).setAttribute("aria-pressed", String(band === closest));
-  showHeard();
+  heard.update();
   showBeacons();
   request(false, wait);
 }
@@ -225,7 +175,7 @@ function timeline(wait = false) {
       " UTC",
   );
   offset.setAttribute("aria-valuetext", new Date(time).toUTCString());
-  void refreshHeard();
+  void heard.refresh();
   showBeacons();
   request(false, wait);
 }
@@ -246,102 +196,26 @@ function refreshLive() {
   timeline();
 }
 
-// Live WSPR contacts with the station's field. They say nothing about any other moment.
-let reports: { slot: number; csv: string } | undefined;
-let asking = false;
-let retry = 0;
-function showHeard() {
-  const on = input("heard").checked;
-  const live = isLive();
-  const recent = reports && Date.now() - reports.slot <= 60 * minute ? reports : undefined;
-  const fields =
-    on && live && recent && !waitingForLocation ? links(recent.csv, mhz, homeGrid) : [];
-  fields.sort((a, b) => b.count - a.count);
+// The state of the page as the other files see it. Only this file changes it.
+const current = (): View => ({
+  home,
+  grid: homeGrid,
+  waiting: waitingForLocation,
+  pick,
+  to: destination,
+  mhz,
+  time,
+  pinned,
+  live: isLive(),
+  frame,
+  settled: frame?.id === id && !frame.pending,
+  station: mine.shading(),
+});
+const showBeacons = beaconLayer(current, map.beacons);
+const heard = reports(current, (fields) => {
   map.heard(fields);
-  const found = fields.length
-    ? `${fields.length} field${fields.length === 1 ? "" : "s"}`
-    : "Too few reports";
-  text(
-    "heardStatus",
-    !on
-      ? ""
-      : !live
-        ? "Only at Now"
-        : recent
-          ? `${found}, ${utc(recent.slot - 20 * minute)}–${utc(recent.slot)} UTC`
-          : asking
-            ? "Loading…"
-            : "Unavailable",
-  );
-  el("heardStatus").title = fields.map((f) => `${f.field} ${amount(f.count)}`).join(", ");
-  if (frame?.id === id) showPath(frame);
-}
-// What WSPR stations achieved between the two fields of the selected path, on every band.
-function proof() {
-  const from = homeGrid.slice(0, 2);
-  const to = destination?.slice(0, 2);
-  if (pinned || !reports || !to || to === from || Date.now() - reports.slot > 60 * minute) {
-    panel.confirm();
-    return [];
-  }
-  const { csv } = reports;
-  const pairs = (mhz: number) => {
-    const link = links(csv, mhz, homeGrid).find(({ field }) => field === to);
-    return link && `${amount(link.count)} pairs`;
-  };
-  panel.confirm(pairs);
-  return isLive() ? [`WSPR now ${from}–${to}: ${pairs(mhz) ?? "too few reports"}`] : [];
-}
-async function refreshHeard() {
-  const slot = heardSlot(Date.now());
-  const wanted = (input("heard").checked || pick) && isLive();
-  if (!wanted || document.hidden || asking || reports?.slot === slot || Date.now() < retry)
-    return showHeard();
-  asking = true;
-  showHeard();
-  try {
-    const response = await fetch(`/api/heard/${slot}`, { signal: AbortSignal.timeout(15000) });
-    if (response.ok && response.headers.get("Content-Type")?.startsWith("text/csv"))
-      reports = { slot, csv: await response.text() };
-  } catch {
-    // Keep the last reports until they are an hour old.
-  }
-  if (reports?.slot !== slot) retry = Date.now() + minute;
-  asking = false;
-  showHeard();
-}
-let turn = "";
-function showBeacons() {
-  const on = input("beacons").checked && !waitingForLocation;
-  const live = isLive();
-  const active = on && live ? scheduled(Date.now(), mhz) : undefined;
-  const next = [on, live, mhz, active?.call, home.lat, home.lon].join();
-  if (next === turn) return;
-  turn = next;
-  text(
-    "beaconStatus",
-    !on
-      ? ""
-      : !live
-        ? "Only at Now"
-        : active
-          ? `${active.call}, ${active.mhz.toFixed(3)}`
-          : "20–10 m only",
-  );
-  map.beacons(
-    on
-      ? beacons.map(({ call, grid }) => ({
-          call,
-          place: project(home, station(grid) as Point),
-          active: call === active?.call,
-        }))
-      : [],
-  );
-}
-// Their turns change every ten seconds.
-setInterval(() => {
-  if (!document.hidden) showBeacons();
-}, 1000);
+  showPath();
+});
 setInterval(refreshLive, 5 * minute);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && Date.now() - now >= 5 * minute) refreshLive();
@@ -371,89 +245,22 @@ for (const layer of ["support", "night", "aurora", "es", "heard", "beacons", "ri
   if (saved === "true" || saved === "false") toggle.checked = saved === "true";
   toggle.onchange = () => {
     if (layer === "aurora" || layer === "es") request();
-    else if (layer === "heard") void refreshHeard();
+    else if (layer === "heard") void heard.refresh();
     else if (layer === "beacons") showBeacons();
     else repaint();
     store.setItem(key, String(toggle.checked));
   };
 }
-// Optional station details for the chance of being heard. They never leave the browser.
-const gear = ["watts", "txMode", "antenna", "antennaHeight", "wireLength"].map((id) =>
-  el<HTMLInputElement | HTMLSelectElement>(id),
-);
-for (const field of gear) {
-  const key = `station.${field.id}`;
-  field.value = store.getItem(key) || field.value;
-  field.oninput = () => {
-    store.setItem(key, field.value);
-    recolour(field instanceof HTMLInputElement);
-  };
-}
-function myStation(): Station {
-  const [watts, mode, type, height, length] = gear.map((field) =>
-    field.value && field.checkValidity() ? field.value : undefined,
-  );
-  const number = (value?: string) => (value ? Number(value) : undefined);
-  return { watts: number(watts), mode, type, height: number(height), length: number(length) };
-}
-// The station to colour the map and chart by, or nothing for path support.
-function shading() {
-  const mine = myStation();
-  return store.getItem("map.mode") !== "support" && mine.watts ? mine : undefined;
-}
-// The page assumes a common station until the visitor enters a power.
-const power = ({ watts, mode }: Station) =>
-  `${store.getItem("station.watts") ? "" : "Assumed "}${watts} W, ${mode}`;
-function showStation() {
-  const mine = myStation();
-  text("chanceStatus", mine.watts ? power(mine) : "Optional");
-}
+const mine = gear(recolour);
 // What the map was last requested for.
-let shaded: string | undefined;
-function recolour(typing = false) {
-  const mine = shading();
-  el("bySupport").setAttribute("aria-pressed", String(!mine));
-  el("byChance").setAttribute("aria-pressed", String(Boolean(mine)));
-  text("low", mine ? "0%" : "Closed");
-  text("high", mine ? "55%+" : "Open");
-  panel.by(mine);
-  const { type } = myStation();
-  showStation();
-  const hide = (id: string, hidden: boolean) => {
-    const label = el(id).closest("label");
-    if (label) label.hidden = hidden;
-  };
-  hide("antennaHeight", !type || type === "vertical");
-  hide("wireLength", type !== "wire");
-  if (JSON.stringify(mine) !== shaded) request(false, typing);
-  else if (frame?.id === id) showPath(frame);
+let shaded = JSON.stringify(mine.shading());
+function recolour(typing: boolean) {
+  const station = mine.shading();
+  panel.by(station);
+  if (JSON.stringify(station) !== shaded) request(false, typing);
+  else showPath();
 }
-el("bySupport").onclick = () => {
-  store.setItem("map.mode", "support");
-  recolour();
-};
-el("byChance").onclick = () => {
-  store.setItem("map.mode", "chance");
-  recolour();
-  if (shading()) return;
-  // The colours follow as soon as the power is known.
-  el<HTMLDetailsElement>("gear").open = true;
-  el("watts").focus();
-};
-// openLink() makes the first request.
-shaded = JSON.stringify(shading());
-recolour();
-function heardChance({ info }: Frame, km: number) {
-  const mine = myStation();
-  if (!mine.watts || !info) return [];
-  const path = toPath(km, info);
-  const p = chance(mine, mhz, path);
-  if (p === undefined) return ["Too close to estimate a chance"];
-  const gain = Math.round(antenna(mine, mhz, km, path.hops));
-  const sign = gain > 0 ? "+" : "";
-  text("chanceStatus", `${power(mine)}${mine.type ? `, ${sign}${gain} dB` : ""}`);
-  return [`${mine.mode} at ${mine.watts} W: heard ${describe(p)}`];
-}
+panel.by(mine.shading());
 
 function showBasis() {
   if (!frame || frame.id !== id) return;
@@ -464,7 +271,6 @@ function showBasis() {
 window.addEventListener("offline", showBasis);
 window.addEventListener("online", () => {
   showBasis();
-  retry = 0;
   reconnects++;
   if (pinned) request();
   else refreshLive();
@@ -489,41 +295,35 @@ worker.onmessage = ({ data }: MessageEvent<Frame | { acceleration: string }>) =>
   el("map").dataset.resolution = data.view ? "detail" : "global";
   repaint();
   showBasis();
-  showPath(data);
+  showPath();
   void showWeather(data, time);
   void drawCard();
 };
 
-function showPath(data: Frame) {
-  // heardChance() adds the antenna's gain on this path.
-  showStation();
-  if (data.info && pick) {
-    const [lat, lon, score, muf, loss, hops] = data.info;
-    destination ??= locator({ lat, lon });
-    showDestination();
-    const bearing = (Math.atan2(pick[0], pick[1]) / rad + 360) % 360;
-    el("path").hidden = false;
-    text(
-      "path",
-      [
-        locator({ lat, lon }) +
-          ", " +
-          Math.hypot(...pick).toFixed(0) +
-          " km, " +
-          bearing.toFixed(0) +
-          "°",
-        `Support ${score.toFixed(2)}, ${hops} hop${hops === 1 ? "" : "s"}`,
-        `F2 MUF ${muf.toFixed(1)} MHz, ${loss.toFixed(1)} dB extra loss`,
-        ...(input("es").checked && data.esMuf
-          ? [
-              `Es MUF ≈ ${Math.round(data.esMuf)} MHz, ${mhz <= data.esMuf ? "possible" : "below dial"}`,
-            ]
-          : []),
-        ...heardChance(data, Math.hypot(...pick)),
-        ...proof(),
-      ].join("\n"),
-    );
-  }
+function showPath() {
+  if (!frame || frame.id !== id) return;
+  const { info, esMuf } = frame;
+  const km = pick && Math.hypot(...pick);
+  const chance = mine.estimate(mhz, km, info);
+  if (!info || !pick || km === undefined) return;
+  const [lat, lon, score, muf, loss, hops] = info;
+  destination ??= locator({ lat, lon });
+  showDestination();
+  const bearing = (Math.atan2(pick[0], pick[1]) / rad + 360) % 360;
+  const proof = heard.between();
+  panel.confirm(proof?.pairs);
+  const lines = [
+    `${locator({ lat, lon })}, ${km.toFixed(0)} km, ${bearing.toFixed(0)}°`,
+    `Support ${score.toFixed(2)}, ${hops} hop${hops === 1 ? "" : "s"}`,
+    `F2 MUF ${muf.toFixed(1)} MHz, ${loss.toFixed(1)} dB extra loss`,
+  ];
+  if (input("es").checked && esMuf)
+    lines.push(`Es MUF ≈ ${Math.round(esMuf)} MHz, ${mhz <= esMuf ? "possible" : "below dial"}`);
+  lines.push(...chance);
+  if (proof && isLive())
+    lines.push(`WSPR now ${proof.name}: ${proof.pairs(mhz) ?? "too few reports"}`);
+  el("path").hidden = false;
+  text("path", lines.join("\n"));
 }
 
 function center(point: Point, label = locator(point), to?: string) {
@@ -541,7 +341,7 @@ function center(point: Point, label = locator(point), to?: string) {
   input("coords").value = `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
   void map.center(home, pick);
   showBeacons();
-  showHeard();
+  heard.update();
   request();
 }
 
@@ -580,116 +380,30 @@ suggest(to, el("toPlaces"), ({ grid }) => {
   to.setCustomValidity("");
   to.dispatchEvent(new Event("change"));
 });
-suggest(input("coords"), el("coordsPlaces"), ({ label, grid }) => {
-  input("coords").value = grid;
-  text("locationHint", `${label}, ${grid}`);
-});
-
-let locating = 0;
-// What is typed counts, also when the location arrives later.
-input("coords").addEventListener("input", () => {
-  locating++;
-  text("locationHint", "Location stays in your browser.");
-});
-function locate(auto: boolean) {
-  const token = ++locating;
-  const fail = () => {
-    if (token !== locating) return;
-    text("locationHint", "Location unavailable. Enter a grid or coordinates.");
-    if (auto && waitingForLocation) center(demo, "Riga (demo)", destination);
-  };
-  if (!navigator.geolocation) return fail();
-  navigator.geolocation.getCurrentPosition(
-    ({ coords }) => {
-      if (token !== locating) return;
-      const p = { lat: coords.latitude, lon: coords.longitude };
-      const grid = locator(p);
-      store.setItem("lastGpsGrid", grid);
-      if (!auto) {
-        input("coords").value = `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
-      } else if (waitingForLocation || grid !== homeGrid) {
-        center(p, grid, destination);
-      } else {
-        // Keep the map at the cached grid centre so a fix does not reset zoom or selection.
-        text("locator", grid);
-      }
-      text("locationHint", "Location stays in your browser.");
-    },
-    fail,
-    { timeout: 10000, maximumAge: 300000 },
-  );
-}
-
-el("settings").onsubmit = (e) => {
-  e.preventDefault();
-  const p = station(input("coords").value);
-  if (!p) {
-    text(
-      "locationHint",
-      "Choose a place from the list, or enter a 4 or 6 character grid or coordinates.",
-    );
-    return;
-  }
-  locating++;
-  if (input("remember").checked) store.setItem("station", input("coords").value);
-  else store.removeItem("station");
-  map.magnify(0);
-  const entered = input("coords").value.trim().toUpperCase();
-  center(p, entered.includes(",") ? locator(p) : entered);
-  locationDialog.close();
-};
-
-el("locate").onclick = () => {
-  text("locationHint", "Locating…");
-  locate(false);
-};
-// A later answer to the location question still moves the map.
-el("demo").onclick = () => center(demo, "Riga (demo)", destination);
-el("station").onclick = () => {
-  locating++;
-  if (waitingForLocation) center(demo, "Riga (demo)", destination);
-  locationDialog.showModal();
-};
-
-el("about").onclick = () => el<HTMLDialogElement>("details").showModal();
-for (const button of document.querySelectorAll<HTMLButtonElement>(".close"))
-  button.onclick = () => button.closest("dialog")?.close();
-
-const drawCard = share(
-  () => ({
-    grid: homeGrid,
-    to: destination,
-    mhz,
-    time,
-    live: isLive(),
-    frame,
-    settled: frame?.id === id && !frame.pending,
-    station: shading(),
-  }),
-  map.snapshot,
+const place = stationDialog(
+  current,
+  (point, label, to) => {
+    if (point) center(point, label, to);
+    else text("locator", label);
+  },
+  () => map.magnify(0),
 );
+
+const drawCard = share(current, map.snapshot);
 
 let warningTimer = 0;
 function openLink() {
-  locating++;
-  const { state, invalid } = parseLink(new URL(location.href));
-  const savedValue = (store.getItem("station") ?? "").trim().toUpperCase();
-  const saved = station(savedValue);
+  const { state, invalid } = parseLink(new URL(window.location.href));
   const linked = station(state.grid ?? "");
-  const lastGrid = store.getItem("lastGpsGrid") ?? "";
-  const cached = /^[A-R]{2}\d{2}[A-X]{2}$/.test(lastGrid) ? station(lastGrid) : undefined;
-  const point = linked ?? saved;
-  input("remember").checked = !linked && Boolean(saved);
+  const own = remembered();
+  input("remember").checked = !linked && Boolean(own);
   pinned = state.time !== undefined;
   now = state.time ?? Date.now();
   offset.value = "0";
-  if (point) {
-    const label = state.grid ?? (savedValue.includes(",") ? locator(point) : savedValue);
-    center(point, label, state.to);
-  } else if (cached) {
-    center(cached, lastGrid, state.to);
-    locate(true);
-  } else {
+  const known = linked && state.grid ? { point: linked, label: state.grid } : own;
+  const last = known ?? cached();
+  if (last) center(last.point, last.label, state.to);
+  else {
     // Don't calculate a demo map while the browser is acquiring a GPS fix.
     waitingForLocation = true;
     destination = state.to;
@@ -700,13 +414,9 @@ function openLink() {
     loading(true);
     text("locator", "Locating…");
     text("status", "Waiting for location…");
-    locate(true);
-    // The browser's own timeout starts only once the visitor has answered its question.
-    const token = locating;
-    window.setTimeout(() => {
-      if (token === locating && waitingForLocation) center(demo, "Riga (demo)", destination);
-    }, 15000);
   }
+  if (known) place.stop();
+  else place.find();
   tune(state.mhz ?? Number(store.getItem("frequency")), false);
   timeline();
   clearTimeout(warningTimer);
@@ -721,9 +431,3 @@ function openLink() {
 window.addEventListener("hashchange", openLink);
 loading(true);
 openLink();
-
-// Lets the map open without a connection.
-if (import.meta.env.PROD)
-  window.addEventListener("load", () => {
-    navigator.serviceWorker?.register("/sw.js").catch(() => {});
-  });

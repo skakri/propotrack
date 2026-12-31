@@ -18,17 +18,17 @@ import {
 } from "lucide";
 import { bands, nearest } from "./bands";
 import { beacons, scheduled } from "./beacons";
-import { card } from "./card";
 import { antenna, chance, describe, type Station, toPath } from "./chance";
 import { el, input, text, utc } from "./dom";
 import { basis, minute, saved } from "./feeds";
 import { forecast } from "./forecast";
 import { locator, project, rad, station } from "./geo";
 import { amount, heardSlot, links } from "./heard";
-import { mapLink, parseLink } from "./links";
+import { parseLink } from "./links";
 import { flowing } from "./logo";
 import { chart } from "./map";
 import { legend } from "./raster";
+import { share } from "./share";
 import { showWeather } from "./spacePanel";
 import { store } from "./store";
 import { suggest } from "./suggest";
@@ -636,127 +636,19 @@ el("about").onclick = () => el<HTMLDialogElement>("details").showModal();
 for (const button of document.querySelectorAll<HTMLButtonElement>(".close"))
   button.onclick = () => button.closest("dialog")?.close();
 
-const sharing = el<HTMLDialogElement>("sharing");
-const liveLink = input("liveLink");
-const permalink = input("permalink");
-el("share").onclick = () => {
-  const state = { grid: homeGrid, to: destination, mhz };
-  const picker = input("linkTime");
-  picker.value = new Date(time).toISOString().slice(0, 19);
-  text("summary", `${homeGrid}${destination ? ` → ${destination}` : ""}, ${mhz.toFixed(3)} MHz`);
-  liveLink.checked = !pinned && offset.valueAsNumber === 0;
-  function preview() {
-    text("copy", "Copy link");
-    el("fixedTime").hidden = liveLink.checked;
-    const invalid = !liveLink.checked && !picker.validity.valid;
-    el<HTMLButtonElement>("copy").disabled = invalid;
-    if (invalid) {
-      permalink.value = "";
-      return;
-    }
-    // datetime-local carries no time zone. The fields represent UTC here.
-    const instant = liveLink.checked ? undefined : Date.parse(`${picker.value}Z`);
-    permalink.value = mapLink(location.href, {
-      ...state,
-      time: instant,
-    });
-  }
-  liveLink.onchange = preview;
-  picker.oninput = preview;
-  preview();
-  sharing.showModal();
-  void drawCard();
-};
-// The picture follows the map, which may still be drawing or refresh while the window is open.
-const drawing = flowing(
-  el("easel").querySelector("canvas") as HTMLCanvasElement,
-  el("easel").querySelector("img") as HTMLImageElement,
+const drawCard = share(
+  () => ({
+    grid: homeGrid,
+    to: destination,
+    mhz,
+    time,
+    live: !pinned && offset.valueAsNumber === 0,
+    frame,
+    settled: frame?.id === id && !frame.pending,
+    station: shading(),
+  }),
+  map.snapshot,
 );
-let shared: { blob: Blob; name: string } | undefined;
-async function drawCard() {
-  if (!sharing.open || el("imagePart").hidden) return;
-  shared = undefined;
-  const image = el<HTMLImageElement>("card");
-  image.hidden = true;
-  drawing.play();
-  text("copyImage", "Drawing…");
-  el<HTMLButtonElement>("copyImage").disabled = el<HTMLButtonElement>("saveImage").disabled = true;
-  if (!frame || frame.id !== id || frame.pending) return;
-  const drawn = frame;
-  const mine = shading();
-  const old = saved(frame.collected, Date.now(), navigator.onLine);
-  const moment = new Date(time);
-  const day = { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" } as const;
-  const made = time > Date.now() ? "Forecast" : undefined;
-  const blob = await card({
-    ...map.snapshot(1200),
-    title: `${homeGrid}${destination ? ` → ${destination}` : ""}, ${mhz.toFixed(3)} MHz`,
-    lines: [
-      [`${moment.toLocaleDateString("en-GB", day)} ${utc(time)} UTC`, made, old]
-        .filter(Boolean)
-        .join(", "),
-      ...(pick ? (el("path").textContent ?? "").split("\n").slice(1) : []),
-    ],
-    labels: [
-      mine ? `Being heard, ${mine.watts} W ${mine.mode}` : "Path support",
-      el("low").textContent ?? "",
-      el("high").textContent ?? "",
-    ],
-  }).catch(() => undefined);
-  // A newer map draws its own picture.
-  if (drawn !== frame) return;
-  if (!blob) {
-    drawing.pause();
-    text("copyImage", "Drawing failed. Try again");
-    el<HTMLButtonElement>("copyImage").disabled = false;
-    return;
-  }
-  const stamp = moment.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 13);
-  shared = { blob, name: `propotrack-${homeGrid}-${Math.round(mhz * 1000)}kHz-${stamp}Z.png` };
-  URL.revokeObjectURL(image.src);
-  image.src = URL.createObjectURL(blob);
-  await image.decode().catch(() => {});
-  if (drawn !== frame) return;
-  image.hidden = false;
-  drawing.pause();
-  text("copyImage", "Copy image");
-  el<HTMLButtonElement>("copyImage").disabled = el<HTMLButtonElement>("saveImage").disabled = false;
-}
-for (const choice of ["Link", "Image"])
-  el(`as${choice}`).onclick = () => {
-    for (const other of ["Link", "Image"]) {
-      el(`as${other}`).setAttribute("aria-pressed", String(other === choice));
-      el(`${other.toLowerCase()}Part`).hidden = other !== choice;
-    }
-    void drawCard();
-  };
-sharing.onclose = () => drawing.pause();
-el("copyImage").onclick = async () => {
-  if (!shared) return drawCard();
-  try {
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": shared.blob })]);
-    text("copyImage", "Copied");
-  } catch {
-    text("copyImage", "Copying is blocked. Save the image instead");
-  }
-};
-el("saveImage").onclick = () => {
-  if (!shared) return;
-  const link = document.createElement("a");
-  link.href = el<HTMLImageElement>("card").src;
-  link.download = shared.name;
-  link.click();
-};
-permalink.onclick = () => permalink.select();
-el("copy").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(permalink.value);
-    text("copy", "Copied");
-  } catch {
-    permalink.select();
-    text("copy", "Select and copy the link above");
-  }
-};
 
 let warningTimer = 0;
 function openLink() {

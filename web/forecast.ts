@@ -275,7 +275,7 @@ export function forecast(
     }
     const motion = fold(true, unfold);
     reveal();
-    const task = new Worker(new URL("./predict.ts", import.meta.url), { type: "module" });
+    const task = new Worker(new URL("./engine/predict.ts", import.meta.url), { type: "module" });
     worker = task;
     task.postMessage({ home, pick, now, yearly, today: today.getTime() });
     task.onerror = () => {

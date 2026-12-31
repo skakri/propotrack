@@ -1,6 +1,6 @@
+import { tint } from "./engine/raster";
 import { outlines, project, rad, rim } from "./geo";
 import { amount, type Link, outline } from "./heard";
-import { tint } from "./raster";
 import { store } from "./store";
 import type { Frame, Point } from "./types";
 import { spacing, viewport } from "./viewport";

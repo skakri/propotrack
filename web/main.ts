@@ -20,6 +20,7 @@ import { bands, nearest } from "./bands";
 import { beacons, scheduled } from "./beacons";
 import { antenna, chance, describe, type Station, toPath } from "./chance";
 import { el, input, text, utc } from "./dom";
+import { legend } from "./engine/raster";
 import { basis, minute, saved } from "./feeds";
 import { forecast } from "./forecast";
 import { locator, project, rad, station } from "./geo";
@@ -27,7 +28,6 @@ import { amount, heardSlot, links } from "./heard";
 import { parseLink } from "./links";
 import { flowing } from "./logo";
 import { chart } from "./map";
-import { legend } from "./raster";
 import { share } from "./share";
 import { showWeather } from "./spacePanel";
 import { store } from "./store";
@@ -53,7 +53,7 @@ createIcons({
     LocateFixed,
   },
 });
-const worker = new Worker(new URL("./render.ts", import.meta.url), { type: "module" });
+const worker = new Worker(new URL("./engine/render.ts", import.meta.url), { type: "module" });
 const locationDialog = el<HTMLDialogElement>("location");
 const frequency = input("frequency"),
   dial = input("dial"),

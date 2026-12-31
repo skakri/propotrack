@@ -4,7 +4,7 @@ use std::fs;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let source =
-        fs::read_to_string("web/propagation.wgsl")? + &fs::read_to_string("web/fragment.wgsl")?;
+        fs::read_to_string("web/engine/propagation.wgsl")? + &fs::read_to_string("web/engine/fragment.wgsl")?;
     let module = wgsl::parse_str(&source).map_err(|error| error.emit_to_string(&source))?;
     let info = valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::empty())
         .validate(&module)?;

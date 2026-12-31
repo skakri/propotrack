@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Engine, initSync } from "../pkg/propotrack.js";
+import { model } from "../web/engine/model.ts";
+import { parameters } from "../web/engine/raster.ts";
 import type { Ionosphere } from "../web/feeds.ts";
-import { model } from "../web/model.ts";
-import { parameters } from "../web/raster.ts";
 
 initSync({ module: readFileSync("pkg/propotrack_bg.wasm") });
 const hour = 3600e3;

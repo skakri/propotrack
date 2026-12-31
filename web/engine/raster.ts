@@ -1,6 +1,6 @@
-import type { Engine } from "../pkg/propotrack";
-import type { ChanceTable } from "./chance";
-import type { Viewport } from "./viewport";
+import type { Engine } from "../../pkg/propotrack";
+import type { ChanceTable } from "../chance";
+import type { Viewport } from "../viewport";
 export interface RasterInput {
   engine: Engine;
   drap?: Float32Array;

@@ -83,7 +83,7 @@ Open **About this model** to check the renderer and dimensions of the displayed 
 | WebGPU or WebGL 2 | 640 × 640     | 840 px                     |
 | Wasm              | 320 × 320     | 420 px                     |
 
-Rust computes the same CCIR grids and supplies the same P.1239 factors to all three renderers. Both GPU paths use the single-precision model in `web/propagation.wgsl`. The build tool in `tools/shader` uses Naga to produce GLSL ES 3.00 for WebGL 2. Small differences are possible near hop transitions or between adjacent weather cells. Point inspection and the 48-hour chart always use the double-precision Rust implementation.
+Rust computes the same CCIR grids and supplies the same P.1239 factors to all three renderers. Both GPU paths use the single-precision model in `web/engine/propagation.wgsl`. The build tool in `tools/shader` uses Naga to produce GLSL ES 3.00 for WebGL 2. Small differences are possible near hop transitions or between adjacent weather cells. Point inspection and the 48-hour chart always use the double-precision Rust implementation.
 
 After a build, `npm run test:renderers` simulates missing and denied WebGPU access in Playwright. On a machine with a hardware adapter available to the test browser, `TEST_GPU=1 npm run test:renderers` also destroys the device and verifies recovery. Run `npm run benchmark:gpu` to compare raster values and timings on nine fixtures. Set `WEBGL=1 HEADED=1` for WebGL 2 benchmarks or delayed startup tests with a graphical browser. The benchmark includes GPU readback, excludes canvas painting and reports pipeline creation separately. The test scripts accept `CHROME_CHANNEL` and space-separated `GPU_FLAGS` for local browser configuration. The application uses the browser's normal settings.
 

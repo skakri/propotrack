@@ -18,14 +18,14 @@ try {
   await page.goto("http://127.0.0.1:4192/sources.txt");
   const results = await page.evaluate(async (webgl) => {
     const { default: init, Engine } = await import("/pkg/propotrack.js");
-    const { GpuRaster } = await import("/web/gpu.ts");
+    const { GpuRaster } = await import("/web/engine/gpu.ts");
     const { chance, chanceTable, scale, toPath } = await import("/web/chance.ts");
     await init();
     const adapter = await navigator.gpu?.requestAdapter();
     if (!adapter && !webgl) throw Error("No WebGPU adapter for parity tests");
     const start = performance.now();
     const gpu = webgl
-      ? (await import("/web/webgl.ts")).GlRaster.create()
+      ? (await import("/web/engine/webgl.ts")).GlRaster.create()
       : await GpuRaster.create(adapter);
     if (!gpu) throw Error("No hardware WebGL 2 adapter");
     const compile = performance.now() - start;

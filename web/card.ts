@@ -1,4 +1,4 @@
-import { legend } from "./raster";
+import { legend } from "./engine/raster";
 
 // A picture of the map to share, with what it shows and where it came from.
 type Card = {

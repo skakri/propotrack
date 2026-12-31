@@ -1,10 +1,10 @@
-import init from "../pkg/propotrack";
-import { bands, hours, type Prediction } from "./bands";
-import { toPath } from "./chance";
-import { minute } from "./feeds";
+import init from "../../pkg/propotrack";
+import { bands, hours, type Prediction } from "../bands";
+import { toPath } from "../chance";
+import { minute } from "../feeds";
+import type { Point } from "../types";
+import { cycle, series } from "../weather";
 import { model } from "./model";
-import type { Point } from "./types";
-import { cycle, series } from "./weather";
 
 const ready = init();
 type Query = { home: Point; pick: number[]; now: number; yearly: boolean; today: number };

@@ -134,6 +134,11 @@ test("Kp is stored without the sources that failed", async (t) => {
       async getWithMetadata() {
         return { metadata: null, value: null };
       },
+      // The last series still has an interval that NOAA's table now leaves out.
+      async get(key: string) {
+        assert.equal(key, "kp");
+        return [{ time_tag: "2026-12-20T09:00:00", kp: 4, observed: "predicted" }];
+      },
     },
   };
   t.mock.method(globalThis, "fetch", async (url: string) =>
@@ -144,7 +149,8 @@ test("Kp is stored without the sources that failed", async (t) => {
     async () => worker.scheduled({ cron: main, scheduledTime: time }, env),
     /alerts 503; Hp30 503/,
   );
-  assert.equal(JSON.parse(stored.get("kp") ?? "").length, 1);
+  const kp = JSON.parse(stored.get("kp") ?? "").map((row: { kp: number }) => row.kp);
+  assert.deepEqual(kp, [2, 4]);
 });
 
 test("the flux feed keeps the last good part of a source that fails", async (t) => {
@@ -159,7 +165,8 @@ test("the flux feed keeps the last good part of a source that fails", async (t) 
         async getWithMetadata() {
           return { metadata: null, value: null };
         },
-        async get() {
+        async get(key: string) {
+          if (key !== "flux") return null;
           return { far: { issued: 1, rows: [] }, near: { issued: 2, rows: [] } };
         },
       },

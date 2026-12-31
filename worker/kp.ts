@@ -36,8 +36,15 @@ export const readings = ({ datetime, Hp30 }: Hp30): Reading[] =>
 
 // NOAA's table holds measured values for finished intervals and its forecast for the rest of the
 // day, all marked "estimated". Put GFZ's half-hourly Hp30 in front where NOAA has not measured,
-// and raise the hours ahead to any storm warning.
-export function mergeKp(table: Kp[], storms: Warning[], hp: Reading[], now: number): Kp[] {
+// and raise the hours ahead to any storm warning. For some minutes around midnight UTC the table
+// has no row for the new day, so hours ahead that it leaves out keep their previous row.
+export function mergeKp(
+  table: Kp[],
+  storms: Warning[],
+  hp: Reading[],
+  now: number,
+  previous: Kp[] = [],
+): Kp[] {
   const rows = table.map((row) => {
     const start = utc(row.time_tag);
     const end = start + 180 * minute;
@@ -72,5 +79,10 @@ export function mergeKp(table: Kp[], storms: Warning[], hp: Reading[], now: numb
       const before = all[1]?.time === time - 30 * minute ? all[1].kp : 0;
       return [{ time_tag, kp: Math.max(kp, before), observed: "Hp30", minutes: 90 }];
     });
-  return [...live, ...rows];
+  const listed = new Set(table.map(({ time_tag }) => time_tag));
+  const kept = previous.filter(
+    ({ time_tag, observed }) =>
+      observed !== "Hp30" && !listed.has(time_tag) && utc(time_tag) + 180 * minute > now,
+  );
+  return [...live, ...rows, ...kept];
 }

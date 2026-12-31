@@ -155,3 +155,29 @@ test("a gap in Hp30 is not a quiet half hour", () => {
   const rows = mergeKp([], [], readings(gap), start + 10 * minute);
   assert.equal(kpSeries(JSON.stringify(rows))(start + 10 * minute), undefined);
 });
+
+test("hours that NOAA leaves out for a while keep the previous forecast", () => {
+  // Around 00:00 UTC on 31 December 2026 the table had no row for the whole new day.
+  const now = at("25T00:00");
+  const day = [row("25T00:00", 2.33, "estimated"), row("25T03:00", 4.67, "estimated")];
+  const later = row("26T00:00", 4.33, "predicted");
+  const live = readings({ datetime: ["2026-12-24T21:00:00Z"], Hp30: [2] });
+  const warned = [{ level: 5, from: at("25T03:00"), to: at("25T06:00") }];
+  const before = mergeKp(
+    [row("24T21:00", 4, "estimated"), ...day, row("26T00:00", 2, "predicted")],
+    warned,
+    live,
+    at("24T23:45"),
+  );
+  const rows = mergeKp([row("24T18:00", 3.33, "observed"), later], [], [], now, before);
+  const text = JSON.stringify(rows);
+  assert.deepEqual([planetary(text, at("25T01:00"))?.kp], [2.33]);
+  assert.deepEqual(
+    [planetary(text, at("25T04:00"))?.kp, planetary(text, at("25T04:00"))?.observed],
+    [5, "warning"],
+  );
+  // NOAA's newer value wins, and a finished interval gets no old forecast or half hours.
+  assert.equal(planetary(text, at("26T01:00"))?.kp, 4.33);
+  assert.equal(planetary(text, at("24T21:10")), undefined);
+  assert.equal(rows.length, 4);
+});

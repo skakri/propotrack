@@ -136,16 +136,17 @@ async function json<T>(name: string, url: string) {
   return response.json<T>();
 }
 
-// NOAA's table is required. Warnings and the live index only improve it.
+// NOAA's table is required. Warnings, the live index and the last series only improve it.
 async function collectKp(table: Kp[], time: number, kv: KVNamespace) {
   const stamp = (at: number) => `${new Date(at).toISOString().slice(0, 19)}Z`;
   const range = `start=${stamp(time - 240 * minute)}&end=${stamp(time)}`;
   const extras = await Promise.allSettled([
     json<Alert[]>("alerts", "https://services.swpc.noaa.gov/products/alerts.json").then(warnings),
     json<Hp30>("Hp30", `https://kp.gfz.de/app/json/?${range}&index=Hp30`).then(readings),
+    kv.get<Kp[]>("kp", "json").then((rows) => rows ?? []),
   ]);
-  const [storms, live] = extras.map((r) => (r.status === "fulfilled" ? r.value : []));
-  const rows = mergeKp(table, storms as Warning[], live as Reading[], time);
+  const [storms, live, previous] = extras.map((r) => (r.status === "fulfilled" ? r.value : []));
+  const rows = mergeKp(table, storms as Warning[], live as Reading[], time, previous as Kp[]);
   await kv.put("kp", JSON.stringify(rows), { metadata: { time } });
   report(extras);
 }

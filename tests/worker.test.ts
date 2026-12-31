@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
+import { ionosphere, saved } from "../web/weather/feeds.ts";
 import worker from "../worker/index.ts";
 
 // Cloudflare runs the two schedules as separate invocations.
@@ -17,6 +18,7 @@ function fakeKv(values: Record<string, unknown> = {}) {
     });
   const puts: string[] = [];
   const gets: string[] = [];
+  let checks = 0;
   const WEATHER = {
     async put(
       key: string,
@@ -34,6 +36,7 @@ function fakeKv(values: Record<string, unknown> = {}) {
       return entry ? new Response(entry.value)[type]() : null;
     },
     async getWithMetadata(key: string) {
+      checks++;
       const entry = store.get(key);
       return {
         value: entry ? new Response(entry.value).body : null,
@@ -42,7 +45,13 @@ function fakeKv(values: Record<string, unknown> = {}) {
     },
   };
   const json = (key: string) => JSON.parse(store.get(key)?.value ?? "null");
-  return { env: { WEATHER: WEATHER as unknown as KVNamespace }, puts, gets, json };
+  return {
+    env: { WEATHER: WEATHER as unknown as KVNamespace },
+    puts,
+    gets,
+    json,
+    reads: () => gets.length + checks,
+  };
 }
 
 // The edge cache, by address. Node has none.
@@ -157,6 +166,8 @@ test("a day of collecting stays within 1,000 KV writes", async (t) => {
   // Two for each D-RAP map, and one each for aurora, the ionosphere, Kp, flux and the solar cycle.
   assert.equal(kv.puts.length, 2 * 288 + 144 + 144 + 96 + 8 + 1);
   assert.equal(kv.puts.length, 969);
+  // The visitors share 100,000 reads a day with these.
+  assert.ok(kv.reads() < 2100, `${kv.reads()}`);
 });
 
 test("a failing feed is reported only after the other feeds are stored", async (t) => {
@@ -272,13 +283,85 @@ test("a failed source carries over its last good value until it is too old", asy
   // The slot before may be missing. Regional readings are too short-lived to reuse.
   const f2 = { time: slot - 50 * minute, fo: [1], cover: [2] };
   const older = { time: slot - 20 * minute, cells: [], regions: [], flux, f2 };
-  assert.deepEqual(await run({ [`ion/${older.time}`]: older }), { time: slot, flux, f2 });
+  const kept = { time: slot, measured: older.time, flux };
+  assert.deepEqual(await run({ [`ion/${older.time}`]: older }), { ...kept, f2 });
   const stale = { ...older, f2: { ...f2, time: slot - 361 * minute } };
-  assert.deepEqual(await run({ [`ion/${older.time}`]: stale }), { time: slot, flux });
+  assert.deepEqual(await run({ [`ion/${older.time}`]: stale }), kept);
   // The collector may have missed most of an hour.
   const gap = { ...older, time: slot - 50 * minute };
-  assert.deepEqual(await run({ [`ion/${gap.time}`]: gap }), { time: slot, flux, f2 });
+  assert.deepEqual(await run({ [`ion/${gap.time}`]: gap }), {
+    ...kept,
+    f2,
+  });
   assert.equal(await run({}), null);
+});
+
+test("an outage keeps the age of the last measurement and ends after three days", async (t) => {
+  const start = december(20, 6);
+  const minute = 60000;
+  const kv = fakeKv();
+  let up = (_: string) => true;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (!up(url)) return new Response(null, { status: 503 });
+    if (!url.endsWith("essn.json")) return upstream(url);
+    return Response.json({ "24h": [{ time: Math.min(Date.now(), frozen) / 1000, ssn: 24.6 }] });
+  });
+  let frozen = Number.POSITIVE_INFINITY;
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  // Every slot, as in production. Returns the snapshot of the last one.
+  let at = start - 10 * minute;
+  const until = async (minutes: number) => {
+    while (at < start + minutes * minute) {
+      at += 10 * minute;
+      t.mock.timers.setTime(at);
+      await scheduled(ion, at, kv.env).catch(() => {});
+    }
+    return kv.json(`ion/${at}`);
+  };
+  // Beside flux, the readings of upstream() are fresh at the start only.
+  const label = (snapshot: object) => {
+    const found = ionosphere(JSON.stringify(snapshot), at);
+    return saved(found?.measured ?? found?.time, at, true);
+  };
+  assert.equal(label(await until(0)), undefined);
+  up = () => false;
+  assert.equal(label(await until(40)), undefined);
+  assert.equal(label(await until(50)), "Old data 06:00 UTC");
+  const later = await until(360);
+  assert.equal(label(later), "Old data 06:00 UTC");
+  // The history stays for looking back.
+  assert.deepEqual(later.flux, [[start / 1000, 82.2]]);
+  // A source that answers with old data does not end the outage.
+  frozen = start;
+  up = (url) => url.endsWith("essn.json");
+  assert.equal(label(await until(380)), "Old data 06:00 UTC");
+  up = () => false;
+  assert.match(`${label(await until(72 * 60))}`, /^Old data 20 Dec/);
+  const writes = kv.puts.length;
+  assert.equal(await until(73 * 60), null);
+  assert.equal(kv.puts.length, writes);
+  // Any source that measures again ends it.
+  frozen = Number.POSITIVE_INFINITY;
+  up = (url) => url.endsWith("essn.json");
+  const back = await until(73 * 60 + 10);
+  assert.equal(label(back), undefined);
+  assert.equal(back.measured, undefined);
+});
+
+test("a run that arrives twice or late does not replace newer data", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url: string) => upstream(url));
+  const kv = fakeKv();
+  const time = december(20, 6);
+  const minute = 60000;
+  await scheduled(main, time + 5 * minute, kv.env);
+  await scheduled(main, time + 10 * minute, kv.env);
+  const { length } = kv.puts;
+  await scheduled(main, time + 5 * minute, kv.env);
+  await scheduled(main, time + 10 * minute, kv.env);
+  assert.deepEqual(kv.puts.slice(length), []);
+  t.mock.timers.enable({ apis: ["Date"], now: time + 10 * minute });
+  fakeCaches(t);
+  assert.equal((await ask("drap", kv.env)).headers.get("X-Collected"), String(time + 10 * minute));
 });
 
 test("live feeds bypass browser caching on both edge misses and hits", async (t) => {
@@ -345,6 +428,22 @@ test("one request returns the chart's past day, looking back like the map does",
   for (const bad of [slot + 5 * minute, slot + 1, slot - 2 * hour])
     assert.equal((await ask(`drap-day/${bad}`, kv.env)).status, 404);
   assert.equal((await ask(`ion-day/${ionSlot(slot) - 5 * minute}`, kv.env)).status, 404);
+});
+
+test("a chart that no edge cache knows takes a fixed number of KV reads", async (t) => {
+  fakeCaches(t);
+  const slot = Math.floor(Date.now() / 600000) * 600000;
+  const values: Record<string, string> = {};
+  for (let h = 1; h <= 24; h++)
+    for (const name of ["drap", "ion"]) values[`${name}/${slot - h * 3600000}`] = "found";
+  for (const [kv, reads] of [
+    [fakeKv(values), 48],
+    [fakeKv(), 144],
+  ] as const) {
+    for (const name of ["drap", "ion"]) await ask(`${name}-day/${slot}`, kv.env);
+    assert.equal(kv.reads(), reads);
+    fakeCaches(t);
+  }
 });
 
 test("data that is not there is an empty answer, and only a wrong address is an error", async (t) => {

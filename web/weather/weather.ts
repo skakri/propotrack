@@ -216,7 +216,7 @@ export async function weather(time: number, aurora: boolean, signal: AbortSignal
   return {
     flux: effective ?? predicted?.(time),
     effective: effective !== undefined,
-    collected: latest?.time,
+    collected: latest?.measured ?? latest?.time,
     kp: kp && kpAt(kp, time),
     drap,
     forecast,

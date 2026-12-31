@@ -158,6 +158,7 @@ test("the collector stores the newest GloTEC grid, unless it is stale", async (t
     let snapshot = "{}";
     const WEATHER = {
       get: async () => null,
+      getWithMetadata: async () => ({ value: null, metadata: null }),
       put: async (_: string, body: string) => {
         snapshot = body;
       },

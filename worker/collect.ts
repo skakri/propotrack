@@ -2,7 +2,7 @@ import { layers, regions } from "./es.ts";
 import { type F2, type Flux, fluxHistory, glotec } from "./f2.ts";
 import { daily, type FluxDays, monthly, noon } from "./flux.ts";
 import { type Alert, type Hp30, type Kp, mergeKp, readings, warnings } from "./kp.ts";
-import { archive, type Feed, minute, periods } from "./periods.ts";
+import { archive, type Feed, fluxLife, minute, periods } from "./periods.ts";
 
 const retention = archive * 3600;
 // A download that outlives its tick could overwrite newer data.
@@ -81,17 +81,22 @@ function report(results: PromiseSettledResult<unknown>[]) {
   if (errors.length) throw new AggregateError(errors, errors.map((e) => e.message).join("; "));
 }
 
-type Snapshot = { flux?: Flux | undefined; f2?: F2 | undefined };
+type Snapshot = {
+  time: number;
+  measured?: number;
+  flux?: Flux | undefined;
+  f2?: F2 | undefined;
+};
 
 // Flux and GloTEC carry their own timestamps and the browser fades them with age, so an earlier
 // value beats none. Regional readings are only good for minutes and are never reused.
-async function lastGood(time: number, kv: KVNamespace): Promise<Snapshot> {
+async function lastGood(time: number, kv: KVNamespace): Promise<Partial<Snapshot>> {
   // Six hours, in case the collector missed some time.
   for (let i = 1; i <= 36; i++) {
     const found = await kv.get<Snapshot>(`ion/${time - i * periods.ion * minute}`, "json");
     if (!found) continue;
-    const { flux, f2 } = found;
-    return { flux, f2: f2 && time - f2.time <= 360 * minute ? f2 : undefined };
+    const { flux, f2, measured = found.time } = found;
+    return { measured, flux, f2: f2 && time - f2.time <= 360 * minute ? f2 : undefined };
   }
   return {};
 }
@@ -107,15 +112,24 @@ async function collectIon(time: number, kv: KVNamespace) {
       regions: layers(rows, time),
     })),
   ]);
-  const [flux, f2] = results;
-  const previous =
-    flux.status === "rejected" || f2.status === "rejected" ? await lastGood(time, kv) : {};
-  const snapshot = Object.assign(
-    { ...previous },
-    ...results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])),
-  );
-  if (Object.values(snapshot).some(Boolean))
-    await kv.put(`ion/${time}`, JSON.stringify({ time, ...snapshot }), {
+  const [flux, f2, stations] = [
+    fulfilled(results[0]),
+    fulfilled(results[1]),
+    fulfilled(results[2]),
+  ];
+  const { measured, ...previous } = flux && f2 ? {} : await lastGood(time, kv);
+  const snapshot = { ...previous, ...flux, ...f2, ...stations };
+  const fitted = (snapshot.flux?.at(-1)?.[0] ?? 0) * 1000;
+  // GloTEC checks its own age. A source may also answer with nothing or with old data.
+  const fresh =
+    f2 ||
+    stations?.cells.length ||
+    stations?.regions.length ||
+    (flux && time - fitted <= 90 * minute);
+  // Without any of them the map says how old its data is, until the flux has expired too.
+  const age = fresh ? {} : { measured: Math.max(measured ?? 0, fitted) };
+  if (fresh || time - fitted <= fluxLife * 60 * minute)
+    await kv.put(`ion/${time}`, JSON.stringify({ time, ...age, ...snapshot }), {
       metadata: { time },
       expirationTtl: retention,
     });
@@ -193,12 +207,11 @@ export async function collectDue(cron: string, scheduledTime: number, kv: KVName
     due.map(async (feed) => {
       const late = slot % periods[feed.name];
       const time = (slot - late) * minute;
-      if (late) {
-        const key = slotted(feed.name) ? `${feed.name}/${time}` : feed.name;
-        const existing = await kv.getWithMetadata<{ time: number }>(key, "stream");
-        await existing.value?.cancel();
-        if (existing.metadata && existing.metadata.time >= time) return;
-      }
+      // A run may arrive twice, or after a later one.
+      const key = slotted(feed.name) ? `${feed.name}/${time}` : feed.name;
+      const existing = await kv.getWithMetadata<{ time: number }>(key, "stream");
+      await existing.value?.cancel();
+      if (existing.metadata && existing.metadata.time >= time) return;
       await collect(feed, slotted(feed.name) ? time : slot * minute, kv);
     }),
   );

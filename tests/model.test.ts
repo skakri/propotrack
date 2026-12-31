@@ -33,7 +33,13 @@ test("measurements fade with a time constant of six hours", () => {
   ]) {
     const observed = now - age * hour;
     const measured = observed - lag * hour;
-    const without = { flux: undefined, f2: undefined, regions: undefined, es: undefined };
+    const without = {
+      measured: undefined,
+      flux: undefined,
+      f2: undefined,
+      regions: undefined,
+      es: undefined,
+    };
     const ratio = (ion: Partial<Pick<Ionosphere, "f2" | "regions">>) =>
       model(home, now, { ion: { ...without, time: observed, ...ion } }).layers()[2 * i] /
       layers(now)[2 * i];

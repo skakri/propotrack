@@ -1,3 +1,4 @@
+import { fluxLife as hours } from "../../worker/periods.ts";
 import { date, minute, utc } from "../shared/time.ts";
 
 export function solarSeries(text: string) {
@@ -169,6 +170,7 @@ function f2Regions(rows?: { lat: number; lon: number; fo: number; m?: number }[]
 export type Ionosphere = NonNullable<ReturnType<typeof ionosphere>>;
 
 type Snapshot = EsSnapshot & {
+  measured?: number;
   flux?: Flux;
   f2?: Parameters<typeof peak>[0];
   regions?: Parameters<typeof f2Regions>[0];
@@ -185,6 +187,8 @@ export function ionosphere(text: string, time: number) {
       : undefined;
   return {
     time: snapshot.time,
+    // The last time that any source measured, if none did for this snapshot.
+    measured: snapshot.measured,
     flux,
     f2: peak(snapshot.f2),
     regions: f2Regions(snapshot.regions),
@@ -192,8 +196,7 @@ export function ionosphere(text: string, time: number) {
   };
 }
 
-// Effective flux is a 24-hour fit. Hold the last value for three days, beyond the forecast range.
-const fluxLife = 72 * 60 * minute;
+const fluxLife = hours * 60 * minute;
 export function effectiveFlux(flux: Flux | undefined, time: number) {
   const row = flux?.filter(([at]) => at * 1000 <= time).at(-1);
   if (row && time - row[0] * 1000 <= fluxLife) return row[1];

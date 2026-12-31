@@ -32,10 +32,14 @@ export function chart(
   select: (pick?: number[]) => void,
   // `settled` after a click, when no further movement follows.
   refine: (settled?: boolean) => void,
+  // Paints the last frame again.
+  repaint: () => void,
 ) {
   const ctx = context(canvas);
   const raster = document.createElement("canvas");
   const detail = document.createElement("canvas");
+  // Phones may take the graphics memory of a hidden page. Its canvases come back empty.
+  for (const lost of [canvas, raster, detail]) lost.addEventListener("contextrestored", repaint);
   let patch: Frame["view"];
   // The last frame, and the last one of the whole map.
   let last: Frame | undefined;

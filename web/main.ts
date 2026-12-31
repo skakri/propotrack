@@ -68,6 +68,7 @@ const map = chart(
     updatePanel(true);
   },
   (settled) => request(true, !settled),
+  repaint,
 );
 const panel = forecast(
   (frequency, hour) => {

@@ -813,6 +813,34 @@ describe("map", { concurrency: 4 }, () => {
     assert.ok(vivid[1] <= vivid[0] + 200, `${vivid}`);
     await layer.close();
   });
+  test("canvases emptied in the background", async () => {
+    // Phones may take the graphics memory of a hidden page. Its canvases come back empty.
+    const back = await browser.newPage();
+    await back.addInitScript(() => {
+      localStorage.setItem("map.zoom", "4");
+      const { getContext } = HTMLCanvasElement.prototype;
+      window.canvases = new Set();
+      HTMLCanvasElement.prototype.getContext = function (...args) {
+        if (!this.isConnected || this.id === "map") window.canvases.add(this);
+        return getContext.apply(this, args);
+      };
+    });
+    await back.goto(`${url}#grid=KO26&band=40m`);
+    await shown(back);
+    await back.waitForSelector('#map[data-resolution="detail"]');
+    const [before, empty, after] = await back.evaluate(() => {
+      const map = document.querySelector("#map");
+      const lost = [...window.canvases];
+      const before = map.toDataURL();
+      for (const canvas of lost) canvas.getContext("2d").reset();
+      const empty = map.toDataURL();
+      for (const canvas of lost) canvas.dispatchEvent(new Event("contextrestored"));
+      return [before, empty, map.toDataURL()];
+    });
+    assert.notEqual(empty, before);
+    assert.ok(after === before, "The map stayed empty");
+    await back.close();
+  });
   test("coastlines after a failed download", async () => {
     // One failed download is not final.
     const coast = await browser.newPage({ viewport: { width: 390, height: 844 } });

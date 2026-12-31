@@ -145,6 +145,20 @@ test("cold start fills all feeds and later ticks respect the KV budget", async (
   });
 });
 
+test("a day of collecting stays within 1,000 KV writes", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url: string) => upstream(url));
+  const kv = fakeKv();
+  for (let i = 0; i < 288; i++) {
+    const time = december(20) + i * 300000;
+    await scheduled(main, time, kv.env);
+    // GloTEC is down, which costs no extra write.
+    await scheduled(ion, time + 60000, kv.env).catch(() => {});
+  }
+  // Two for each D-RAP map, and one each for aurora, the ionosphere, Kp, flux and the solar cycle.
+  assert.equal(kv.puts.length, 2 * 288 + 144 + 144 + 96 + 8 + 1);
+  assert.equal(kv.puts.length, 969);
+});
+
 test("a failing feed is reported only after the other feeds are stored", async (t) => {
   const kv = fakeKv();
   t.mock.method(globalThis, "fetch", async (url: string) => {

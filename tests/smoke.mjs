@@ -1105,6 +1105,15 @@ try {
   await ready();
   const box = await page.locator("#map").boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  // Scrolling sideways does not zoom.
+  assert.ok(
+    await page.evaluate(() => {
+      const map = document.querySelector("#map");
+      const before = map.dataset.radius;
+      map.dispatchEvent(new WheelEvent("wheel", { deltaX: 50, cancelable: true }));
+      return map.dataset.radius === before;
+    }),
+  );
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 - 40, { steps: 5 });
   await page.mouse.up();

@@ -434,7 +434,7 @@ export function chart(
   };
   canvas.onwheel = (e) => {
     e.preventDefault();
-    magnify(e.deltaY < 0 ? 1.2 : 1 / 1.2);
+    if (e.deltaY) magnify(e.deltaY < 0 ? 1.2 : 1 / 1.2);
   };
   new ResizeObserver(() => {
     if (follow) return follow();

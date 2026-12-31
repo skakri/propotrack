@@ -192,7 +192,11 @@ fn heard(ray: Ray) -> f32 {
     let path = Ray(ray.bearing,clamp(ray.angle,200.01/R,0.999*PI));
     let calm = strongest(path,false);
     var flare = 0.;
-    if p.heard.w > 1. { flare = max(0.,strongest(path,true).loss - calm.loss); }
+    // On the same path. Another one may take over, but it was the weaker one before.
+    if p.heard.w > 1. && calm.hops > 0u {
+        let hop = max(50.,path.angle*R)/f32(calm.hops);
+        flare = loss(path,calm.hops,hop,true) - calm.loss;
+    }
     let fair = min(calm.loss,80.);
     let z = lookup(calm.hops,path.angle/PI) + lookup(0u,p.raster.z/calm.muf/2.6)
         + p.heard.x*fair + p.heard.y*fair*fair - p.heard.z*flare;

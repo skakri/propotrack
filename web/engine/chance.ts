@@ -21,7 +21,8 @@ export type Path = {
   storm?: number;
 };
 
-// The numbers of Engine.inspect() by name. `calm` is the path without flares.
+// The numbers of Engine.inspect() by name. `calm` is the path without flares, `flare` the loss that
+// they add to it. Comparing the losses of the two paths instead could make a flare look helpful.
 export function inspection(info: ArrayLike<number>) {
   const value = (i: number) => at(info, i);
   return {
@@ -33,11 +34,12 @@ export function inspection(info: ArrayLike<number>) {
     hops: value(5),
     calm: { muf: value(6), loss: value(7), hops: value(8) },
     storm: value(9),
+    flare: value(10),
   };
 }
 export function toPath(km: number, info: ArrayLike<number>): Path {
-  const { loss, calm, storm } = inspection(info);
-  return { km, ...calm, flare: Math.max(0, loss - calm.loss), storm };
+  const { calm, storm, flare } = inspection(info);
+  return { km, ...calm, flare, storm };
 }
 // Share of the colour scale, which ends where the check stops supporting higher estimates.
 export const scale = (p: number) => Math.min(1, p / 0.6);

@@ -110,6 +110,34 @@ test("a storm lowers the chance of being heard at high latitudes only", () => {
   assert.equal(at(-1.3, 36.8, 9), at(-1.3, 36.8, 0));
 });
 
+test("more absorption lowers the chance, also when another mode becomes the strongest", () => {
+  const time = Date.UTC(2026, 11, 20, 8);
+  const station: Station = { watts: 100, mode: "FT8" };
+  const mhz = 21.074;
+  const table = chanceTable(station, mhz);
+  assert.ok(table);
+  const size = 60;
+  let last = 1;
+  let above: ArrayLike<number> = new Uint8Array(size * size * 4).fill(255);
+  let changed = 0;
+  for (const drap of [0, 3, 6, 7, 8, 10, 14, 20, 30]) {
+    const engine = new Engine(56.95, 24.1, time, 120, 2, new Float32Array(8100).fill(drap));
+    const info = engine.inspect(10000, -3500, mhz);
+    const path = toPath(Math.hypot(10000, -3500), info);
+    if (info[5] !== path.hops) changed++;
+    const now = chance(station, mhz, path) ?? Number.NaN;
+    assert.ok(drap === 0 || now < last, `${drap} MHz: ${last} to ${now}`);
+    const paths = new Float32Array(size * size * 5);
+    const pixels = engine.rows(mhz, size, 0, size, new Uint8Array(), new Float64Array(), paths);
+    colour(pixels, paths, table, mhz, size);
+    for (let i = 0; i < pixels.length; i += 4) assert.ok(pixels[i] <= above[i], `${drap}`);
+    last = now;
+    above = pixels;
+    engine.free();
+  }
+  assert.ok(changed > 0);
+});
+
 test("the map keeps the path of every pixel for the chance of being heard", () => {
   const drap = Float32Array.from({ length: 8100 }, (_, i) => (i % 90) / 9);
   const time = Date.UTC(2026, 5, 20, 3);

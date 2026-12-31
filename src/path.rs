@@ -18,6 +18,8 @@ pub struct Mode {
     pub support: f64,
     pub muf: f64,
     pub loss: f64,
+    /// What flares add to the loss of this mode, whether or not `loss` includes it.
+    pub flare: f64,
     pub hops: usize,
     /// How strongly a geomagnetic storm reaches the path at high latitudes, from 0 to 1.
     pub storm: f64,
@@ -251,6 +253,7 @@ impl Model {
                         support,
                         muf,
                         loss,
+                        flare: losses[0] - losses[1],
                         hops: n,
                         storm: disturbance * exposure,
                     };

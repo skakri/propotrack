@@ -110,7 +110,8 @@ impl Engine {
     }
 
     // Position, support, and the MUF, loss and hops of the strongest mode, first with flares and then
-    // without them. The last value is the storm on the path without flares.
+    // without them. The last two values belong to the mode without flares: the storm on it, and the
+    // loss that flares would add to it.
     pub fn inspect(&self, x: f64, y: f64, mhz: f64) -> Vec<f64> {
         let ray = self.from.ray(x, y);
         let p = ray.at(1.);
@@ -121,7 +122,7 @@ impl Engine {
                 .iter()
                 .flat_map(|m| [m.muf, m.loss, m.hops as f64]),
         );
-        info.push(calm.storm);
+        info.extend([calm.storm, calm.flare]);
         info
     }
 
@@ -167,15 +168,20 @@ impl Engine {
                 let score = modes[0].support;
                 if let Some(path) = path {
                     let near = ray.clamped();
-                    let [live, calm] = if near.distance == ray.distance {
+                    let [_, calm] = if near.distance == ray.distance {
                         modes
                     } else {
                         self.model.best(&near, mhz)
                     };
-                    let flare = (live.loss - calm.loss).max(0.);
                     path.copy_from_slice(
-                        &[calm.muf, calm.loss, calm.hops as f64, flare, calm.storm]
-                            .map(|v| v as f32),
+                        &[
+                            calm.muf,
+                            calm.loss,
+                            calm.hops as f64,
+                            calm.flare,
+                            calm.storm,
+                        ]
+                        .map(|v| v as f32),
                     );
                 }
                 pixels.extend([

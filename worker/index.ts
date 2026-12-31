@@ -203,8 +203,10 @@ function forBrowser(response: Response, archived: boolean) {
   return result;
 }
 
-// One archive at the same minute of each of the last 24 hours, for the 48-hour chart. Requests are
-// the scarcest quota on the Free plan, but both archives together would exceed its CPU limit.
+// One archive at the same minute of each of the last 24 hours, for the 48-hour chart. This saves
+// requests, but both archives together would exceed the CPU limit. The Free plan allows 100,000
+// requests and as many KV reads a day. An archive that is not in the edge cache takes at least 24
+// reads, so with many open charts the reads can run out first.
 // Parts are separated by U+001E and start with a line holding the key and the time actually
 // found, which may be up to two slots earlier. Zero means there is nothing to find.
 async function pastDay(name: string, slot: number, step: number, kv: KVNamespace) {

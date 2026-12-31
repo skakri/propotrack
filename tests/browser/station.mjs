@@ -304,6 +304,17 @@ export function stationTests() {
       await visitor.click("#settings .primary");
       return visitor.evaluate(() => localStorage.station);
     };
+    // Unchanged, a grid of four letters stays one.
+    await visitor.click("#station");
+    await visitor.check("#remember");
+    await visitor.click("#settings .primary");
+    assert.equal(await visitor.evaluate(() => localStorage.station), "KO26");
+    await visitor.goto("about:blank");
+    await visitor.goto(url);
+    await shown(visitor);
+    await visitor.click("#share");
+    assert.match(await visitor.inputValue("#permalink"), /#grid=KO26&/);
+    await visitor.keyboard.press("Escape");
     assert.equal(await set(true), "FN31PR");
     await shown(visitor);
     assert.equal(await zoom(), "global");

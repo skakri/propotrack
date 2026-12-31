@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { project } from "../web/shared/geo.ts";
 import { minute } from "../web/shared/time.ts";
 import { createState } from "../web/state.ts";
 
@@ -46,6 +47,27 @@ test("a new station keeps only a destination that came with it", () => {
   state.settle(riga, "KO26", "KO26BW");
   assert.equal(state.current.to, "KO26BW");
   assert.ok(Math.hypot(...(state.current.pick ?? [])) < 100);
+});
+
+test("a typed destination stays exact when the station moves", () => {
+  const london = { lat: 51.5, lon: -0.1 };
+  const typed = { lat: 51.501, lon: -0.101 };
+  const exact = project(london, typed);
+  const state = page();
+  // Before the station is known, and once it was.
+  state.wait();
+  state.name("IO91WM", typed);
+  state.settle(london, "IO91WM", state.current.to);
+  assert.deepEqual(state.current.pick, exact);
+  state.settle(riga, "KO26", state.current.to);
+  state.settle(london, "IO91WM", state.current.to);
+  assert.deepEqual(state.current.pick, exact);
+  assert.equal(state.current.to, "IO91WM");
+  // Another point with the same grid is not the typed one.
+  state.choose([1, 2]);
+  state.name("IO91WM");
+  state.settle(london, "IO91WM", state.current.to);
+  assert.notDeepEqual(state.current.pick, exact);
 });
 
 test("four letters stay as entered and anything else becomes the exact grid", () => {

@@ -8,7 +8,21 @@ import { model } from "./model.ts";
 import type { RasterInput } from "./raster.ts";
 import { turns } from "./turns.ts";
 
-const ready = init();
+let loading: ReturnType<typeof init> | undefined;
+// After a failed download the next map tries again.
+function load() {
+  loading ??= init().then(
+    (model) => {
+      launch();
+      return model;
+    },
+    (error) => {
+      loading = undefined;
+      throw error;
+    },
+  );
+  return loading;
+}
 let gpu: Accelerator | undefined;
 let currentJob: Job | undefined;
 function report(reason: string) {
@@ -18,8 +32,7 @@ function report(reason: string) {
 let proven = false;
 function launch() {
   proven = false;
-  ready
-    .then(initializeGpu)
+  initializeGpu()
     .then(({ gpu: renderer, reason }) => {
       gpu = renderer;
       report(reason);
@@ -34,7 +47,8 @@ function launch() {
       report("GPU startup failed");
     });
 }
-launch();
+// Starts early. The first job reports a failure.
+load().catch(() => {});
 let abort = new AbortController();
 let previous: string | undefined;
 let withEs = false;
@@ -125,7 +139,7 @@ async function render(job: Job, signal: AbortSignal) {
       const abort = new AbortController();
       incoming = { key, abort, result: weather(time, job.aurora, abort.signal) };
     }
-    const [result] = await Promise.all([incoming.result, ready]);
+    const [result] = await Promise.all([incoming.result, load()]);
     signal.throwIfAborted();
     incoming = undefined;
     conditions = result;

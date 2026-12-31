@@ -68,7 +68,9 @@ const engine = createRequests(
       loading(false);
       text(
         "status",
-        unusable ? "The map could not load. Reload the page." : "Model failed to load",
+        unusable
+          ? "The map could not load. Reload the page."
+          : "Model failed to load. Try again or reload the page.",
       );
     },
     acceleration: (words) => text("acceleration", words),
@@ -133,7 +135,7 @@ const showTo = destination({
       map.choose(project(home, point));
       el("plot").scrollIntoView({ block: "nearest" });
     }
-    state.name(label);
+    state.name(label, point);
   },
   clear() {
     state.name(undefined);
@@ -226,8 +228,10 @@ window.addEventListener("offline", showBasis);
 window.addEventListener("online", () => {
   showBasis();
   engine.reconnected();
-  if (current().pinned) request();
-  else refreshLive();
+  if (current().pinned) {
+    updateChart();
+    request();
+  } else refreshLive();
 });
 
 function showPath() {
@@ -237,7 +241,10 @@ function showPath() {
   const { info } = frame;
   const chance = mine.estimate(mhz, pick && Math.hypot(...pick), info);
   if (!info || !pick) return;
-  if (!to) state.name(locator(inspection(info)));
+  if (!to) {
+    const { lat, lon } = inspection(info);
+    state.name(locator({ lat, lon }), { lat, lon });
+  }
   showDestination();
   const proof = heard.between();
   chart.confirm(proof?.pairs);
@@ -260,7 +267,9 @@ function center(point: Point, label: string, to?: string) {
   engine.forget();
   esPath.hidden = true;
   text("locator", label);
-  input("coords").value = `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
+  // The middle of a large grid would come back as a small one.
+  input("coords").value =
+    label.length === 4 ? label : `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
   void map.center(point, current().pick);
   showBeacons();
   heard.update();
@@ -295,6 +304,8 @@ function notice(words = "") {
 }
 function openLink() {
   sharing.withdraw();
+  // A link names its destination by grid.
+  state.choose(undefined);
   const { state: link, invalid } = parseLink(new URL(window.location.href));
   const linked = station(link.grid ?? "");
   const own = remembered();

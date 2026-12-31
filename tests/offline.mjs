@@ -167,7 +167,7 @@ try {
   // After an outage everything that is missing is asked for at once, also for a fixed time.
   failing = true;
   const time = new Date(Math.floor(Date.now() / hour) * hour - hour).toISOString();
-  for (const link of ["", `&time=${time}`]) {
+  for (const link of ["&to=FN31PR", `&to=FN31PR&time=${time}`]) {
     const outage = await browser.newContext({ serviceWorkers: "block" });
     const page = await outage.newPage();
     await page.goto(`${url}#grid=KO26&band=40m${link}`);
@@ -183,10 +183,31 @@ try {
     await outage.setOffline(false);
     await shows("modelFluxSource", "Effective");
     await shows("kp", "2.00");
-    if (!link) await shows("flux", "111");
+    if (!link.includes("time")) await shows("flux", "111");
+    // The chart uses what the map uses.
+    await page.waitForFunction(
+      () => / flux used 82,/.test(document.querySelector('[data-band="40"][data-hour="0"]').title),
+      null,
+      { timeout: 15000 },
+    );
     await outage.close();
     failing = true;
   }
+  const planner = await browser.newContext({ serviceWorkers: "block" });
+  const year = await planner.newPage();
+  await year.goto(`${url}#grid=KO26&to=FN31PR&band=40m&time=${time}`);
+  await year.click("#yearly");
+  const says = (words) =>
+    year.waitForFunction(
+      (words) => document.querySelector("#sample").textContent.includes(words),
+      words,
+      { timeout: 15000 },
+    );
+  await says("SFI 120 assumed");
+  await planner.setOffline(true);
+  failing = false;
+  await planner.setOffline(false);
+  await says("SFI 135–135, NOAA forecast");
   console.log("offline ok");
 } finally {
   await browser.close();

@@ -89,6 +89,23 @@ export function forecastTests() {
     await keys.keyboard.press("ArrowDown");
     const next = '[data-band="17"][data-hour="7"]';
     assert.ok(await keys.evaluate((id) => document.activeElement?.matches(id), next));
+    // On a phone the focused cell stays in sight, although the map shows another hour.
+    await keys.setViewportSize({ width: 390, height: 844 });
+    const late = '#matrix [data-band="20"][data-hour="23"]';
+    await keys.focus(late);
+    await keys.clock.runFor(301000);
+    await complete();
+    await keys.clock.runFor(1000);
+    const [cell, frame] = await keys.evaluate(
+      (id) =>
+        [document.activeElement, document.querySelector("#scroll")].map((part) => {
+          const { left, right } = part.getBoundingClientRect();
+          return { left, right, right_id: part.matches(id) };
+        }),
+      late,
+    );
+    assert.ok(cell.right_id);
+    assert.ok(cell.left >= frame.left + 42 && cell.right <= frame.right, JSON.stringify(cell));
     await keys.close();
   });
   test("year", async () => {
@@ -148,7 +165,14 @@ export function forecastTests() {
         [...document.querySelectorAll("#matrix button")].map((c) => c.style.background).join(),
       );
     const twenty = await tints();
+    const june = planner.locator('#matrix [data-month="6"][data-hour="2"]');
+    await june.focus();
+    const before = await planner.innerText("#sample");
+    assert.equal(before, await june.getAttribute("title"));
     await planner.click("#b40");
+    // The description belonged to the other band.
+    assert.notEqual(await planner.innerText("#sample"), before);
+    assert.match(await planner.innerText("#sample"), /^Middle of each month/);
     assert.match(await planner.innerText("#chartTitle"), /40m/i);
     assert.equal(await planner.locator("#matrix button:enabled").count(), 288);
     assert.notEqual(await tints(), twenty);

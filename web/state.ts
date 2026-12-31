@@ -40,6 +40,8 @@ export function createState(home: Point, clock = Date.now) {
     pinned: false,
     live: true,
   };
+  // Where `to` is exactly, unless it came as a grid. Links and the page only ever show the grid.
+  let there: { to: string; point: Point } | undefined;
   function change(next: Partial<State>) {
     const { now, minutes, pinned } = { ...state, ...next };
     const live = !pinned && minutes === 0;
@@ -59,7 +61,7 @@ export function createState(home: Point, clock = Date.now) {
     },
     // The label is a grid or a name.
     settle(home: Point, label: string, to?: string) {
-      const target = station(to ?? "");
+      const target = there && there.to === to ? there.point : station(to ?? "");
       change({
         waiting: false,
         home,
@@ -69,9 +71,11 @@ export function createState(home: Point, clock = Date.now) {
       });
     },
     choose(pick?: Offset, to?: string) {
+      there = undefined;
       change({ pick, to });
     },
-    name(to?: string) {
+    name(to?: string, point?: Point) {
+      there = to && point ? { to, point } : undefined;
       change({ to });
     },
     shift(minutes: number) {

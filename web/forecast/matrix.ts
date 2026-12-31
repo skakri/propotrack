@@ -31,6 +31,7 @@ export function createMatrix(on: {
   // The cell that had the focus before the table was built again.
   let held: string | undefined;
 
+  const focused = () => [...cells].find(([, cell]) => cell === document.activeElement)?.[0];
   function tabStop(cell: HTMLButtonElement) {
     if (entrance) entrance.tabIndex = -1;
     entrance = cell;
@@ -58,7 +59,7 @@ export function createMatrix(on: {
       return cells.size;
     },
     clear() {
-      held = [...cells].find(([, cell]) => cell === document.activeElement)?.[0];
+      held = focused();
       active = undefined;
       entrance = undefined;
       cells.clear();
@@ -117,9 +118,10 @@ export function createMatrix(on: {
       active?.setAttribute("aria-current", "true");
       if (active) tabStop(active);
     },
-    // Scrolls an hour into the middle.
+    // Scrolls an hour into the middle, or the cell with the focus.
     reveal(hour: number) {
-      const target = box.querySelector<HTMLElement>(`[data-hour="${hour}"]`);
+      const own = held ?? focused();
+      const target = box.querySelector<HTMLElement>(`[data-hour="${own?.split("/")[1] ?? hour}"]`);
       if (target)
         scroller.scrollLeft =
           target.offsetLeft - (scroller.clientWidth + 42 - target.offsetWidth) / 2;

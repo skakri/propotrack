@@ -75,7 +75,12 @@ export function forecast(on: {
     const what = station ? "Being heard" : "Path support";
     text("chartTitle", yearly ? `${what}, ${tuned[0]}m` : what);
     results.forEach(paint);
+    // The description of a cell no longer holds.
+    if (complete()) hint();
   }
+  // Enough of it to sum up.
+  const complete = () =>
+    yearly ? results.length === matrix.size : results.some(({ hour }) => hour === 0);
   function hint() {
     if (!yearly) {
       say(`Select a cell to tune the map${matrix.proven() ? ". Dot: WSPR now" : ""}`);
@@ -122,7 +127,9 @@ export function forecast(on: {
       if (task !== worker) return;
       results.push(data);
       paint(data);
-      if (yearly ? results.length === matrix.size : data.hour === 0) hint();
+      if (yearly ? complete() : data.hour === 0) hint();
+      // Without NOAA's forecast the next refresh tries again.
+      if (yearly && data.flux === undefined) drawn = undefined;
     };
   }
 

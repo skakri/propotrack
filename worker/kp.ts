@@ -32,7 +32,7 @@ export function warnings(alerts: Alert[]): Warning[] {
 }
 
 export const readings = ({ datetime, Hp30 }: Hp30): Reading[] =>
-  datetime.map((stamp, i) => ({ time: utc(stamp), kp: Hp30[i] }));
+  datetime.map((stamp, i) => ({ time: utc(stamp), kp: Hp30[i] ?? Number.NaN }));
 
 // NOAA's table holds measured values for finished intervals and its forecast for the rest of the
 // day, all marked "estimated". Put GFZ's half-hourly Hp30 in front where NOAA has not measured,

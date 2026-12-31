@@ -1,4 +1,5 @@
 import { rim } from "../shared/geo.ts";
+import type { Offset } from "../shared/types.ts";
 import { viewport } from "../shared/viewport.ts";
 
 // A spot on the canvas in CSS pixels from its centre, with y increasing downwards.
@@ -57,7 +58,7 @@ export function createView(size: () => { width: number; height: number }, saved:
     // The place at a spot, with the rim at 1 and north up.
     at: ({ x, y }: Spot): Spot => ({ x: (x - dx) / radius, y: -(y - dy) / radius }),
     // The spot of a place in map kilometres.
-    spot: ([x, y]: number[]): Spot => ({
+    spot: ([x, y]: Offset): Spot => ({
       x: (x / rim) * radius + dx,
       y: (-y / rim) * radius + dy,
     }),
@@ -81,7 +82,7 @@ export function createView(size: () => { width: number; height: number }, saved:
       radius = fit() * zoom;
     },
     // Keeps the scale after the canvas got taller or shorter. `before` is the earlier fit().
-    keep(before: number, destination?: number[]) {
+    keep(before: number, destination?: Offset) {
       squeeze = Math.max(1, before / fit());
       zoom = Math.max(1, radius / fit());
       if (zoom < 1.001) {

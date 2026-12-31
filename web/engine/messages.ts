@@ -1,4 +1,4 @@
-import type { Point } from "../shared/types.ts";
+import type { Offset, Point } from "../shared/types.ts";
 import type { Viewport } from "../shared/viewport.ts";
 import type { EsSnapshot } from "../weather/feeds.ts";
 import type { Path, Station } from "./chance.ts";
@@ -12,10 +12,10 @@ export type Job = Point & {
   mhz: number;
   aurora: boolean;
   es: boolean;
-  view?: Viewport;
-  pick?: number[];
+  view: Viewport | undefined;
+  pick: Offset | undefined;
   // Colour the map by this station's chance of being heard.
-  shade?: Station;
+  shade: Station | undefined;
 };
 
 export type Frame = {
@@ -23,29 +23,29 @@ export type Frame = {
   backend: "Wasm" | "WebGPU" | "WebGL 2";
   pixels: Uint8Array;
   size: number;
-  view?: Viewport;
+  view: Viewport | undefined;
   pending: boolean;
-  info?: Float64Array;
-  flux?: number;
+  info: Float64Array | undefined;
+  flux: number | undefined;
   effective: boolean;
   // When the server collected the newest ionosphere data.
-  collected?: number;
-  f2?: number;
-  observed?: number;
-  kp?: number;
-  source?: string;
-  drap?: number;
-  absorption?: string;
-  forecast?: number;
-  es?: EsSnapshot;
-  esMuf?: number;
+  collected: number | undefined;
+  f2: number | undefined;
+  observed: number | undefined;
+  kp: number | undefined;
+  source: string | undefined;
+  drap: number | undefined;
+  absorption: string | undefined;
+  forecast: number | undefined;
+  es: EsSnapshot | undefined;
+  esMuf: number | undefined;
   esMaxHop: number;
   mhz: number;
 };
 // Asks for the chart of a path: two days around `now`, or the year from `today`.
 export type Query = {
   home: Point;
-  pick: number[];
+  pick: Offset;
   now: number;
   yearly: boolean;
   today: number;
@@ -56,7 +56,7 @@ export type Prediction = {
   hour: number;
   scores: number[];
   paths: Path[];
-  kp?: number;
-  flux?: number;
-  drap?: number;
+  kp: number | undefined;
+  flux: number | undefined;
+  drap: number | undefined;
 };

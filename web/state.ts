@@ -1,6 +1,6 @@
 import { locator, project, station } from "./shared/geo.ts";
 import { minute } from "./shared/time.ts";
-import type { Point } from "./shared/types.ts";
+import type { Offset, Point } from "./shared/types.ts";
 
 // What the visitor chose: where the station is, where it transmits to, on what and when.
 export type State = Readonly<{
@@ -9,8 +9,8 @@ export type State = Readonly<{
   // The browser is still looking for the station.
   waiting: boolean;
   // The selected place in map kilometres, and its name once it is known.
-  pick?: number[];
-  to?: string;
+  pick: Offset | undefined;
+  to: string | undefined;
   mhz: number;
   // The middle of the slider, and how far it is moved.
   now: number;
@@ -31,6 +31,8 @@ export function createState(home: Point, clock = Date.now) {
     home,
     grid: locator(home),
     waiting: false,
+    pick: undefined,
+    to: undefined,
     mhz: usual,
     now: clock(),
     minutes: 0,
@@ -66,7 +68,7 @@ export function createState(home: Point, clock = Date.now) {
         to,
       });
     },
-    choose(pick?: number[], to?: string) {
+    choose(pick?: Offset, to?: string) {
       change({ pick, to });
     },
     name(to?: string) {

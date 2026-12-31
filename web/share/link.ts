@@ -1,4 +1,4 @@
-import { el, input, text } from "../shared/dom.ts";
+import { button, el, input, text } from "../shared/dom.ts";
 import type { State } from "../state.ts";
 import { mapLink } from "./links.ts";
 
@@ -7,7 +7,7 @@ export function linkPart() {
   const live = input("liveLink");
   const picker = input("linkTime");
   const permalink = input("permalink");
-  const copy = el<HTMLButtonElement>("copy");
+  const copy = button("copy");
   permalink.onclick = () => permalink.select();
   copy.onclick = async () => {
     try {

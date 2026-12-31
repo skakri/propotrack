@@ -12,10 +12,11 @@ export const heardSlot = (time: number) => Math.floor((time / minute - 6) / 10) 
 export function links(csv: string, mhz: number, grid: string): Link[] {
   const band = Math.floor(nearest(mhz)[1]);
   const home = grid.slice(0, 2);
-  return [...csv.matchAll(/^(\d+),"(..)","(..)",(\d+)$/gm)].flatMap(([, b, from, to, count]) =>
-    Number(b) === band && (from === home || to === home)
-      ? [{ field: from === home ? to : from, count: Number(count) }]
-      : [],
+  return [...csv.matchAll(/^(\d+),"(..)","(..)",(\d+)$/gm)].flatMap(
+    ([, b, from = "", to = "", count]) =>
+      Number(b) === band && (from === home || to === home)
+        ? [{ field: from === home ? to : from, count: Number(count) }]
+        : [],
   );
 }
 

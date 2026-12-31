@@ -1,10 +1,11 @@
+import { inspection } from "./engine/chance.ts";
 import { beaconLayer } from "./layers/beacons.ts";
 import { createMap } from "./map/map.ts";
 import { destination } from "./page/destination.ts";
 import { layers } from "./page/layers.ts";
 import { parseLink } from "./share/links.ts";
 import { nearest } from "./shared/bands.ts";
-import { el, input, text } from "./shared/dom.ts";
+import { button, el, input, text } from "./shared/dom.ts";
 import { locator, project, station } from "./shared/geo.ts";
 import { flowing } from "./shared/logo.ts";
 import { store } from "./shared/store.ts";
@@ -76,7 +77,7 @@ const engine = createRequests(
 const { request } = engine;
 
 // The logo stands in for the map until the first frame.
-const flow = flowing(el<HTMLCanvasElement>("logo"), el("still"));
+const flow = flowing(el("logo", HTMLCanvasElement), el("still"));
 function loading(on: boolean) {
   el("plot").classList.toggle("loading", on);
   el("demo").hidden = !current().waiting;
@@ -84,7 +85,7 @@ function loading(on: boolean) {
   else flow.pause();
 }
 
-const map = createMap(el("map"), {
+const map = createMap(el("map", HTMLCanvasElement), {
   select(place) {
     state.choose(place);
     // First, so that the frame of the previous point no longer counts.
@@ -97,7 +98,7 @@ const map = createMap(el("map"), {
 el("plus").onclick = () => map.glide(1.5);
 el("minus").onclick = () => map.glide(1 / 1.5);
 el("home").onclick = () => map.glide(0);
-const esPath = el<HTMLButtonElement>("esPath");
+const esPath = button("esPath");
 esPath.onclick = () => map.nextEsPath();
 function repaint() {
   if (!engine.frame) return;
@@ -142,7 +143,7 @@ const showTo = destination({
 function showDestination() {
   const { waiting, pick, to } = current();
   // A clicked point gets its name with the next frame.
-  el<HTMLButtonElement>("share").disabled = waiting || Boolean(pick && !to);
+  button("share").disabled = waiting || Boolean(pick && !to);
   showTo(current());
 }
 function leave() {
@@ -236,7 +237,7 @@ function showPath() {
   const { info } = frame;
   const chance = mine.estimate(mhz, pick && Math.hypot(...pick), info);
   if (!info || !pick) return;
-  if (!to) state.name(locator({ lat: info[0], lon: info[1] }));
+  if (!to) state.name(locator(inspection(info)));
   showDestination();
   const proof = heard.between();
   chart.confirm(proof?.pairs);

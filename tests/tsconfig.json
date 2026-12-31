@@ -1,6 +1,9 @@
 {
   "extends": "../tsconfig.json",
-  "compilerOptions": { "types": ["vite/client", "@webgpu/types", "node"] },
+  "compilerOptions": {
+    "types": ["vite/client", "@webgpu/types", "node"],
+    "noUncheckedIndexedAccess": false
+  },
   "include": ["*.ts", "../vite.config.ts"],
   "exclude": ["worker.test.ts", "f2.test.ts"]
 }

@@ -1,3 +1,4 @@
+import type { Offset } from "../shared/types.ts";
 import type { MapView } from "./view.ts";
 
 // Changes of the view that take several frames. `refine` asks for a sharp map, `settled` when no
@@ -50,7 +51,7 @@ export function motion(
     },
     // Runs a change that makes the map taller or shorter, such as opening the chart. The scale
     // stays, and so does the point in the middle, on every frame if the change is animated.
-    hold(change: () => Animation | undefined, destination: () => number[] | undefined) {
+    hold(change: () => Animation | undefined, destination: () => Offset | undefined) {
       const before = view.fit();
       let height = canvas.clientHeight;
       const animation = change();

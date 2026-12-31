@@ -1,4 +1,5 @@
 import { Engine } from "../../pkg/propotrack.js";
+import { at } from "../shared/at.ts";
 import { rim } from "../shared/geo.ts";
 import { detailSize } from "../shared/viewport.ts";
 import { chance, chanceTable, columns, scale, toPath } from "./chance.ts";
@@ -12,7 +13,10 @@ export class GpuRaster {
   readonly name = "WebGPU";
   private readonly pipeline: GPUComputePipeline;
   private readonly device: GPUDevice;
-  private readonly buffers: GPUBuffer[];
+  private readonly buffers: Record<
+    "uniforms" | "layers" | "modip" | "factors" | "drap" | "oval",
+    GPUBuffer
+  >;
   private readonly group: GPUBindGroup;
   private previous?: Engine;
   private failed = false;
@@ -45,15 +49,15 @@ export class GpuRaster {
     const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
     const create = (size: number, usage = storage) => device.createBuffer({ size, usage });
     // Binding order follows propagation.wgsl. All grids are f32 except OVATION (u32).
-    this.buffers = [
-      create(80, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST),
-      create(37 * 73 * 8),
-      create(91 * 91 * 4),
-      create(2 * 19 * 24 * 8),
-      create(90 * 90 * 4),
-      create(360 * 181 * 4),
-    ];
-    device.queue.writeBuffer(this.buffers[2], 0, Engine.modip_grid().slice());
+    this.buffers = {
+      uniforms: create(80, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST),
+      layers: create(37 * 73 * 8),
+      modip: create(91 * 91 * 4),
+      factors: create(2 * 19 * 24 * 8),
+      drap: create(90 * 90 * 4),
+      oval: create(360 * 181 * 4),
+    };
+    device.queue.writeBuffer(this.buffers.modip, 0, Engine.modip_grid().slice());
     this.output = create(
       (2 * detailSize) ** 2 * 4,
       GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
@@ -62,10 +66,12 @@ export class GpuRaster {
     this.chances = create(9 * columns * 4);
     this.group = device.createBindGroup({
       layout: pipeline.getBindGroupLayout(0),
-      entries: [...this.buffers, this.output, this.chances].map((buffer, binding) => ({
-        binding,
-        resource: { buffer },
-      })),
+      entries: [...Object.values(this.buffers), this.output, this.chances].map(
+        (buffer, binding) => ({
+          binding,
+          resource: { buffer },
+        }),
+      ),
     });
   }
 
@@ -84,17 +90,17 @@ export class GpuRaster {
     const { device, buffers } = this;
     const bytes = width * height * 4;
     if (bytes > this.output.size) throw Error("Raster exceeds buffer capacity");
-    device.queue.writeBuffer(buffers[0], 0, parameters(input));
+    device.queue.writeBuffer(buffers.uniforms, 0, parameters(input));
     if (this.previous !== engine) {
-      device.queue.writeBuffer(buffers[1], 0, engine.layers().slice());
-      device.queue.writeBuffer(buffers[3], 0, engine.factors().slice());
+      device.queue.writeBuffer(buffers.layers, 0, engine.layers().slice());
+      device.queue.writeBuffer(buffers.factors, 0, engine.factors().slice());
       device.queue.writeBuffer(
-        buffers[4],
+        buffers.drap,
         0,
         drap?.length ? new Float32Array(drap) : new Float32Array(8100),
       );
       device.queue.writeBuffer(
-        buffers[5],
+        buffers.oval,
         0,
         oval.length ? new Uint32Array(oval) : new Uint32Array(360 * 181),
       );
@@ -169,12 +175,13 @@ async function verify(gpu: Accelerator) {
     );
     let error = 0;
     for (let i = 0; i < expected.length; i += 4) {
-      if (actual[i + 3] !== expected[i + 3]) throw Error("GPU coverage mismatch");
-      error += Math.abs(actual[i] - expected[i]);
+      if (at(actual, i + 3) !== at(expected, i + 3)) throw Error("GPU coverage mismatch");
+      error += Math.abs(at(actual, i) - at(expected, i));
     }
     if (error > size * size * 0.5) throw Error("GPU model mismatch");
     // The chance of being heard along one line, on a day without flares.
-    const [mhz, station] = [7.074, { watts: 20 }];
+    const mhz = 7.074;
+    const station = { watts: 20 };
     const shade = chanceTable(station, mhz);
     const line = { left: 0.02, top: -0.3, width: 0.6, height: 0.01 };
     const drawn = await gpu.render({
@@ -191,7 +198,7 @@ async function verify(gpu: Accelerator) {
       const x = (line.left + ((i + 0.5) * line.width) / size) * rim;
       const y = -(line.top + line.height / 2) * rim;
       const path = toPath(Math.hypot(x, y), engine.inspect(x, y, mhz));
-      error += Math.abs(drawn[i * 4] - Math.sqrt(scale(chance(station, mhz, path) ?? 0)) * 255);
+      error += Math.abs(at(drawn, i * 4) - Math.sqrt(scale(chance(station, mhz, path) ?? 0)) * 255);
     }
     if (error > size * 2) throw Error("GPU chance mismatch");
     return gpu;

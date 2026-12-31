@@ -3,7 +3,13 @@ import type { KpRow } from "../weather/kp.ts";
 import type { Flux } from "../weather/outlook.ts";
 import { halfHours, measured, scale } from "./storms.ts";
 
-export type Bar = { from: number; value?: number; ahead?: boolean; storm?: boolean; title: string };
+export type Bar = {
+  from: number;
+  value: number | undefined;
+  ahead?: boolean;
+  storm?: boolean;
+  title: string;
+};
 
 // Three days of Kp and the forecast. Nothing after `known` counts as measured.
 export function kpBars(rows: KpRow[], known: number, past: boolean): Bar[] {

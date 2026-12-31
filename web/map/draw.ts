@@ -1,12 +1,18 @@
+import { at } from "../shared/at.ts";
 import { project, rad, rim } from "../shared/geo.ts";
-import type { Point } from "../shared/types.ts";
+import type { Offset, Point } from "../shared/types.ts";
 import { spacing } from "../shared/viewport.ts";
 import { amount, type Link, outline } from "../weather/heard.ts";
 import type { Colours } from "./colours.ts";
 import { cloudSize, type Scene } from "./scene.ts";
-import type { MapView } from "./view.ts";
+import type { MapView, Spot } from "./view.ts";
 
 type Ctx = CanvasRenderingContext2D;
+// Where a place is drawn, from the station.
+const spot = ([east, north]: Offset, r: number): Spot => ({
+  x: (east * r) / rim,
+  y: (-north * r) / rim,
+});
 const small = "11px monospace";
 const orange = "#ffba69";
 const solid = "#101416ed";
@@ -47,17 +53,17 @@ function drawCoastline(ctx: Ctx, paths: Path2D[], r: number) {
 // A field from which the station was heard.
 function drawField(ctx: Ctx, home: Point, { field, count }: Link, r: number, zoom: number) {
   const corners = outline(field);
-  const place = (p: Point) => project(home, p).map((d, i) => ((i ? -d : d) * r) / rim);
+  const place = (p: Point): Spot => spot(project(home, p), r);
   ctx.beginPath();
   let whole = true;
-  let last: number[] | undefined;
-  for (const [x, y] of corners.map(place)) {
+  let last: Spot | undefined;
+  for (const { x, y } of corners.map(place)) {
     // A field around the antipode is torn apart along the edge of the map.
-    const torn = last && Math.hypot(x - last[0], y - last[1]) > r / 2;
+    const torn = last && Math.hypot(x - last.x, y - last.y) > r / 2;
     if (torn) whole = false;
     if (last && !torn) ctx.lineTo(x, y);
     else ctx.moveTo(x, y);
-    last = [x, y];
+    last = { x, y };
   }
   ctx.strokeStyle = "#d5e6ff";
   ctx.fillStyle = "#d5e6ff26";
@@ -65,7 +71,8 @@ function drawField(ctx: Ctx, home: Point, { field, count }: Link, r: number, zoo
   if (whole) ctx.fill();
   ctx.stroke();
   ctx.lineWidth = 1;
-  const [x, y] = place({ lat: corners[0].lat + 5, lon: corners[0].lon + 10 });
+  const { lat, lon } = at(corners, 0);
+  const { x, y } = place({ lat: lat + 5, lon: lon + 10 });
   label(ctx, zoom >= 2 ? `${field} ${amount(count)}` : field, x, y, "#d5e6ff", "#101416c0", 6);
 }
 
@@ -96,8 +103,7 @@ function drawClouds(ctx: Ctx, { markers, selected }: Scene, r: number, zoom: num
   const size = cloudSize(r, 3);
   const occupied = markers.map(({ x, y }) => ({ x: x * r, y: y * r, w: size, h: size }));
   occupied.push({ x: 0, y: 0, w: 8, h: 8 });
-  if (selected)
-    occupied.push({ x: (selected[0] * r) / rim, y: (-selected[1] * r) / rim, w: 6, h: 6 });
+  if (selected) occupied.push({ ...spot(selected, r), w: 6, h: 6 });
   ctx.save();
   for (const { x, y, muf, active, endpoint } of markers) {
     const [px, py] = [x * r, y * r];
@@ -119,19 +125,17 @@ function drawClouds(ctx: Ctx, { markers, selected }: Scene, r: number, zoom: num
     // Try each side, leaving room for the station, markers and previous labels.
     const side = size + width / 2 + 3;
     const free = [
-      [0, -size - 10],
-      [0, size + 10],
-      [-side, 0],
-      [side, 0],
-    ]
-      .map(([lx, ly]) => ({ x: px + lx, y: py + ly }))
-      .find((spot) =>
-        occupied.every(
-          (box) =>
-            Math.abs(spot.x - box.x) >= width / 2 + box.w + 1 ||
-            Math.abs(spot.y - box.y) >= 8 + box.h,
-        ),
-      );
+      { x: px, y: py - size - 10 },
+      { x: px, y: py + size + 10 },
+      { x: px - side, y: py },
+      { x: px + side, y: py },
+    ].find((spot) =>
+      occupied.every(
+        (box) =>
+          Math.abs(spot.x - box.x) >= width / 2 + box.w + 1 ||
+          Math.abs(spot.y - box.y) >= 8 + box.h,
+      ),
+    );
     if (!free) continue;
     occupied.push({ ...free, w: width / 2, h: 7 });
     label(ctx, text, free.x, free.y, color, solid, 8);
@@ -141,8 +145,7 @@ function drawClouds(ctx: Ctx, { markers, selected }: Scene, r: number, zoom: num
 
 function drawBeacons(ctx: Ctx, { beacons }: Scene, r: number, zoom: number) {
   for (const { call, place, active } of beacons) {
-    const x = (place[0] * r) / rim;
-    const y = (-place[1] * r) / rim;
+    const { x, y } = spot(place, r);
     ctx.fillStyle = active ? orange : "#fff7ddcc";
     ctx.strokeStyle = "#101416";
     ctx.lineWidth = 1.5;
@@ -153,9 +156,8 @@ function drawBeacons(ctx: Ctx, { beacons }: Scene, r: number, zoom: number) {
   }
 }
 
-function drawPath(ctx: Ctx, selected: number[], r: number) {
-  const x = (selected[0] * r) / rim;
-  const y = (-selected[1] * r) / rim;
+function drawPath(ctx: Ctx, selected: Offset, r: number) {
+  const { x, y } = spot(selected, r);
   ctx.strokeStyle = "#fff";
   ctx.setLineDash([5, 4]);
   ctx.beginPath();

@@ -1,5 +1,6 @@
 import type { Station } from "../engine/chance.ts";
 import type { Prediction, Query } from "../engine/messages.ts";
+import { at } from "../shared/at.ts";
 import { bands, hours } from "../shared/bands.ts";
 import { el, text } from "../shared/dom.ts";
 import { hour as hourLong, utc } from "../shared/time.ts";
@@ -27,7 +28,7 @@ export function forecast(on: {
   let results: Prediction[] = [];
   let start = 0;
   let selectedHour = 0;
-  let [tuned] = bands;
+  let tuned = at(bands, 0);
   // Set while the chart shows the chance of being heard.
   let station: Station | undefined;
   let proof: Proof | undefined;
@@ -57,8 +58,8 @@ export function forecast(on: {
 
   function paint({ month, hour, scores, paths, kp, flux, drap }: Prediction) {
     const cell = (i: number) => {
-      const [band, mhz] = bands[i];
-      return { band, mhz, score: scores[i], path: paths[i], station };
+      const [band, mhz] = at(bands, i);
+      return { band, mhz, score: at(scores, i), path: at(paths, i), station };
     };
     if (month) {
       matrix.fill(month, hour, monthCell(cell(bands.indexOf(tuned)), month, hour, flux));
@@ -83,7 +84,7 @@ export function forecast(on: {
     const fluxes = results.flatMap(({ flux }) => flux ?? []);
     const range = [Math.min(...fluxes), Math.max(...fluxes)].map(Math.round).join("–");
     const sfi = fluxes.length ? `${range}, NOAA forecast` : "120 assumed";
-    say(`Middle of each month, SFI ${sfi}, Kp ${results[0].kp}`);
+    say(`Middle of each month, SFI ${sfi}, Kp ${results[0]?.kp}`);
   }
 
   function twoDays({ now, pinned }: State) {

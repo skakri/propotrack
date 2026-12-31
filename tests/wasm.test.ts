@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Engine, initSync } from "../pkg/propotrack.js";
-import { chance, chanceTable, colour, scale, toPath } from "../web/engine/chance.ts";
+import { chance, chanceTable, colour, type Station, scale, toPath } from "../web/engine/chance.ts";
 import { rim } from "../web/shared/geo.ts";
 
 initSync({ module: readFileSync("pkg/propotrack_bg.wasm") });
@@ -114,7 +114,7 @@ test("the map keeps the path of every pixel for the chance of being heard", () =
   const drap = Float32Array.from({ length: 8100 }, (_, i) => (i % 90) / 9);
   const time = Date.UTC(2026, 5, 20, 3);
   const engine = new Engine(-33.9, 151.2, 6, time, 150, 6, drap);
-  const station = { watts: 50, mode: "FT8", type: "vertical" };
+  const station: Station = { watts: 50, mode: "FT8", type: "vertical" };
   const mhz = 14.074;
   const table = chanceTable(station, mhz);
   assert.ok(table);

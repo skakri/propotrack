@@ -1,4 +1,5 @@
 import source from "../../data/places.txt?url";
+import { at } from "../shared/at.ts";
 import { station } from "../shared/geo.ts";
 import { type Hit, type Place, parse, search } from "./places.ts";
 
@@ -107,7 +108,7 @@ export function suggest(field: HTMLInputElement, list: HTMLElement, choose: (hit
     else if (event.key === "ArrowDown") mark((active + 1) % hits.length);
     else if (event.key === "ArrowUp") mark(active > 0 ? active - 1 : hits.length - 1);
     else if (event.key !== "Enter") return;
-    else if (active >= 0 || hits.length === 1) take(hits[Math.max(active, 0)]);
+    else if (active >= 0 || hits.length === 1) take(at(hits, Math.max(active, 0)));
     // Several places match: show which one the next press takes.
     else mark(0);
     event.preventDefault();

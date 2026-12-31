@@ -3,7 +3,12 @@ import { minute } from "../shared/time.ts";
 import type { Point } from "../shared/types.ts";
 import type { Ionosphere } from "../weather/feeds.ts";
 
-type Conditions = { flux?: number; kp?: number; drap?: Float32Array; ion?: Ionosphere };
+type Conditions = {
+  flux?: number | undefined;
+  kp?: number | undefined;
+  drap?: Float32Array | undefined;
+  ion?: Ionosphere | undefined;
+};
 
 // Corrections fade as the ionosphere moves on. Over three days in December 2026 the best
 // weights for a GloTEC correction were about 0.9 after 1 hour, 0.6 after 3 and 0.4 after 6.

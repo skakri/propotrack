@@ -1,4 +1,4 @@
-import type { Point } from "./types.ts";
+import type { Offset, Point } from "./types.ts";
 export const rim = Math.PI * 6371.393;
 export const rad = Math.PI / 180;
 export function station(input: string): Point | undefined {
@@ -13,7 +13,7 @@ export function station(input: string): Point | undefined {
     return { lat: axis(1), lon: 2 * axis(0) };
   }
   if (!/^[+-]?\d+(\.\d+)?\s*,\s*[+-]?\d+(\.\d+)?$/.test(value)) return;
-  const [lat, lon] = value.split(",").map(Number);
+  const [lat = Number.NaN, lon = Number.NaN] = value.split(",").map(Number);
   if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { lat, lon };
 }
 
@@ -80,7 +80,7 @@ export function outlines(data: ArrayBuffer, home: Point, detail = 0.001) {
 }
 
 // Map-plane kilometres, east and north, for the destination grid centre.
-export function project(home: Point, destination: Point) {
+export function project(home: Point, destination: Point): Offset {
   const phi = destination.lat * rad;
   const delta = (destination.lon - home.lon) * rad;
   const s = Math.sin(home.lat * rad),

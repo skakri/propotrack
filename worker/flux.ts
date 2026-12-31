@@ -29,8 +29,8 @@ function issue(name: string, text: string, rows: Day[]): Forecast {
 
 // NOAA's 3-day prediction, issued every day.
 export function daily(text: string) {
-  const dates = /^:Prediction_dates:(.*)/m.exec(text)?.[1].match(/\d{4} \w{3} \d\d/g) ?? [];
-  const values = /^:10cm_flux:\s+([\d ]+)/m.exec(text)?.[1].trim().split(/\s+/) ?? [];
+  const dates = /^:Prediction_dates:(.*)/m.exec(text)?.[1]?.match(/\d{4} \w{3} \d\d/g) ?? [];
+  const values = /^:10cm_flux:\s+([\d ]+)/m.exec(text)?.[1]?.trim().split(/\s+/) ?? [];
   return issue(
     "3-day flux",
     text,
@@ -44,6 +44,6 @@ export function monthly(text: string) {
   return issue(
     "27-day flux",
     text,
-    rows.map(([, date, flux]) => [day(date), Number(flux)]),
+    rows.map(([, date = "", flux]) => [day(date), Number(flux)]),
   );
 }

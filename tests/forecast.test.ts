@@ -3,7 +3,7 @@ import test from "node:test";
 import { hourCell, monthCell } from "../web/forecast/cells.ts";
 
 const path = { km: 1500, hops: 1, loss: 5, muf: 20 };
-const support = { mhz: 14.074, band: 20, score: 0.9, path };
+const support = { mhz: 14.074, band: 20, score: 0.9, path, station: undefined };
 
 test("an hour says what was assumed", () => {
   const { title, shade } = hourCell(support, Date.UTC(2026, 11, 31, 9), {});

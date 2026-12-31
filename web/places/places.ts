@@ -30,7 +30,7 @@ export const fold = (name: string) =>
     .normalize("NFKD")
     .toLowerCase()
     .replace(/[\p{M}'’‘ʻʼ`]/gu, "")
-    .replace(/[łøđðħıəßæœþ]/g, (letter) => plain[letter])
+    .replace(/[łøđðħıəßæœþ]/g, (letter) => plain[letter] ?? letter)
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
@@ -41,7 +41,7 @@ export function parse(data: string): Place[] {
   let area = { region: "", country: "", areas: [] as string[] };
   for (const line of data.split("\n")) {
     if (!line) continue;
-    const [code, region] = line.split("\t");
+    const [code = "", region] = line.split("\t");
     if (region !== undefined) {
       const country = countries.of(code) ?? code;
       area = { region, country, areas: [code, country, region].map(fold) };
@@ -60,7 +60,7 @@ export function parse(data: string): Place[] {
 }
 
 export function search(places: Place[], query: string, limit = 8): Hit[] {
-  const [name, ...rest] = query.split(",").map(fold);
+  const [name = "", ...rest] = query.split(",").map(fold);
   const areas = rest.filter(Boolean);
   if (name.length < 2) return [];
   const found: { place: Place; at: number; exact: boolean }[] = [];
@@ -74,8 +74,8 @@ export function search(places: Place[], query: string, limit = 8): Hit[] {
   }
   found.sort((a, b) => Number(b.exact) - Number(a.exact) || b.place.size - a.place.size);
   return found.slice(0, limit).map(({ place: { names, region, country, grid }, at }) => {
-    const main = names[0];
-    const shown = at ? `${names[at]} (${main})` : main;
+    const [main = "", ...others] = names;
+    const shown = at ? `${others[at - 1]} (${main})` : main;
     const parts = [shown, region, country];
     if (!region || [main, country].map(fold).includes(fold(region))) parts.splice(1, 1);
     return { label: parts.join(", "), grid };

@@ -2,7 +2,7 @@ import init from "../../pkg/propotrack.js";
 import { bands, hours } from "../shared/bands.ts";
 import { minute } from "../shared/time.ts";
 import { cycle, series } from "../weather/weather.ts";
-import { toPath } from "./chance.ts";
+import { inspection, toPath } from "./chance.ts";
 import type { Prediction, Query } from "./messages.ts";
 import { model } from "./model.ts";
 
@@ -20,7 +20,7 @@ async function predict({ home, pick, now, yearly, today }: Query) {
     const infos = bands.map(([, mhz]) => engine.inspect(pick[0], pick[1], mhz));
     engine.free();
     return {
-      scores: infos.map((info) => info[2]),
+      scores: infos.map((info) => inspection(info).support),
       paths: infos.map((info) => toPath(Math.hypot(...pick), info)),
     };
   };
@@ -33,7 +33,14 @@ async function predict({ home, pick, now, yearly, today }: Query) {
         const month = new Date(time).getUTCMonth() + 1;
         const flux = predicted?.(time);
         const result = inspect(time, { flux, kp: usual });
-        postMessage({ month, hour, ...result, kp: usual, flux } satisfies Prediction);
+        postMessage({
+          month,
+          hour,
+          ...result,
+          kp: usual,
+          flux,
+          drap: undefined,
+        } satisfies Prediction);
       }
     }
     return;

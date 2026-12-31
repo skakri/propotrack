@@ -45,7 +45,7 @@ type Raster = {
   size: number;
   backend: Frame["backend"];
   // Only without a graphics chip, for colour().
-  paths?: Float32Array;
+  paths: Float32Array | undefined;
 };
 const rasters = new Map<string, Raster>();
 let engine: Engine;
@@ -164,7 +164,8 @@ async function render(job: Job, signal: AbortSignal) {
   if (job.view) stages.push(job.view);
   for (const stage of stages) {
     const view = typeof stage === "number" ? undefined : stage;
-    const [width, height] = typeof stage === "number" ? [stage, stage] : dimensions(stage);
+    const [width, height] =
+      typeof stage === "number" ? ([stage, stage] as const) : dimensions(stage);
     let size = width;
     let backend: Frame["backend"] = "Wasm";
     let pixels: Uint8Array | undefined;

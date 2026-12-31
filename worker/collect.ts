@@ -1,16 +1,7 @@
 import { layers, regions } from "./es.ts";
 import { type F2, type Flux, fluxHistory, glotec } from "./f2.ts";
 import { daily, type FluxDays, monthly, noon } from "./flux.ts";
-import {
-  type Alert,
-  type Hp30,
-  type Kp,
-  mergeKp,
-  type Reading,
-  readings,
-  type Warning,
-  warnings,
-} from "./kp.ts";
+import { type Alert, type Hp30, type Kp, mergeKp, readings, warnings } from "./kp.ts";
 import { archive, type Feed, minute, periods } from "./periods.ts";
 
 const retention = archive * 3600;
@@ -57,7 +48,7 @@ async function download(
   signal = AbortSignal.timeout(patience),
   headers?: HeadersInit,
 ) {
-  const response = await fetch(url, { headers, signal });
+  const response = await fetch(url, { signal, ...(headers && { headers }) });
   if (!response.ok) throw Error(`${name} ${response.status}`);
   return response;
 }
@@ -81,13 +72,16 @@ async function newestGlotec(now: number) {
   return glotec(body, time);
 }
 
+const fulfilled = <T>(result: PromiseSettledResult<T>) =>
+  result.status === "fulfilled" ? result.value : undefined;
+
 // Throw one error naming every failure, after all the work has settled.
 function report(results: PromiseSettledResult<unknown>[]) {
   const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
   if (errors.length) throw new AggregateError(errors, errors.map((e) => e.message).join("; "));
 }
 
-type Snapshot = { flux?: Flux; f2?: F2 };
+type Snapshot = { flux?: Flux | undefined; f2?: F2 | undefined };
 
 // Flux and GloTEC carry their own timestamps and the browser fades them with age, so an earlier
 // value beats none. Regional readings are only good for minutes and are never reused.
@@ -132,23 +126,14 @@ async function collectIon(time: number, kv: KVNamespace) {
 async function collectKp(table: Kp[], time: number, kv: KVNamespace) {
   const stamp = (at: number) => `${new Date(at).toISOString().slice(0, 19)}Z`;
   const range = `start=${stamp(time - 240 * minute)}&end=${stamp(time)}`;
-  const extras = await Promise.allSettled([
+  const [storms, live, previous] = await Promise.allSettled([
     json<Alert[]>("alerts", `${noaa}/products/alerts.json`).then(warnings),
     json<Hp30>("Hp30", `https://kp.gfz.de/app/json/?${range}&index=Hp30`).then(readings),
     kv.get<Kp[]>("kp", "json").then((rows) => rows ?? []),
   ]);
-  const [storms, live, previous] = extras.map((r) =>
-    r.status === "fulfilled" ? r.value : undefined,
-  );
-  const rows = mergeKp(
-    table,
-    (storms ?? []) as Warning[],
-    live as Reading[] | undefined,
-    time,
-    previous as Kp[] | undefined,
-  );
+  const rows = mergeKp(table, fulfilled(storms) ?? [], fulfilled(live), time, fulfilled(previous));
   await kv.put("kp", JSON.stringify(rows), { metadata: { time } });
-  report(extras);
+  report([storms, live, previous]);
 }
 
 // Measured and predicted F10.7 for the space weather panel. The model never sees them.

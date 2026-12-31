@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createView } from "../web/map/view.ts";
 import { rim } from "../web/shared/geo.ts";
+import type { Offset } from "../web/shared/types.ts";
 
 const phone = { width: 400, height: 500 };
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} is not ${b}`);
@@ -62,7 +63,7 @@ test("a map that gets shorter keeps the destination in sight", () => {
   const size = { width: 800, height: 500 };
   const view = createView(() => size, 4);
   view.scale();
-  const destination = [0, (-200 / view.radius) * rim];
+  const destination: Offset = [0, (-200 / view.radius) * rim];
   near(view.spot(destination).y, 200);
   const before = view.fit();
   size.height = 300;

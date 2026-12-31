@@ -22,7 +22,7 @@ export function stationDialog(
   go: (point: Point | undefined, label: string, to?: string) => void,
   reset: () => void,
 ) {
-  const dialog = el<HTMLDialogElement>("location");
+  const dialog = el("location", HTMLDialogElement);
   const coords = input("coords");
   // Counts up whenever an answer still on its way no longer matters.
   let turn = 0;

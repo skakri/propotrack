@@ -7,6 +7,7 @@ import {
   colour,
   describe,
   limit,
+  type Station,
   scale,
 } from "../web/engine/chance.ts";
 
@@ -25,7 +26,7 @@ test("the chance matches the model fitted to WSPR reports", () => {
     [10.136, 9999, 4, 30.5, 0.6, 30, 0.0078],
     [3.573, 499, 1, 12, 0.64, 23, 0.2403],
   ]) {
-    const station = { watts: watts(dbm), mode: "WSPR" };
+    const station: Station = { watts: watts(dbm), mode: "WSPR" };
     const result = chance(station, mhz, path(km, hops, loss, mhz / ratio));
     assert.ok(result !== undefined && Math.abs(result - expected) < 0.01, `${mhz} ${km} ${result}`);
   }
@@ -88,16 +89,22 @@ test("percentages are no more precise than the check that supports them", () => 
 test("a closed band gets almost no chance, also on short paths", () => {
   // The first fit counted only stations heard on the band and gave this path 25%.
   const night = path(1375, 1, 0, 5.6);
-  const station = { watts: 15, mode: "FT8", type: "wire", height: 3, length: 20 };
+  const station: Station = {
+    watts: 15,
+    mode: "FT8",
+    type: "wire",
+    height: 3,
+    length: 20,
+  };
   const at = (mhz: number) => chance(station, mhz, night) ?? NaN;
   assert.ok(at(14.074) < 0.05 && at(21.074) < 0.05);
   assert.ok(at(3.573) > at(7.074) && at(7.074) > at(14.074));
 });
 
 test("colouring from the table gives the same chance", () => {
-  for (const type of [undefined, "wire", "dipole", "beam", "vertical"])
+  for (const type of [undefined, "wire", "dipole", "beam", "vertical"] as const)
     for (const mhz of [1.84, 7.074, 14.074, 28.074]) {
-      const station = { watts: 15, mode: "FT4", type, height: 3, length: 20 };
+      const station: Station = { watts: 15, mode: "FT4", type, height: 3, length: 20 };
       const table = chanceTable(station, mhz);
       assert.ok(table);
       for (const km of [200.01, 900, 2400, 7777, 19990])

@@ -1,19 +1,37 @@
-import { antenna, chance, describe, type Station, toPath } from "../engine/chance.ts";
+import {
+  antenna,
+  chance,
+  describe,
+  isAntenna,
+  isMode,
+  type Station,
+  toPath,
+} from "../engine/chance.ts";
 import { el, input, text } from "../shared/dom.ts";
 import { store } from "../shared/store.ts";
 
 // The optional station details for the chance of being heard, and the switch between that chance and
 // path support. The details never leave the browser.
 export function gear(changed: (typing: boolean) => void) {
-  const fields = ["watts", "txMode", "antenna", "antennaHeight", "wireLength"].map((id) =>
-    el<HTMLInputElement | HTMLSelectElement>(id),
-  );
+  const fields = {
+    watts: input("watts"),
+    mode: el("txMode", HTMLSelectElement),
+    type: el("antenna", HTMLSelectElement),
+    height: input("antennaHeight"),
+    length: input("wireLength"),
+  };
   function station(): Station {
-    const [watts, mode, type, height, length] = fields.map((field) =>
-      field.value && field.checkValidity() ? field.value : undefined,
-    );
-    const number = (value?: string) => (value ? Number(value) : undefined);
-    return { watts: number(watts), mode, type, height: number(height), length: number(length) };
+    const number = (field: HTMLInputElement) =>
+      field.value && field.checkValidity() ? field.valueAsNumber : undefined;
+    const mode = fields.mode.value;
+    const type = fields.type.value;
+    return {
+      watts: number(fields.watts),
+      mode: isMode(mode) ? mode : undefined,
+      type: isAntenna(type) ? type : undefined,
+      height: number(fields.height),
+      length: number(fields.length),
+    };
   }
   // The station to colour the map and chart by, or nothing for path support.
   function shading() {
@@ -56,7 +74,7 @@ export function gear(changed: (typing: boolean) => void) {
     show();
     changed(typing);
   }
-  for (const field of fields) {
+  for (const field of Object.values(fields)) {
     const key = `station.${field.id}`;
     field.value = store.getItem(key) || field.value;
     field.oninput = () => {
@@ -73,7 +91,7 @@ export function gear(changed: (typing: boolean) => void) {
     update();
     if (shading()) return;
     // The colours follow as soon as the power is known.
-    el<HTMLDetailsElement>("gear").open = true;
+    el("gear", HTMLDetailsElement).open = true;
     input("watts").focus();
   };
   show();

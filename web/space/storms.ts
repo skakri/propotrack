@@ -1,3 +1,4 @@
+import { at } from "../shared/at.ts";
 import { hour } from "../shared/time.ts";
 import type { KpRow } from "../weather/kp.ts";
 
@@ -34,8 +35,8 @@ const ap = [
 // The planetary A index of the last eight measured intervals. At midnight it is that day's A.
 export function aIndex(rows: KpRow[], time: number) {
   const last = measured(rows, time).slice(-8);
-  if (last.length < 8 || last[0].from < time - 32 * hour) return;
-  return Math.round(last.reduce((sum, { kp }) => sum + ap[thirds(kp)], 0) / 8);
+  if (last.length < 8 || at(last, 0).from < time - 32 * hour) return;
+  return Math.round(last.reduce((sum, { kp }) => sum + at(ap, thirds(kp)), 0) / 8);
 }
 
 // The highest measured Kp of the last hours. NOAA lists an interval up to a few hours late, so two

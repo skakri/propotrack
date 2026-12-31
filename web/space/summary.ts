@@ -7,10 +7,10 @@ import { condition, isForecast, scale, storms } from "./storms.ts";
 type Conditions = {
   time: number;
   now: number;
-  kp?: KpRow[];
-  flux?: Flux;
+  kp?: KpRow[] | undefined;
+  flux?: Flux | undefined;
   // NOAA's reason for D-RAP absorption (see status() in feeds.ts).
-  absorption?: string;
+  absorption?: string | undefined;
 };
 // Plain sentences, the most urgent first. Nothing is said about data that are missing, except Kp.
 export function summary({ time, now, kp = [], flux, absorption = "" }: Conditions) {

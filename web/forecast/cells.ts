@@ -22,7 +22,13 @@ function color(value: number) {
 const chanceShade = (p = 0) => (p < 0.05 ? 0 : scale(p));
 
 // One band at one moment. With a station the cell shows its chance of being heard.
-type Result = { mhz: number; band: number; score: number; path: Path; station?: Station };
+type Result = {
+  mhz: number;
+  band: number;
+  score: number;
+  path: Path;
+  station: Station | undefined;
+};
 function look({ mhz, score, path, station }: Result) {
   const support = `Support ${score.toFixed(2)}`;
   if (!station) return { shade: color(score), words: support };
@@ -39,7 +45,9 @@ export function monthCell(result: Result, month: number, hour: number, flux?: nu
 }
 
 // `pairs` are real contacts on this path now.
-type Weather = { kp?: number; flux?: number; drap?: number; pairs?: string };
+type Weather = Partial<Record<"kp" | "flux" | "drap", number | undefined>> & {
+  pairs?: string | undefined;
+};
 export function hourCell(result: Result, time: number, { kp, flux, drap, pairs }: Weather) {
   const { shade, words } = look(result);
   const parts = [

@@ -1,5 +1,5 @@
 import type { PropagationMap } from "../map/map.ts";
-import { child, el, text } from "../shared/dom.ts";
+import { button, child, el, text } from "../shared/dom.ts";
 import { flowing } from "../shared/logo.ts";
 import { utc } from "../shared/time.ts";
 import { saved } from "../weather/feeds.ts";
@@ -43,9 +43,9 @@ function fileName({ grid, mhz, time }: Shown) {
 export function imagePart(current: () => Shown, snapshot: PropagationMap["snapshot"]) {
   const easel = el("easel");
   const drawing = flowing(child(easel, "canvas"), child(easel, "img"));
-  const image = el<HTMLImageElement>("card");
-  const copy = el<HTMLButtonElement>("copyImage");
-  const save = el<HTMLButtonElement>("saveImage");
+  const image = el("card", HTMLImageElement);
+  const copy = button("copyImage");
+  const save = button("saveImage");
   let made: { blob: Blob; name: string } | undefined;
 
   async function draw() {

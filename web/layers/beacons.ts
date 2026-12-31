@@ -1,7 +1,6 @@
 import type { Beacon } from "../map/map.ts";
 import { input, text } from "../shared/dom.ts";
 import { project, station } from "../shared/geo.ts";
-import type { Point } from "../shared/types.ts";
 import type { State } from "../state.ts";
 import { beacons, scheduled } from "./schedule.ts";
 
@@ -25,12 +24,11 @@ export function beaconLayer(current: () => State, draw: (beacons: Beacon[]) => v
             ? `${active.call}, ${active.mhz.toFixed(3)}`
             : "20–10 m only",
     );
-    const mark = ({ call, grid }: (typeof beacons)[number]) => ({
-      call,
-      place: project(home, station(grid) as Point),
-      active: call === active?.call,
+    const marks = beacons.flatMap(({ call, grid }) => {
+      const point = station(grid);
+      return point ? [{ call, place: project(home, point), active: call === active?.call }] : [];
     });
-    draw(on ? beacons.map(mark) : []);
+    draw(on ? marks : []);
   }
   setInterval(() => {
     if (!document.hidden) update();

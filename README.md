@@ -104,6 +104,9 @@ Measurements come from IndexedDB. The last ionosphere snapshot stands in for a m
 - **Rust library** with native tests, compiled to wasm32-unknown-unknown via wasm-bindgen. The engine ports FT8YL's projection, solar geometry, CCIR ionosphere, P.1239 deciles, F2 mode comparison, absorption, Kp weighting and raster generation. Source notices are under `public/`.
 - **Browser Web Worker** owns Wasm and model state. Keep the model for one place, time and set of weather data. Reuse it across frequency changes. The Wasm fallback renders a coarse preview and refines it in cancellable strips. WebGPU dispatches a compute shader for the full raster. Transfer pixel buffers to the UI.
 - **TypeScript, Vite and Canvas 2D** for controls, compositing and hit testing. Bundle outlines and model tables. Cache versioned assets locally and use IndexedDB for recently viewed weather snapshots.
+  - `web/main.ts` connects the parts, `state.ts` holds what the visitor chose and `request.ts` decides when the engine draws.
+  - `map`, `forecast`, `space`, `station`, `places`, `layers` and `share` hold one feature each, with its styles. The other folders use a feature only through its entrance, which `tests/modules.test.ts` lists and checks. `page` holds the smaller controls.
+  - Features build on `engine`, `weather` and `shared`, which do not depend on them.
 - **Cloudflare Workers Static Assets** serves the frontend. A TypeScript Worker handles only the weather API and a scheduled collector.
 - **Workers KV** stores shared NOAA inputs and derived Es estimates. No station coordinates, frequency selections or rendered maps are needed by the server.
 

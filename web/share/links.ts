@@ -1,7 +1,12 @@
 import { bands } from "../shared/bands.ts";
 import { station } from "../shared/geo.ts";
 
-export type MapLink = { grid?: string; to?: string; mhz?: number; time?: number };
+export type MapLink = Partial<{
+  grid: string | undefined;
+  to: string | undefined;
+  mhz: number | undefined;
+  time: number | undefined;
+}>;
 
 function grid(value: string | null) {
   const code = value?.trim().toUpperCase();
@@ -14,7 +19,7 @@ function timestamp(value: string) {
     /^(\d{4}-\d\d-\d\d)(?:T([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(Z|[+-]\d\d:\d\d)?)?$/i.exec(
       value,
     );
-  if (!match) return;
+  if (!match?.[1]) return;
   const day = Date.parse(match[1]);
   if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== match[1]) return;
   const ms = Date.parse(match[2] && !match[3] ? `${value}Z` : value);

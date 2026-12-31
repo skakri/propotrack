@@ -1,7 +1,8 @@
 import type { Frame } from "../engine/messages.ts";
+import { at } from "../shared/at.ts";
 import { context } from "../shared/canvas.ts";
 import { store } from "../shared/store.ts";
-import type { Point } from "../shared/types.ts";
+import type { Offset, Point } from "../shared/types.ts";
 import type { Link } from "../weather/heard.ts";
 import { coastline } from "./coastline.ts";
 import { createColours } from "./colours.ts";
@@ -19,7 +20,7 @@ export type PropagationMap = ReturnType<typeof createMap>;
 export function createMap(
   canvas: HTMLCanvasElement,
   on: {
-    select: (place?: number[]) => void;
+    select: (place?: Offset) => void;
     // The view changed and needs a sharper map. `settled` when no further movement follows.
     refine: (settled?: boolean) => void;
     // Paint the last frame again.
@@ -27,7 +28,15 @@ export function createMap(
   },
 ) {
   const ctx = context(canvas);
-  const scene: Scene = { paths: [], rings: true, heard: [], markers: [], beacons: [] };
+  const scene: Scene = {
+    home: undefined,
+    selected: undefined,
+    paths: [],
+    rings: true,
+    heard: [],
+    markers: [],
+    beacons: [],
+  };
   const colours = createColours();
   const view = createView(
     () => ({ width: canvas.clientWidth, height: canvas.clientHeight }),
@@ -51,7 +60,7 @@ export function createMap(
     canvas.dataset.radius = view.radius.toFixed(1);
     drawMap(ctx, view, colours, scene, clientWidth, clientHeight);
   }
-  function select(place?: number[]) {
+  function select(place?: Offset) {
     scene.selected = place;
     on.select(place);
   }
@@ -110,13 +119,13 @@ export function createMap(
         ({ endpoint }) =>
           endpoint?.[0] === scene.selected?.[0] && endpoint?.[1] === scene.selected?.[1],
       );
-      select(paths[(current + 1) % paths.length].endpoint);
+      select(at(paths, (current + 1) % paths.length).endpoint);
       move.stop();
       view.center(Math.max(view.zoom, 6));
       draw();
     },
     // Like a click there, wherever it is.
-    choose(place: number[]) {
+    choose(place: Offset) {
       const { x, y } = view.spot(place);
       if (Math.abs(x) > canvas.clientWidth / 2 || Math.abs(y) > canvas.clientHeight / 2) magnify(0);
       select(place);
@@ -151,7 +160,7 @@ export function createMap(
       scene.heard = links;
       draw();
     },
-    async center(home: Point, destination?: number[]) {
+    async center(home: Point, destination?: Offset) {
       Object.assign(scene, { home, markers: [], heard: [], selected: destination });
       colours.clear();
       move.stop();

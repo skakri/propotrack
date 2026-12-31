@@ -68,10 +68,10 @@ export async function glotec(
       i += 5;
       if (bytes[i] === 32) i++;
       let density = 0;
-      let digit = bytes[i];
+      let digit = bytes[i] ?? 0;
       while (digit >= 48 && digit <= 57) {
         density = density * 10 + digit - 48;
-        digit = bytes[++i];
+        digit = bytes[++i] ?? 0;
       }
       const start = i;
       // A few cells may hold -999 for no value, whatever their quality flag says.
@@ -80,7 +80,7 @@ export async function glotec(
       if (gap && ++gaps > cells / 20) throw Error("Invalid glotec");
       i = bytes.indexOf(113, i) + 14; // q of quality_flag
       if (bytes[i] === 32) i++;
-      const flag = bytes[i] - 48;
+      const flag = (bytes[i] ?? 0) - 48;
       // An exponent or a missing value leaves the density out of range.
       if (
         !(
@@ -117,10 +117,14 @@ export async function glotec(
       const b = south + col;
       const c = north + west;
       const d = north + col;
-      const sum = plasma[a] + plasma[b] + plasma[c] + plasma[d];
-      const known = +(plasma[a] > 0) + +(plasma[b] > 0) + +(plasma[c] > 0) + +(plasma[d] > 0);
+      const pa = plasma[a] ?? 0;
+      const pb = plasma[b] ?? 0;
+      const pc = plasma[c] ?? 0;
+      const pd = plasma[d] ?? 0;
+      const sum = pa + pb + pc + pd;
+      const known = +(pa > 0) + +(pb > 0) + +(pc > 0) + +(pd > 0);
       fo.push(known && Math.round((sum * 100) / known));
-      cover.push(quality[a] + quality[b] + quality[c] + quality[d]);
+      cover.push((quality[a] ?? 0) + (quality[b] ?? 0) + (quality[c] ?? 0) + (quality[d] ?? 0));
     }
   }
   return { time, fo, cover };

@@ -1,3 +1,4 @@
+import { at } from "../shared/at.ts";
 import { el } from "../shared/dom.ts";
 import { date } from "../shared/time.ts";
 import type { Bar } from "./bars.ts";
@@ -32,11 +33,11 @@ export function draw(
   const last = known.filter(({ ahead }) => !ahead).at(-1);
   box.setAttribute(
     "aria-label",
-    `${name} from ${date(bars[0].from)} to ${date(bars[bars.length - 1].from)}. Last measured: ${last?.title ?? "none"}.`,
+    `${name} from ${date(at(bars, 0).from)} to ${date(at(bars, bars.length - 1).from)}. Last measured: ${last?.title ?? "none"}.`,
   );
-  const labels = [bars[0].from, bars[bars.length - 1].from].map((at) => {
+  const labels = [at(bars, 0), at(bars, bars.length - 1)].map(({ from }) => {
     const label = document.createElement("span");
-    label.textContent = date(at);
+    label.textContent = date(from);
     return label;
   });
   el(`${id}Dates`).replaceChildren(...labels);

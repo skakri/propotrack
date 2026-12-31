@@ -1,6 +1,6 @@
 import { collectDue } from "./collect.ts";
 import { heard } from "./heard.ts";
-import { archive, type Feed, minute, periods } from "./periods.ts";
+import { archive, isFeed, minute, periods } from "./periods.ts";
 
 interface Env {
   WEATHER: KVNamespace;
@@ -60,7 +60,8 @@ export default {
     if (request.method !== "GET" || !match || url.search)
       return new Response(null, { status: 404 });
     const [, live, archived, day, stamp] = match;
-    const name = (live ?? archived ?? day) as Feed;
+    const name = live ?? archived ?? day;
+    if (!isFeed(name)) return new Response(null, { status: 404 });
     const step = periods[name] * minute;
     const slot = Number(stamp);
     const age = Date.now() - slot;

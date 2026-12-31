@@ -18,7 +18,7 @@ export function viewport(
 }
 
 export const detailSize = 420;
-export function dimensions(view: Viewport) {
+export function dimensions(view: Viewport): readonly [width: number, height: number] {
   // Keep the sample budget bounded even at maximum zoom.
   const scale = detailSize / Math.max(view.width, view.height);
   return [Math.round(view.width * scale) || 1, Math.round(view.height * scale) || 1];

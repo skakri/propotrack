@@ -1,9 +1,10 @@
+import { at } from "../shared/at.ts";
 import { nearest } from "../shared/bands.ts";
 
 // The NCDXF/IARU International Beacon Project, in the order of transmission.
 // Order and places from https://en.wikipedia.org/wiki/International_Beacon_Project, December 2026.
 // YV5B is listed there as FJ69CC. FK60ND is a reported correction, closer to Caracas.
-export const beacons = [
+const order: readonly (readonly [call: string, grid: string])[] = [
   ["4U1UN", "FN30AS"],
   ["VE8AT", "CP38GH"],
   ["W6WX", "CM97BD"],
@@ -22,7 +23,8 @@ export const beacons = [
   ["LU4AA", "GF05TJ"],
   ["OA4B", "FH17MW"],
   ["YV5B", "FK60ND"],
-].map(([call, grid]) => ({ call, grid }));
+];
+export const beacons = order.map(([call, grid]) => ({ call, grid }));
 
 const frequencies = new Map([
   [20, 14.1],
@@ -40,5 +42,5 @@ export function scheduled(time: number, tuned: number) {
   if (!mhz) return;
   const step = [...frequencies.keys()].indexOf(band);
   const turn = (((Math.floor(time / 10000) - step) % 18) + 18) % 18;
-  return { ...beacons[turn], mhz };
+  return { ...at(beacons, turn), mhz };
 }

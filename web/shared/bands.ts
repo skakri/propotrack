@@ -1,4 +1,5 @@
-export const bands = [
+export type Band = readonly [metres: number, mhz: number];
+export const bands: readonly Band[] = [
   [160, 1.84],
   [80, 3.573],
   [60, 5.357],
@@ -13,7 +14,7 @@ export const bands = [
 
 // The closest band by ratio, so tuning always highlights one, also between bands.
 export function nearest(mhz: number) {
-  const distance = ([, f]: number[]) => Math.abs(Math.log(f / mhz));
+  const distance = ([, f]: Band) => Math.abs(Math.log(f / mhz));
   return bands.reduce((best, band) => (distance(band) < distance(best) ? band : best));
 }
 

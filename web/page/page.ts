@@ -52,7 +52,7 @@ if (brand && mark && picture) {
 }
 const colors = legend.map(({ at, color }) => `${color} ${at * 100}%`);
 el("scale").style.background = `linear-gradient(90deg, ${colors})`;
-el("about").onclick = () => el<HTMLDialogElement>("details").showModal();
+el("about").onclick = () => el("details", HTMLDialogElement).showModal();
 for (const button of document.querySelectorAll<HTMLButtonElement>(".close"))
   button.onclick = () => button.closest("dialog")?.close();
 

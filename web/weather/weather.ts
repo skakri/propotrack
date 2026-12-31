@@ -78,7 +78,7 @@ async function read<T>(
   signal: AbortSignal,
   deadline = Date.now() + patience,
 ) {
-  const [name, slot] = key.split("/");
+  const [name = "", slot] = key.split("/");
   const id = place(name, slot);
   const kept = await stored(() => get<Snapshot>(id));
   // Verify the slot before using an entry. It may be left over from an earlier day.
@@ -124,12 +124,12 @@ async function pastDay(name: Feed, slot: number, signal: AbortSignal): Promise<K
     const known: Known = new Map();
     for (const part of text.split("\x1e")) {
       const end = part.indexOf("\n");
-      const [key, time] = part.slice(0, end).split(" ");
+      const [key = "", time] = part.slice(0, end).split(" ");
       known.set(key, Number(time) ? { body: part.slice(end + 1), time: Number(time) } : undefined);
     }
     // Selecting a chart cell then needs no further requests.
     const entries = [...known].flatMap(([key, item]): [string, Snapshot][] => {
-      const [name, wanted] = key.split("/");
+      const [name = "", wanted] = key.split("/");
       return item?.time === Number(wanted) ? [[place(name, wanted), item]] : [];
     });
     void stored(() => setMany(entries));

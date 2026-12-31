@@ -1,3 +1,4 @@
+import { at } from "../shared/at.ts";
 import { bands, nearest } from "../shared/bands.ts";
 import { rim } from "../shared/geo.ts";
 
@@ -5,11 +6,11 @@ import { rim } from "../shared/geo.ts";
 // once in ten minutes. Fitted to 590,000 heard and unheard pairs from 22 November to
 // 21 December 2026 and checked on receivers left out of the fit. See "Chance of being heard" in docs/model.md.
 export type Station = {
-  watts?: number;
-  mode?: string;
-  type?: string;
-  height?: number;
-  length?: number;
+  watts?: number | undefined;
+  mode?: Mode | undefined;
+  type?: Antenna | undefined;
+  height?: number | undefined;
+  length?: number | undefined;
 };
 export type Path = {
   km: number;
@@ -20,10 +21,23 @@ export type Path = {
   storm?: number;
 };
 
-// From Engine.inspect(), which gives the path with flares and then without them.
+// The numbers of Engine.inspect() by name. `calm` is the path without flares.
+export function inspection(info: ArrayLike<number>) {
+  const value = (i: number) => at(info, i);
+  return {
+    lat: value(0),
+    lon: value(1),
+    support: value(2),
+    muf: value(3),
+    loss: value(4),
+    hops: value(5),
+    calm: { muf: value(6), loss: value(7), hops: value(8) },
+    storm: value(9),
+  };
+}
 export function toPath(km: number, info: ArrayLike<number>): Path {
-  const [, , , , lost, , muf, loss, hops, storm] = Array.from(info);
-  return { km, muf, loss, hops, flare: Math.max(0, lost - loss), storm };
+  const { loss, calm, storm } = inspection(info);
+  return { km, ...calm, flare: Math.max(0, loss - calm.loss), storm };
 }
 // Share of the colour scale, which ends where the check stops supporting higher estimates.
 export const scale = (p: number) => Math.min(1, p / 0.6);
@@ -35,7 +49,13 @@ const polar = 0.4;
 const spread = 19.57;
 // Weakest signal each mode needs, as SNR in 2,500 Hz. Only WSPR was checked. SSB follows
 // https://pa3fwm.nl/technotes/tn09b.html. Published CW figures run from -18 to -11.
-export const modes: Record<string, number> = { FT8: -21, FT4: -17.5, CW: -15, SSB: 10, WSPR: -29 };
+const modes = { FT8: -21, FT4: -17.5, CW: -15, SSB: 10, WSPR: -29 };
+export type Mode = keyof typeof modes;
+export const isMode = (name: string): name is Mode => Object.hasOwn(modes, name);
+const antennas = ["wire", "dipole", "vertical", "beam"] as const;
+export type Antenna = (typeof antennas)[number];
+export const isAntenna = (name: string): name is Antenna =>
+  antennas.some((antenna) => antenna === name);
 
 // SNR in dB at 0 dBm by band and distance, then its change with absorption (per 10 dB, linear and
 // square) and with frequency over MUF (160 to 60 m, 40 and 30 m, 20 m and up).
@@ -56,7 +76,7 @@ const distance = [
   [-49.8, -60.9, -58.1, -69.0, -67.2, -55.5, -69.6, -76.2, -66.4, -83.7, -80.8, -84.8, -79.9, -83.4],
 ];
 // biome-ignore format: one pair per band
-const absorption = [
+const absorption: readonly (readonly [linear: number, square: number])[] = [
   [-10.76, 0.63], [-17.20, 1.75], [-12.34, 0.97], [-16.48, 1.49], [-10.45, 0.87],
   [-6.39, 0.55], [-1.08, -0.61], [1.47, -1.51], [8.68, -3.39], [7.00, -2.02],
 ];
@@ -70,9 +90,10 @@ const reach = [
 // Straight lines between the points, flat beyond both ends.
 function interpolate(xs: number[], ys: number[], x: number) {
   const i = xs.findIndex((limit) => x < limit);
-  if (i === 0) return ys[0];
-  if (i < 0) return ys[ys.length - 1];
-  return ys[i - 1] + ((x - xs[i - 1]) / (xs[i] - xs[i - 1])) * (ys[i] - ys[i - 1]);
+  if (i <= 0) return at(ys, i ? ys.length - 1 : 0);
+  const [from, to] = [at(xs, i - 1), at(xs, i)];
+  const [low, high] = [at(ys, i - 1), at(ys, i)];
+  return low + ((x - from) / (to - from)) * (high - low);
 }
 
 // Zelen and Severo's approximation, good to 1e-7.
@@ -121,17 +142,18 @@ export function antenna(
   return Math.max(-20, Math.min(12, gain));
 }
 
-const usable = ({ watts, mode = "FT8" }: Station) => watts && watts > 0 && mode in modes;
+const usable = ({ watts }: Station) => watts && watts > 0;
+const row = (mhz: number) => bands.indexOf(nearest(mhz));
 
 // The parts of the margin over the weakest usable signal, in dB.
 const start = (station: Station, mhz: number, km: number, hops: number) =>
   10 * Math.log10((station.watts ?? 0) * 1000) +
-  interpolate(kilometres, distance[bands.indexOf(nearest(mhz))], km) +
+  interpolate(kilometres, at(distance, row(mhz)), km) +
   antenna(station, mhz, km, hops) -
   modes[station.mode ?? "FT8"];
 function over(mhz: number, ratio: number) {
-  const band = bands.indexOf(nearest(mhz));
-  return interpolate(ratios, reach[band < 3 ? 0 : band < 5 ? 1 : 2], ratio);
+  const band = row(mhz);
+  return interpolate(ratios, at(reach, band < 3 ? 0 : band < 5 ? 1 : 2), ratio);
 }
 
 export function chance(
@@ -141,7 +163,7 @@ export function chance(
 ): number | undefined {
   // The data hold no paths below 200 km.
   if (!usable(station) || km < 200 || hops < 1) return;
-  const [linear, square] = absorption[bands.indexOf(nearest(mhz))];
+  const [linear, square] = at(absorption, row(mhz));
   const tens = Math.min(loss, 80) / 10;
   const margin =
     start(station, mhz, km, hops) +
@@ -170,7 +192,7 @@ export function chanceTable(station: Station, mhz: number): ChanceTable | undefi
       : over(mhz, x * limit.ratio);
     return margin / spread;
   });
-  const [linear, square] = absorption[bands.indexOf(nearest(mhz))];
+  const [linear, square] = at(absorption, row(mhz));
   return { table, loss: [linear / 10 / spread, square / 100 / spread, 1 / spread] };
 }
 
@@ -186,15 +208,20 @@ export function colour(
 ) {
   const height = pixels.length / 4 / width;
   function read(row: number, x: number) {
-    const at = Math.min(1, x) * (columns - 1);
-    const i = Math.min(columns - 2, Math.floor(at));
-    const a = table[row * columns + i];
-    return a + (table[row * columns + i + 1] - a) * (at - i);
+    const spot = Math.min(1, x) * (columns - 1);
+    const i = Math.min(columns - 2, Math.floor(spot));
+    const a = at(table, row * columns + i);
+    return a + (at(table, row * columns + i + 1) - a) * (spot - i);
   }
   for (let i = 0; i < pixels.length; i += 4) {
-    const [muf, loss, hops, added, storm] = paths.subarray((i / 4) * 5, (i / 4) * 5 + 5);
+    const path = (i / 4) * 5;
+    const hops = at(paths, path + 2);
     // Outside the map.
     if (!hops) continue;
+    const muf = at(paths, path);
+    const loss = at(paths, path + 1);
+    const added = at(paths, path + 3);
+    const storm = at(paths, path + 4);
     const x = view.left + (((i / 4) % width) + 0.5) * (view.width / width);
     const y = view.top + (Math.floor(i / 4 / width) + 0.5) * (view.height / height);
     const far = Math.max(200.01 / limit.km, Math.min(0.999, Math.sqrt(x * x + y * y)));

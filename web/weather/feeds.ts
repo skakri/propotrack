@@ -40,7 +40,7 @@ function status(text: string) {
   if (flare) return "Flare absorption";
   if (proton) return "Proton absorption";
   const late = /NO NEW X-RAY FLUX FOR (\d+) (\w+)/i.exec(text);
-  if (late && (Number(late[1]) > 15 || !/^MIN/i.test(late[2]))) return "X-ray data late";
+  if (late && (Number(late[1]) > 15 || !/^MIN/i.test(late[2] ?? ""))) return "X-ray data late";
   // From C2 or twice the usual level. The map counts it, but it is no event.
   if (/X-RAY Message :\s*Elevated/i.test(text)) return "X-rays above normal";
 }
@@ -96,7 +96,9 @@ export function held({ grid, valid, status }: Drap, time: number): Drap | undefi
 }
 
 export function oval(text: string, time: number) {
-  const data = JSON.parse(text);
+  const data: Record<"Observation Time" | "Forecast Time", string> & {
+    coordinates: [lon: number, lat: number, value: number][];
+  } = JSON.parse(text);
   const observed = Date.parse(data["Observation Time"]);
   const valid = Date.parse(data["Forecast Time"]);
   if (!(observed <= time && time <= valid + 15 * minute && time <= observed + 90 * minute)) return;
@@ -108,7 +110,7 @@ export function oval(text: string, time: number) {
     if (Math.abs(lat) > 10) grid[lon * 181 + lat + 90] = Math.min(100, Math.max(0, value));
   }
   // The row at 89° south is sound, so it stands in for the pole.
-  for (let i = 0; i < grid.length; i += 181) grid[i] = grid[i + 1];
+  for (let i = 0; i < grid.length; i += 181) grid[i] = grid[i + 1] ?? 0;
   return { grid, valid };
 }
 
@@ -166,20 +168,23 @@ function f2Regions(rows?: { lat: number; lon: number; fo: number; m?: number }[]
 
 export type Ionosphere = NonNullable<ReturnType<typeof ionosphere>>;
 
+type Snapshot = EsSnapshot & {
+  flux?: Flux;
+  f2?: Parameters<typeof peak>[0];
+  regions?: Parameters<typeof f2Regions>[0];
+};
 // The collector omits any field whose source failed.
 export function ionosphere(text: string, time: number) {
-  const snapshot = JSON.parse(text);
+  const snapshot: Snapshot = JSON.parse(text);
   const age = time - snapshot.time;
   if (!(age >= 0 && age <= 40 * minute)) return;
   const flux: Flux | undefined =
     Array.isArray(snapshot.flux) &&
-    snapshot.flux.every(
-      ([at, sfi]: Flux[number]) => Number.isFinite(at) && Number.isFinite(sfi) && sfi >= 40,
-    )
+    snapshot.flux.every(([at, sfi]) => Number.isFinite(at) && Number.isFinite(sfi) && sfi >= 40)
       ? snapshot.flux
       : undefined;
   return {
-    time: snapshot.time as number,
+    time: snapshot.time,
     flux,
     f2: peak(snapshot.f2),
     regions: f2Regions(snapshot.regions),
@@ -196,7 +201,12 @@ export function effectiveFlux(flux: Flux | undefined, time: number) {
 
 // What shapes the F2 layer on the map. After 12 hours the measured corrections have faded to
 // about a tenth (see fade() in model.ts) and no longer deserve a mention.
-type Basis = { flux?: number; effective: boolean; f2?: number; observed?: number };
+type Basis = {
+  flux?: number | undefined;
+  effective: boolean;
+  f2?: number | undefined;
+  observed?: number | undefined;
+};
 export function basis({ flux, effective, f2, observed }: Basis, time: number) {
   const recent = (stamp?: number) => stamp !== undefined && time - stamp <= 12 * 60 * minute;
   const measured = [

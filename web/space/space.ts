@@ -1,4 +1,5 @@
 import type { Frame } from "../engine/messages.ts";
+import { at } from "../shared/at.ts";
 import { el, input, text } from "../shared/dom.ts";
 import { date, day, hour, isPast, minute, stamp, utc } from "../shared/time.ts";
 import { type KpRow, kpAt } from "../weather/kp.ts";
@@ -10,7 +11,7 @@ import { aIndex, condition, isForecast, measured, peak, storms } from "./storms.
 import { draw } from "./strip.ts";
 import { summary } from "./summary.ts";
 
-type Space = { kp?: KpRow[]; flux?: Flux };
+type Space = { kp?: KpRow[] | undefined; flux?: Flux | undefined };
 const span = (ms: number) => {
   const hours = Math.round(ms / hour);
   return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d ${hours % 24} h`;
@@ -45,7 +46,7 @@ function showSpace({ kp = [], flux }: Space, time: number, absorption?: string) 
   const rows = measured(kp, known);
   const last = rows.at(-1);
   const hours = (row: KpRow) =>
-    [row.from, row.to].map((at) => new Date(at).toISOString().slice(11, 13)).join("–");
+    [row.from, row.to].map((time) => new Date(time).toISOString().slice(11, 13)).join("–");
   text(
     "kpLast",
     last ? `${last.kp.toFixed(2)} on ${date(last.from)}, ${hours(last)} UTC` : "No data",
@@ -59,7 +60,7 @@ function showSpace({ kp = [], flux }: Space, time: number, absorption?: string) 
     storm
       ? `G${storm.level} for ${span(storm.to - storm.from)}, until ${stamp(storm.to)}, ${span(time - storm.to)} before`
       : rows.length
-        ? `None measured since ${date(rows[0].from)}`
+        ? `None measured since ${date(at(rows, 0).from)}`
         : "No data",
   );
   const coming = past ? [] : kp.filter((row) => isForecast(row) && row.to > now);

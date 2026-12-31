@@ -7,7 +7,7 @@ import { describe, type Shown } from "./shown.ts";
 // The window that shares the map as a link or a picture. The function it returns draws the picture
 // again, for when the map has changed.
 export function share(current: () => Shown, snapshot: PropagationMap["snapshot"]) {
-  const sharing = el<HTMLDialogElement>("sharing");
+  const sharing = el("sharing", HTMLDialogElement);
   const parts = [
     { button: el("asLink"), part: el("linkPart") },
     { button: el("asImage"), part: el("imagePart") },

@@ -1,4 +1,5 @@
 import { get, set, setMany } from "idb-keyval";
+import { type Feed, periods } from "../worker/periods.ts";
 import {
   absorption,
   effectiveFlux,
@@ -18,17 +19,41 @@ import { fluxOutlook, kpRows } from "./space.ts";
 type Snapshot = { body: string; time: number; fetched?: number };
 // Slightly shorter than the live refresh interval, so that a refresh always asks again.
 const reuse = 4 * minute;
-// The server collects the daily flux every three hours and the solar cycle forecast once a day.
-const daily = ["flux", "solar"];
-const dailyReuse = 60 * minute;
 // A map without the newest data beats no map. Looking back shares one allowance.
 const patience = 3000;
 // How long the server takes to collect a new slot and spread it (see "scheduled" in worker/index.ts).
 const settling = 3 * minute;
+const slotOf = (time: number, name: Feed) => {
+  const step = periods[name] * minute;
+  return Math.floor(time / step) * step;
+};
+// Flux and the solar cycle are collected so rarely that a copy lasts until the next one is due.
+const lasts = (name: string, time: number) =>
+  (name === "flux" || name === "solar") &&
+  Date.now() < slotOf(time, name) + periods[name] * minute + settling;
 // Bounded ring in IndexedDB, one entry per slot of the last 30 hours. Aurora is on by default and
 // takes 0.9 MB, so only the last one stays. The HTTP cache covers a short look back.
 const place = (name: string, slot?: string) =>
   slot && name !== "aurora" ? name + (Number(slot) % (30 * 60 * minute)) : name;
+
+// Keep the timeout and cancellation working on browsers without AbortSignal.any.
+async function within<T>(
+  ms: number,
+  signal: AbortSignal,
+  work: (signal: AbortSignal) => Promise<T>,
+) {
+  signal.throwIfAborted();
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(cancel, ms);
+  try {
+    return await work(controller.signal);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", cancel);
+  }
+}
 
 async function read<T>(
   key: string,
@@ -55,40 +80,25 @@ async function read<T>(
   if (
     local &&
     stored &&
-    (slot || Date.now() - (stored.fetched ?? 0) < (daily.includes(name) ? dailyReuse : reuse))
+    (slot || lasts(name, stored.time) || Date.now() - (stored.fetched ?? 0) < reuse)
   )
     return local;
   if (Date.now() >= deadline) return local;
-  // Keep the timeout and cancellation working on browsers without AbortSignal.any.
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  signal.throwIfAborted();
-  signal.addEventListener("abort", cancel, { once: true });
-  const timer = setTimeout(cancel, deadline - Date.now());
   try {
-    const response = await fetch(`/api/${key}`, {
+    const item = await within(deadline - Date.now(), signal, async (signal) => {
       // Bypass previously cached live responses, including older four-hour entries.
-      cache: slot ? "default" : "no-store",
-      signal: controller.signal,
+      const response = await fetch(`/api/${key}`, { cache: slot ? "default" : "no-store", signal });
+      if (!response.ok) return;
+      const time = Number(response.headers.get("X-Collected"));
+      return { body: await response.text(), time, fetched: Date.now() };
     });
-    if (response.ok) {
-      const item = {
-        body: await response.text(),
-        time: Number(response.headers.get("X-Collected")),
-        fetched: Date.now(),
-      };
-
-      const result = decode(item);
-      if (result !== undefined) {
-        void (async () => set(id, item))().catch(() => {});
-        return result;
-      }
+    const result = decode(item);
+    if (result !== undefined) {
+      void (async () => set(id, item))().catch(() => {});
+      return result;
     }
   } catch {
     signal.throwIfAborted();
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", cancel);
   }
   return local;
 }
@@ -97,20 +107,15 @@ async function read<T>(
 type Known = Map<string, Snapshot | undefined>;
 
 // One archive for the chart's whole past day (see pastDay in worker/index.ts).
-async function pastDay(
-  name: string,
-  slot: number,
-  signal: AbortSignal,
-): Promise<Known | undefined> {
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  signal.addEventListener("abort", cancel, { once: true });
-  const timer = setTimeout(cancel, 15000);
+async function pastDay(name: Feed, slot: number, signal: AbortSignal): Promise<Known | undefined> {
   try {
-    const response = await fetch(`/api/${name}-day/${slot}`, { signal: controller.signal });
-    if (!response.ok) return;
+    const text = await within(15000, signal, async (signal) => {
+      const response = await fetch(`/api/${name}-day/${slot}`, { signal });
+      return response.ok ? response.text() : undefined;
+    });
+    if (text === undefined) return;
     const known: Known = new Map();
-    for (const part of (await response.text()).split("\x1e")) {
+    for (const part of text.split("\x1e")) {
       const end = part.indexOf("\n");
       const [key, time] = part.slice(0, end).split(" ");
       known.set(key, Number(time) ? { body: part.slice(end + 1), time: Number(time) } : undefined);
@@ -124,15 +129,11 @@ async function pastDay(
     return known;
   } catch {
     return;
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", cancel);
   }
 }
 
 async function grid<T>(
-  name: string,
-  period: number,
+  name: Feed,
   time: number,
   parse: (s: string, t: number) => T,
   signal: AbortSignal,
@@ -146,8 +147,8 @@ async function grid<T>(
     if (latest) return latest;
     // A cold edge may have a missing or stale latest key. Try the archive.
   }
-  const step = period * minute;
-  const slot = Math.floor(Math.min(now - settling, time) / step) * step;
+  const step = periods[name] * minute;
+  const slot = slotOf(Math.min(now - settling, time), name);
   if (known?.has(`${name}/${slot}`)) {
     const item = known.get(`${name}/${slot}`);
     if (!item) return;
@@ -167,7 +168,7 @@ async function grid<T>(
 // connection the last one received stands in. The model fades its corrections with age.
 async function newest(now: number, signal: AbortSignal): Promise<Ionosphere | undefined> {
   const deadline = Date.now() + patience;
-  const found = await grid("ion", 10, now, ionosphere, signal);
+  const found = await grid("ion", now, ionosphere, signal);
   if (found) {
     void (async () => set("ionosphere", found))().catch(() => {});
     return found;
@@ -176,7 +177,7 @@ async function newest(now: number, signal: AbortSignal): Promise<Ionosphere | un
   const last = kept && kept.time <= now ? { ...kept, es: undefined } : undefined;
   if (navigator.onLine === false) return last;
   // The collector may have stopped. The server keeps its snapshots for 30 hours.
-  const slot = Math.floor((now - settling) / (10 * minute)) * 10 * minute;
+  const slot = slotOf(now - settling, "ion");
   for (const hours of [1, 3, 6, 12, 24]) {
     const time = slot - hours * 60 * minute;
     if (last && last.time >= time) break;
@@ -190,7 +191,7 @@ async function newest(now: number, signal: AbortSignal): Promise<Ionosphere | un
 function ahead(now: number, signal: AbortSignal) {
   let latest: ReturnType<typeof grid<ReturnType<typeof absorption>>> | undefined;
   return async (time: number) => {
-    latest ??= grid("drap", 5, now, absorption, signal);
+    latest ??= grid("drap", now, absorption, signal);
     const found = await latest;
     return found && held(found, time);
   };
@@ -212,10 +213,10 @@ export async function weather(
   const [predicted, kp, drap, forecast, latest, ion] = await Promise.all([
     read("solar", time, solar, signal),
     read("kp", time, planetary, signal),
-    time <= now ? grid("drap", 5, time, absorption, signal) : ahead(now, signal)(time),
-    aurora ? grid("aurora", 10, time, oval, signal) : undefined,
+    time <= now ? grid("drap", time, absorption, signal) : ahead(now, signal)(time),
+    aurora ? grid("aurora", time, oval, signal) : undefined,
     last,
-    isLive(time, now) ? last : grid("ion", 10, time, ionosphere, signal),
+    isLive(time, now) ? last : grid("ion", time, ionosphere, signal),
   ]);
   const effective = effectiveFlux(latest?.flux, time);
   return {
@@ -248,10 +249,10 @@ export const cycle = (signal: AbortSignal) => read("solar", Date.now(), solarSer
 export async function series(centre: number, signal: AbortSignal) {
   const now = Date.now();
   // A chart centred on the past needs other slots and asks for them one by one.
-  const day = (name: string, step: number) =>
-    isLive(centre, now) ? pastDay(name, Math.floor(centre / step) * step, signal) : undefined;
-  const drapDay = day("drap", 5 * minute);
-  const ionDay = day("ion", 10 * minute);
+  const day = (name: Feed) =>
+    isLive(centre, now) ? pastDay(name, slotOf(centre, name), signal) : undefined;
+  const drapDay = day("drap");
+  const ionDay = day("ion");
   const proton = ahead(now, signal);
   const [flux, kp, latest] = await Promise.all([
     read("solar", centre, solarSeries, signal),
@@ -261,8 +262,8 @@ export async function series(centre: number, signal: AbortSignal) {
   return async (time: number) => {
     const live = isLive(time, now);
     const [drap, ion] = await Promise.all([
-      time <= now ? grid("drap", 5, time, absorption, signal, await drapDay) : proton(time),
-      live ? latest : grid("ion", 10, time, ionosphere, signal, await ionDay),
+      time <= now ? grid("drap", time, absorption, signal, await drapDay) : proton(time),
+      live ? latest : grid("ion", time, ionosphere, signal, await ionDay),
     ]);
     const effective = effectiveFlux(latest?.flux, time);
     return {

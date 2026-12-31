@@ -12,6 +12,7 @@ import {
   type Warning,
   warnings,
 } from "./kp.ts";
+import { type Feed, periods } from "./periods.ts";
 
 interface Env {
   WEATHER: KVNamespace;
@@ -23,38 +24,36 @@ const patience = 20000;
 // Receiving and parsing GloTEC takes most of the CPU limit. A separate invocation gives the
 // ionosphere snapshot its own limit and protects the other feeds.
 const ionCron = "1-56/5 * * * *";
-const feeds = [
-  { name: "ion", period: 10 },
+const feeds: { name: Feed; path?: string; marker?: string; min?: number }[] = [
+  { name: "ion" },
   {
     name: "drap",
     path: "text/drap_global_frequencies.txt",
-    period: 5,
     marker: "Valid At :",
     min: 40000,
   },
   {
     name: "aurora",
     path: "json/ovation_aurora_latest.json",
-    period: 10,
     marker: '"Forecast Time"',
     min: 800000,
   },
   {
     name: "kp",
     path: "products/noaa-planetary-k-index-forecast.json",
-    period: 15,
     marker: '"predicted"',
     min: 500,
   },
   {
     name: "solar",
     path: "json/solar-cycle/predicted-solar-cycle.json",
-    period: 1440,
     marker: '"predicted_f10.7"',
     min: 500,
   },
-  { name: "flux", period: 180 },
+  { name: "flux" },
 ];
+// These have no latest copy, just an entry for each slot.
+const slotted = (name: string) => name === "ion" || name === "aurora";
 
 async function kc2g<T>(name: string) {
   const response = await fetch(`https://prop.kc2g.com/api/${name}.json`, {
@@ -250,14 +249,15 @@ export default {
     // pending work once this handler rejects.
     const results = await Promise.allSettled(
       due.map(async (feed) => {
-        const time = (slot - (slot % feed.period)) * minute;
-        if (slot % feed.period !== 0) {
-          const key = feed.period === 10 ? `${feed.name}/${time}` : feed.name;
+        const late = slot % periods[feed.name];
+        const time = (slot - late) * minute;
+        if (late) {
+          const key = slotted(feed.name) ? `${feed.name}/${time}` : feed.name;
           const existing = await env.WEATHER.getWithMetadata<{ time: number }>(key, "stream");
           await existing.value?.cancel();
           if (existing.metadata && existing.metadata.time >= time) return;
         }
-        await collect(feed, feed.period === 10 ? time : slot * minute, env.WEATHER);
+        await collect(feed, slotted(feed.name) ? time : slot * minute, env.WEATHER);
       }),
     );
     report(results);
@@ -274,12 +274,13 @@ export default {
       return new Response(null, { status: 404 });
     const [, name, stamp] = match;
     const day = name.endsWith("-day");
-    const period = name === "aurora" || name.startsWith("ion") ? 10 : 5;
+    const feed = name.replace("-day", "") as Feed;
+    const step = periods[feed] * minute;
     if (
-      ((period === 10 || day) && !stamp) ||
+      ((slotted(name) || day) && !stamp) ||
       (stamp &&
         ((!day && !["drap", "aurora", "ion"].includes(name)) ||
-          Number(stamp) % (period * minute) !== 0 ||
+          Number(stamp) % step !== 0 ||
           Number(stamp) > Date.now() ||
           Number(stamp) < Date.now() - (day ? 3600 : retention) * 1000))
     )
@@ -287,7 +288,7 @@ export default {
     const cached = await caches.default.match(request);
     if (cached) return forBrowser(cached, Boolean(stamp));
     if (day) {
-      const body = await pastDay(name.slice(0, -4), Number(stamp), period * minute, env.WEATHER);
+      const body = await pastDay(feed, Number(stamp), step, env.WEATHER);
       const headers = { "Content-Type": "text/plain", "Cache-Control": "public, max-age=1800" };
       ctx.waitUntil(caches.default.put(request, new Response(body, { headers })));
       return new Response(body, { headers });

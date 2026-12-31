@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { minute } from "../web/feeds.ts";
-import { series, weather } from "../web/weather.ts";
+import { series, space, weather } from "../web/weather.ts";
 
 const hour = 60 * minute;
 const now = Date.UTC(2026, 11, 21, 12, 7);
@@ -146,7 +146,7 @@ test("older snapshots stand in while the server has no new ones", async (t) => {
   assert.equal(found.es, undefined);
 });
 
-test("an open page asks for the solar cycle forecast once an hour", async (t) => {
+test("an open page asks for flux and the solar cycle once the server has collected them again", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now });
   // As much of IndexedDB as idb-keyval uses.
   const stored = new Map<string, unknown>();
@@ -165,20 +165,29 @@ test("an open page asks for the solar cycle forecast once an hour", async (t) =>
     value: { open: () => answer({ transaction: () => ({ objectStore }) }) },
   });
   t.after(() => Reflect.deleteProperty(globalThis, "indexedDB"));
-  let asked = 0;
+  // The server collects flux every three hours and the solar cycle forecast at midnight.
+  const midnight = Date.UTC(2026, 11, 22);
+  const asked: [string, number][] = [];
+  const bodies: Record<string, unknown> = {
+    solar: [{ "time-tag": "2026-12", "predicted_f10.7": 118 }],
+    flux: { measured: [[now - 16 * hour, 111]] },
+  };
   t.mock.method(globalThis, "fetch", async (url: string) => {
-    if (url !== "/api/solar") return new Response(null, { status: 404 });
-    asked++;
-    return new Response(JSON.stringify([{ "time-tag": "2026-12", "predicted_f10.7": 118 }]), {
-      headers: { "X-Collected": String(now) },
+    const name = url.replace("/api/", "");
+    if (!bodies[name]) return new Response(null, { status: 404 });
+    const time = Date.now();
+    asked.push([name, time]);
+    const collected = floor(time, name === "flux" ? 180 : 1440);
+    return new Response(JSON.stringify(bodies[name]), {
+      headers: { "X-Collected": String(collected) },
     });
   });
-  for (let minutes = 0; minutes < 60; minutes += 5) {
-    t.mock.timers.setTime(now + minutes * minute);
-    await weather(now + minutes * minute, false, false, signal);
+  for (let time = now; time < midnight + 10 * minute; time += minute) {
+    t.mock.timers.setTime(time);
+    await weather(time, false, false, signal);
+    await space(signal);
   }
-  assert.equal(asked, 1);
-  t.mock.timers.setTime(now + hour);
-  await weather(now + hour, false, false, signal);
-  assert.equal(asked, 2);
+  const at = (wanted: string) => asked.flatMap(([name, time]) => (name === wanted ? [time] : []));
+  assert.deepEqual(at("solar"), [now, midnight + 3 * minute]);
+  assert.deepEqual(at("flux"), [now, ...[15, 18, 21, 24].map((h) => Date.UTC(2026, 11, 21, h, 3))]);
 });

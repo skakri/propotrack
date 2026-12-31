@@ -5,5 +5,5 @@
     "lib": ["ES2024"],
     "noUncheckedIndexedAccess": false
   },
-  "include": ["worker.test.ts", "f2.test.ts"]
+  "include": ["worker.test.ts", "f2.test.ts", "chart.test.ts", "server.ts"]
 }

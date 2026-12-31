@@ -1,4 +1,4 @@
-import { get, set, setMany } from "idb-keyval";
+import { get, getMany, set } from "idb-keyval";
 import { archive, type Feed, periods } from "../../worker/periods.ts";
 import { grace, minute } from "../shared/time.ts";
 import {
@@ -53,13 +53,35 @@ async function within<T>(
   }
 }
 
-// Some privacy modes throw on any use of IndexedDB. The map works without its copies.
+// Set while the database does not answer. Opening it can take forever, for example when another tab
+// holds on to it.
+let stuck = false;
+
+// Some privacy modes throw on any use of IndexedDB. The map works without its copies, so it does not
+// wait long for them. Without a connection there is nothing else.
 async function stored<T>(use: () => Promise<T>) {
-  try {
-    return await use();
-  } catch {
-    return;
-  }
+  if (stuck) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(
+      () => {
+        stuck = true;
+        resolve(undefined);
+      },
+      navigator.onLine === false ? patience : 1000,
+    );
+  });
+  const work = (async () => use())().catch(() => undefined);
+  void work.then(() => {
+    clearTimeout(timer);
+    stuck = false;
+  });
+  return Promise.race([work, late]);
+}
+
+// Nobody waits for a copy to be written.
+function keep(id: string, value: unknown) {
+  (async () => set(id, value))().catch(() => {});
 }
 
 function decode<T>(item: Snapshot | undefined, time: number, parse: (s: string, t: number) => T) {
@@ -101,7 +123,7 @@ async function read<T>(
     });
     const result = decode(fits(item), time, parse);
     if (result !== undefined) {
-      void stored(() => set(id, item));
+      keep(id, item);
       return result;
     }
   } catch {
@@ -110,33 +132,50 @@ async function read<T>(
   return local;
 }
 
-// Archived snapshots by the slot asked for. An undefined value is known to be missing.
-type Known = Map<string, Snapshot | undefined>;
+// The chart's past day by the slot asked for: the copies in this browser, and one archive for the
+// rest (see pastDay in worker/index.ts). An undefined value is known to be missing.
+type Day = {
+  slots: Set<number>;
+  local: Promise<Map<number, Snapshot>>;
+  remote: Promise<Map<number, Snapshot | undefined>>;
+};
+// For fewer missing hours than this, single requests cost less than the archive.
+const worthwhile = 8;
 
-// One archive for the chart's whole past day (see pastDay in worker/index.ts).
-async function pastDay(name: Feed, slot: number, signal: AbortSignal): Promise<Known | undefined> {
-  try {
+function pastDay(name: Feed, centre: number, now: number, signal: AbortSignal): Day {
+  const hour = 60 * minute;
+  const middle = slotOf(centre, name);
+  // The server only answers for the last hour. Its archive ends an hour before that slot.
+  const last = middle + Math.floor((now - middle) / hour) * hour;
+  const slots = Array.from({ length: 24 }, (_, i) => last - (i + 1) * hour).filter(
+    (slot) => Math.abs(slot - middle) <= 24 * hour,
+  );
+  const local = (async () => {
+    const ids = slots.map((slot) => place(name, String(slot)));
+    const found = slots.length ? await stored(() => getMany<Snapshot>(ids)) : undefined;
+    return new Map(
+      slots.flatMap((slot, i): [number, Snapshot][] => {
+        const item = found?.[i];
+        return item?.time === slot ? [[slot, item]] : [];
+      }),
+    );
+  })();
+  const remote = (async () => {
+    const known = new Map<number, Snapshot | undefined>();
+    if (slots.length - (await local).size < worthwhile) return known;
     const text = await within(15000, signal, async (signal) => {
-      const response = await fetch(`/api/${name}-day/${slot}`, { signal });
-      return response.ok ? response.text() : undefined;
-    });
-    if (text === undefined) return;
-    const known: Known = new Map();
-    for (const part of text.split("\x1e")) {
+      const response = await fetch(`/api/${name}-day/${last}`, { signal });
+      return response.ok ? response.text() : "";
+    }).catch(() => "");
+    for (const part of text ? text.split("\x1e") : []) {
       const end = part.indexOf("\n");
       const [key = "", time] = part.slice(0, end).split(" ");
-      known.set(key, Number(time) ? { body: part.slice(end + 1), time: Number(time) } : undefined);
+      const item = Number(time) ? { body: part.slice(end + 1), time: Number(time) } : undefined;
+      known.set(Number(key.split("/")[1]), item);
     }
-    // Selecting a chart cell then needs no further requests.
-    const entries = [...known].flatMap(([key, item]): [string, Snapshot][] => {
-      const [name = "", wanted] = key.split("/");
-      return item?.time === Number(wanted) ? [[place(name, wanted), item]] : [];
-    });
-    void stored(() => setMany(entries));
     return known;
-  } catch {
-    return;
-  }
+  })();
+  return { slots: new Set(slots), local, remote };
 }
 
 async function grid<T>(
@@ -144,10 +183,10 @@ async function grid<T>(
   time: number,
   parse: (s: string, t: number) => T,
   signal: AbortSignal,
-  known?: Known,
+  day?: Day,
 ) {
   const now = Date.now();
-  const deadline = now + patience;
+  let deadline = now + patience;
   if (time < now - archive * 60 * minute || time > now + 90 * minute) return;
   if (name === "drap" && time >= now - minute) {
     const latest = await read(name, time, parse, signal, deadline);
@@ -158,13 +197,22 @@ async function grid<T>(
   const slot = slotOf(Math.min(now - settling, time), name);
   const oldest = slot - 2 * step;
   let next = slot;
-  if (known?.has(`${name}/${slot}`)) {
-    const item = known.get(`${name}/${slot}`);
+  if (day?.slots.has(slot)) {
+    const kept = decode((await day.local).get(slot), time, parse);
+    if (kept) return kept;
+    const known = await day.remote;
+    deadline = Date.now() + patience;
+    const item = known.get(slot);
     const value = decode(item, time, parse);
-    // The server has already looked for the others.
-    if (value || !item) return value;
-    // It cannot tell that this one is damaged or stale.
-    next = item.time - step;
+    if (item && value) {
+      // Selecting this cell then needs no further requests. The snapshot may be from a slot before.
+      keep(place(name, String(item.time)), item);
+      return value;
+    }
+    // The server cannot tell that a snapshot is damaged or stale. It has already looked for missing
+    // ones, which leaves the copies in this browser.
+    if (item) next = item.time - step;
+    else if (known.has(slot)) deadline = 0;
   }
   for (; next >= oldest; next -= step) {
     const value = await read(`${name}/${next}`, time, parse, signal, deadline);
@@ -178,7 +226,7 @@ async function newest(now: number, signal: AbortSignal): Promise<Ionosphere | un
   const deadline = Date.now() + patience;
   const found = await grid("ion", now, ionosphere, signal);
   if (found) {
-    void stored(() => set("ionosphere", found));
+    keep("ionosphere", found);
     return found;
   }
   const kept = await stored(() => get<Ionosphere>("ionosphere"));
@@ -192,20 +240,16 @@ async function newest(now: number, signal: AbortSignal): Promise<Ionosphere | un
     const older = await read(`ion/${time}`, time, ionosphere, signal, deadline);
     if (!older) continue;
     const found = { ...older, es: undefined };
-    void stored(() => set("ionosphere", found));
+    keep("ionosphere", found);
     return found;
   }
   return last;
 }
 
-// Ahead of now only a proton event counts. All hours of the chart share one grid.
-function ahead(now: number, signal: AbortSignal) {
-  let latest: ReturnType<typeof grid<ReturnType<typeof absorption>>> | undefined;
-  return async (time: number) => {
-    latest ??= grid("drap", now, absorption, signal);
-    const found = await latest;
-    return found && held(found, time);
-  };
+// Ahead of now only a proton event counts.
+async function ahead(latest: Promise<ReturnType<typeof absorption>>, time: number) {
+  const found = await latest;
+  return found && held(found, time);
 }
 
 const isLive = (time: number, now: number) => time > now - grace;
@@ -216,13 +260,13 @@ async function snapshotAt(
   now: number,
   last: ReturnType<typeof newest>,
   signal: AbortSignal,
-  known?: Promise<Known | undefined>,
+  day?: Day,
 ) {
   if (isLive(time, now)) {
     const latest = await last;
     if (!latest || latest.time <= time) return latest;
   }
-  return grid("ion", time, ionosphere, signal, await known);
+  return grid("ion", time, ionosphere, signal, day);
 }
 
 // Its correction has faded to 2% by then.
@@ -235,7 +279,9 @@ export async function weather(time: number, aurora: boolean, signal: AbortSignal
   const [predicted, kp, drap, forecast, latest, ion] = await Promise.all([
     read("solar", time, solarSeries, signal),
     read("kp", time, kpRows, signal),
-    time <= now ? grid("drap", time, absorption, signal) : ahead(now, signal)(time),
+    time <= now
+      ? grid("drap", time, absorption, signal)
+      : ahead(grid("drap", now, absorption, signal), time),
     aurora ? grid("aurora", time, oval, signal) : undefined,
     last,
     snapshotAt(time, now, last, signal),
@@ -270,12 +316,21 @@ export const cycle = (signal: AbortSignal) => read("solar", Date.now(), solarSer
 // `centre`. The multi-day products are resolved once and each archive comes in one request.
 export async function series(centre: number, signal: AbortSignal) {
   const now = Date.now();
-  // A chart centred on the past needs other slots and asks for them one by one.
-  const day = (name: Feed) =>
-    isLive(centre, now) ? pastDay(name, slotOf(centre, name), signal) : undefined;
-  const drapDay = day("drap");
-  const ionDay = day("ion");
-  const proton = ahead(now, signal);
+  const drapDay = pastDay("drap", centre, now, signal);
+  const ionDay = pastDay("ion", centre, now, signal);
+  // All hours from now on share one grid.
+  let live: Promise<ReturnType<typeof absorption>> | undefined;
+  const latestDrap = () => {
+    live ??= grid("drap", now, absorption, signal);
+    return live;
+  };
+  const drapAt = async (time: number) => {
+    if (time > now) return ahead(latestDrap(), time);
+    const shared = time >= now - minute ? await latestDrap() : undefined;
+    return shared && shared.valid <= time
+      ? shared
+      : grid("drap", time, absorption, signal, drapDay);
+  };
   const last = newest(now, signal);
   const [flux, kp, latest] = await Promise.all([
     read("solar", centre, solarSeries, signal),
@@ -284,7 +339,7 @@ export async function series(centre: number, signal: AbortSignal) {
   ]);
   return async (time: number) => {
     const [drap, ion] = await Promise.all([
-      time <= now ? grid("drap", time, absorption, signal, await drapDay) : proton(time),
+      drapAt(time),
       snapshotAt(time, now, last, signal, ionDay),
     ]);
     const effective = effectiveFlux(latest?.flux, time);

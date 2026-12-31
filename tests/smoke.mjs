@@ -1,5 +1,6 @@
 // Opens the built map in a browser. The tests of each feature are in tests/browser.
 import assert from "node:assert/strict";
+import { availableParallelism } from "node:os";
 import { describe, test } from "node:test";
 import { forecastTests } from "./browser/forecast.mjs";
 import { layersTests } from "./browser/layers.mjs";
@@ -9,7 +10,7 @@ import { browser, errors, shown, url } from "./browser/setup.mjs";
 import { stationTests } from "./browser/station.mjs";
 import { visitTests } from "./browser/visit.mjs";
 
-describe("map", { concurrency: 4 }, () => {
+describe("map", { concurrency: Math.max(4, availableParallelism() / 4) }, () => {
   // The longest one first.
   visitTests();
   stationTests();

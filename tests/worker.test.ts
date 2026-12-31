@@ -1,83 +1,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { ionosphere, saved } from "../web/weather/feeds.ts";
 import worker from "../worker/index.ts";
+import { ask, fakeCaches, fakeKv } from "./server.ts";
 
 // Cloudflare runs the two schedules as separate invocations.
 const [main, ion] = JSON.parse(readFileSync("wrangler.jsonc", "utf8")).triggers.crons as string[];
 
-// As much of KV as the Worker uses, with the keys it asked for. Values are text or JSON.
-function fakeKv(values: Record<string, unknown> = {}) {
-  type Entry = { value: string; metadata: { time: number } | null };
-  const store = new Map<string, Entry>();
-  for (const [key, value] of Object.entries(values))
-    store.set(key, {
-      value: typeof value === "string" ? value : JSON.stringify(value),
-      metadata: null,
-    });
-  const puts: string[] = [];
-  const gets: string[] = [];
-  let checks = 0;
-  const WEATHER = {
-    async put(
-      key: string,
-      body: string | ArrayBuffer,
-      options: { metadata: { time: number }; expirationTtl?: number },
-    ) {
-      // Only the archive may expire.
-      assert.equal(options.expirationTtl, key.includes("/") ? 108000 : undefined);
-      puts.push(key);
-      store.set(key, { value: await new Response(body).text(), metadata: options.metadata });
-    },
-    async get(key: string, type: "json" | "arrayBuffer") {
-      gets.push(key);
-      const entry = store.get(key);
-      return entry ? new Response(entry.value)[type]() : null;
-    },
-    async getWithMetadata(key: string) {
-      checks++;
-      const entry = store.get(key);
-      return {
-        value: entry ? new Response(entry.value).body : null,
-        metadata: entry?.metadata ?? null,
-      };
-    },
-  };
-  const json = (key: string) => JSON.parse(store.get(key)?.value ?? "null");
-  return {
-    env: { WEATHER: WEATHER as unknown as KVNamespace },
-    puts,
-    gets,
-    json,
-    reads: () => gets.length + checks,
-  };
-}
-
-// The edge cache, by address. Node has none.
-function fakeCaches(t: TestContext) {
-  const store = new Map<string, Response>();
-  const cache = {
-    async match(request: Request) {
-      return store.get(request.url)?.clone();
-    },
-    async put(request: Request, response: Response) {
-      store.set(request.url, response);
-    },
-  };
-  Object.assign(globalThis, { caches: { default: cache } });
-  t.after(() => Reflect.deleteProperty(globalThis, "caches"));
-  return store;
-}
-
 type Env = { WEATHER: KVNamespace };
 const scheduled = async (cron: string, scheduledTime: number, env: Env) =>
   worker.scheduled({ cron, scheduledTime, noRetry() {} }, env);
-const ask = (path: string, env: Env, method = "GET") => {
-  const url = `https://example.test/api/${path}`;
-  const request = new Request<unknown, IncomingRequestCfProperties>(url, { method });
-  return worker.fetch(request, env, { waitUntil() {} } as unknown as ExecutionContext);
-};
 
 const days =
   ":Issued: 2026 Dec 19 2200 UTC\n:Prediction_dates:   2026 Dec 20   2026 Dec 21   2026 Dec 22\n:10cm_flux:\n  82  84  86\n";

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { minute } from "../web/shared/time.ts";
 import { series, space, weather } from "../web/weather/weather.ts";
+import { fakeDatabase } from "./database.ts";
 
 const hour = 60 * minute;
 const now = Date.UTC(2026, 11, 21, 12, 7);
@@ -209,27 +210,6 @@ test("older snapshots stand in while the server has no new ones", async (t) => {
   // Sporadic E is too short-lived for that.
   assert.equal(found.es, undefined);
 });
-
-// As much of IndexedDB as idb-keyval uses. It opens the database once, so all tests share it.
-const stored = new Map<string, unknown>();
-function fakeDatabase(t: TestContext) {
-  stored.clear();
-  const answer = (result?: unknown) => {
-    const request: Record<string, unknown> = { result };
-    queueMicrotask(() => ((request.onsuccess ?? request.oncomplete) as () => void)?.());
-    return request;
-  };
-  const objectStore = () => ({
-    transaction: answer(),
-    get: (key: string) => answer(stored.get(key)),
-    put: (value: unknown, key: string) => void stored.set(key, value),
-  });
-  Object.defineProperty(globalThis, "indexedDB", {
-    configurable: true,
-    value: { open: () => answer({ transaction: () => ({ objectStore }) }) },
-  });
-  t.after(() => Reflect.deleteProperty(globalThis, "indexedDB"));
-}
 
 test("an older snapshot found in the archive stays when the connection goes", async (t) => {
   const slots = [0, 10, 20].map((age) => `ion/${floor(now, 10) - age * minute}`);

@@ -5,6 +5,7 @@ import test from "node:test";
 
 // The files that other folders may import. Everything else in these folders is private.
 const entrances: Record<string, string[]> = {
+  forecast: ["forecast"],
   map: ["map"],
 };
 // What the page is built on. Each may use only the folders named.

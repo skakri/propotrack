@@ -42,6 +42,14 @@ export type Frame = {
   esMaxHop: number;
   mhz: number;
 };
+// Asks for the chart of a path: two days around `now`, or the year from `today`.
+export type Query = {
+  home: Point;
+  pick: number[];
+  now: number;
+  yearly: boolean;
+  today: number;
+};
 export type Prediction = {
   // Set in the chart of the year, from 1 for January.
   month?: number;

@@ -1,14 +1,12 @@
 import init from "../../pkg/propotrack.js";
 import { bands, hours } from "../shared/bands.ts";
 import { minute } from "../shared/time.ts";
-import type { Point } from "../shared/types.ts";
 import { cycle, series } from "../weather/weather.ts";
 import { toPath } from "./chance.ts";
-import type { Prediction } from "./messages.ts";
+import type { Prediction, Query } from "./messages.ts";
 import { model } from "./model.ts";
 
 const ready = init();
-type Query = { home: Point; pick: number[]; now: number; yearly: boolean; today: number };
 // Nobody knows the weather of a coming month. This is a quiet to normal day.
 const usual = 2;
 globalThis.onmessage = ({ data }: MessageEvent<Query>) => {

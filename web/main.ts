@@ -11,12 +11,12 @@ import { minute } from "./shared/time.ts";
 import type { Point } from "./shared/types.ts";
 import { beaconLayer } from "./ui/beaconLayer.ts";
 import "./page/page.ts";
+import { forecast } from "./forecast/forecast.ts";
 import { pathLines } from "./page/path.ts";
 import { timeline } from "./page/timeline.ts";
 import { tuner } from "./page/tuner.ts";
 import { createRequests } from "./request.ts";
 import { createState } from "./state.ts";
-import { forecast } from "./ui/forecast.ts";
 import { gear } from "./ui/gear.ts";
 import { cached, demo, remembered, stationDialog } from "./ui/location.ts";
 import { reports } from "./ui/reports.ts";
@@ -106,21 +106,20 @@ function repaint() {
   esPath.textContent = count > 1 ? `Cycle Es paths (${count})` : "Show Es path";
 }
 
-const chart = forecast(
-  (mhz, hour) => {
+const chart = forecast({
+  choose(mhz, hour) {
     state.shift(hour * 60);
     tune(mhz);
     showTime();
   },
-  leave,
-  () => updateChart(),
-);
+  close: leave,
+  refresh: () => updateChart(),
+});
 const markChart = () => chart.mark(nearest(current().mhz)[1], current().minutes / 60);
 function updateChart(unfold = false) {
   showDestination();
   void heard.refresh();
-  const { home, pick, now, pinned } = current();
-  map.hold(() => chart.show(home, pick, now, pinned, unfold));
+  map.hold(() => chart.show(current(), unfold));
   // It may have new cells.
   markChart();
 }

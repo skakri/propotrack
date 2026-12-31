@@ -29,7 +29,8 @@ try {
   for (const [name, setup] of Object.entries(cases)) {
     const page = await browser.newPage({ serviceWorkers: "block" });
     // 15 m closes at night, so these checks need the same daytime hour on every run.
-    await page.clock.setFixedTime(new Date().setUTCHours(10, 0, 0, 0));
+    const now = new Date().setUTCHours(10, 0, 0, 0);
+    await page.clock.setFixedTime(now);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (msg) => {
@@ -37,7 +38,10 @@ try {
     });
     await page.route("**/render-*.js", async (route) => {
       const response = await route.fetch();
-      await route.fulfill({ response, body: `${setup};\n${await response.text()}` });
+      await route.fulfill({
+        response,
+        body: `Date.now=()=>${now};${setup};\n${await response.text()}`,
+      });
     });
     await page.route("**/api/solar", async (route) => {
       // The graphics chip is ready before a slow answer and restarts the first map.
@@ -69,6 +73,25 @@ try {
         document.querySelector("#renderer").textContent.startsWith("WebGL 2"),
       );
       console.log("Upgrade", await renderer());
+      // A chip that fails only at the larger drawing of a zoomed map gets one more chance.
+      await worker.evaluate(() => {
+        globalThis.losses = 0;
+        const read = WebGL2RenderingContext.prototype.readPixels;
+        WebGL2RenderingContext.prototype.readPixels = function (...args) {
+          read.apply(this, args);
+          if (Math.max(args[2], args[3]) <= 640) return;
+          globalThis.losses++;
+          this.getExtension("WEBGL_lose_context").loseContext();
+        };
+      });
+      await page.click("#plus");
+      const losses = () => worker.evaluate(() => globalThis.losses);
+      while ((await losses()) < 2) await page.waitForTimeout(50);
+      // Longer than the late WebGPU answer, so another restart would show.
+      await page.waitForTimeout(3000);
+      await ready();
+      assert.match(await renderer(), /^Wasm/);
+      assert.equal(await losses(), 2);
       await page.close();
       continue;
     }

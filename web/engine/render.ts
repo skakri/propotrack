@@ -14,7 +14,7 @@ let currentJob: Job | undefined;
 function report(reason: string) {
   postMessage({ acceleration: reason });
 }
-// Whether the graphics chip has drawn a map since it was started.
+// Whether the graphics chip has finished a map, with its zoomed part, since it was started.
 let proven = false;
 function launch() {
   proven = false;
@@ -62,11 +62,13 @@ async function drawGpu(renderer: Accelerator, input: RasterInput) {
   let timer = 0;
   try {
     const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(Error("GPU readback timeout")), 2500);
+      // Phones freeze hidden pages. Many short steps count only the time the page was running.
+      let steps = 0;
+      timer = setInterval(() => {
+        if (++steps === 10) reject(Error("GPU readback timeout"));
+      }, 250);
     });
-    const pixels = await Promise.race([renderer.render(input), deadline]);
-    proven = true;
-    return pixels;
+    return await Promise.race([renderer.render(input), deadline]);
   } catch (error) {
     console.warn("GPU render failed, switching to Wasm", error);
     report(`${renderer.name} failed during rendering. Using Wasm until reload.`);
@@ -75,10 +77,10 @@ async function drawGpu(renderer: Accelerator, input: RasterInput) {
     // Its drawings have no paths to colour the chance of being heard from.
     rasters.clear();
     // Phones may take the graphics chip away from a hidden page. Start it again, unless it was
-    // lost before it drew a map.
+    // lost before it finished a map.
     if (renderer.lost && proven) launch();
   } finally {
-    clearTimeout(timer);
+    clearInterval(timer);
   }
 }
 
@@ -221,6 +223,7 @@ async function render(job: Job, signal: AbortSignal) {
     };
     postMessage(frame, { transfer: [pixels.buffer] });
   }
+  if (gpu) proven = true;
 }
 globalThis.onmessage = ({ data }: MessageEvent<Job>) => {
   currentJob = data;

@@ -119,6 +119,8 @@ export class GlRaster {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const pixels = new Uint8Array(width * height * 4);
     gl.readPixels(0, 0, width, height, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, pixels);
+    // A loss during the read leaves the pixels empty and only shows after this task.
+    await new Promise((resolve) => setTimeout(resolve));
     this.lost = gl.isContextLost();
     if (this.lost || gl.getError() !== gl.NO_ERROR) throw Error("WebGL readback failed");
     return pixels;

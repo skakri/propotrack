@@ -60,6 +60,32 @@ export function mapTests() {
     assert.ok(await touch.locator("#forecast").isHidden());
     await touch.close();
   });
+  test("status beside the scale", async () => {
+    const narrow = await browser.newPage();
+    for (const [width, height] of [
+      [320, 568],
+      [600, 320],
+      [801, 520],
+      [1300, 900],
+    ]) {
+      await narrow.setViewportSize({ width, height });
+      await narrow.goto(`${url}#grid=KO26&band=40m`);
+      await shown(narrow);
+      for (const mode of ["#bySupport", "#byChance"]) {
+        await narrow.click(mode);
+        await shown(narrow);
+        const clear = await narrow.evaluate(() => {
+          const status = document.querySelector("#status");
+          // The longest usual one.
+          status.textContent = "No recent data, typical conditions";
+          const box = (part) => part.getBoundingClientRect();
+          return box(status).left - box(document.querySelector(".legend")).right;
+        });
+        assert.ok(clear >= 4, `${width} × ${height}, ${mode}: ${clear}`);
+      }
+    }
+    await narrow.close();
+  });
   test("layers on a zoomed map", async () => {
     // Every part of a zoomed map follows a layer switch, also those outside the view.
     const layer = await browser.newPage({ viewport: { width: 1300, height: 900 } });

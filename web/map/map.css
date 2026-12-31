@@ -53,6 +53,8 @@ output {
 #status {
   left: auto;
   right: 16px;
+  /* Beside the scale. */
+  max-width: calc(100% - 270px);
   color: var(--mute);
 }
 output {
@@ -148,6 +150,7 @@ output {
   #status {
     left: auto;
     right: 6px;
+    max-width: calc(100% - 170px);
   }
   output {
     right: 4px;

@@ -107,7 +107,28 @@ try {
       assert.equal(await draws("bySupport"), 0);
       assert.equal(await draws("byChance"), 0);
       await draws("bySupport");
-      await worker.evaluate(() => globalThis.testDevice.destroy());
+      // A phone may take the graphics chip away from a hidden page. The next map starts it again.
+      await worker.evaluate(() => {
+        globalThis.testDevice.destroy();
+        globalThis.testDevice = undefined;
+      });
+      await page.click("#b40");
+      while (!(await worker.evaluate(() => Boolean(globalThis.testDevice))))
+        await page.waitForTimeout(50);
+      await ready();
+      await page.waitForFunction(
+        () => document.querySelector("#renderer").textContent.startsWith("WebGPU"),
+        null,
+        { timeout: 10000 },
+      );
+      await ready();
+      assert.equal(await page.textContent("#acceleration"), "");
+      // Without a graphics chip to start, Wasm takes over.
+      await worker.evaluate(() => {
+        GPU.prototype.requestAdapter = async () => null;
+        globalThis.OffscreenCanvas = undefined;
+        globalThis.testDevice.destroy();
+      });
       await page.click("#home");
       await ready();
       // What the graphics chip drew cannot be coloured by the chance any more.

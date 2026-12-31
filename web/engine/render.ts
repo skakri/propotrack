@@ -14,21 +14,27 @@ let currentJob: Job | undefined;
 function report(reason: string) {
   postMessage({ acceleration: reason });
 }
-void ready
-  .then(initializeGpu)
-  .then(({ gpu: renderer, reason }) => {
-    gpu = renderer;
-    report(reason);
-    // The initial Wasm frame may have finished before GPU compilation.
-    if (renderer && currentJob) {
-      rasters.clear();
-      start(currentJob);
-    }
-  })
-  .catch((error) => {
-    console.warn("Using Wasm for map rendering", error);
-    report("GPU startup failed");
-  });
+// Whether the graphics chip has drawn a map since it was started.
+let proven = false;
+function launch() {
+  proven = false;
+  ready
+    .then(initializeGpu)
+    .then(({ gpu: renderer, reason }) => {
+      gpu = renderer;
+      report(reason);
+      // Wasm may have finished frames in the meantime.
+      if (renderer && currentJob) {
+        rasters.clear();
+        start(currentJob);
+      }
+    })
+    .catch((error) => {
+      console.warn("Using Wasm for map rendering", error);
+      report("GPU startup failed");
+    });
+}
+launch();
 let abort = new AbortController();
 let previous: string | undefined;
 let withEs = false;
@@ -58,7 +64,9 @@ async function drawGpu(renderer: Accelerator, input: RasterInput) {
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(Error("GPU readback timeout")), 2500);
     });
-    return await Promise.race([renderer.render(input), deadline]);
+    const pixels = await Promise.race([renderer.render(input), deadline]);
+    proven = true;
+    return pixels;
   } catch (error) {
     console.warn("GPU render failed, switching to Wasm", error);
     report(`${renderer.name} failed during rendering. Using Wasm until reload.`);
@@ -66,6 +74,9 @@ async function drawGpu(renderer: Accelerator, input: RasterInput) {
     gpu = undefined;
     // Its drawings have no paths to colour the chance of being heard from.
     rasters.clear();
+    // Phones may take the graphics chip away from a hidden page. Start it again, unless it was
+    // lost before it drew a map.
+    if (renderer.lost && proven) launch();
   } finally {
     clearTimeout(timer);
   }

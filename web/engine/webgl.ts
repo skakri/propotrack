@@ -15,6 +15,8 @@ export class GlRaster {
   readonly name = "WebGL 2";
   private previous?: Engine;
   private readonly gl: WebGL2RenderingContext;
+  // Taken away by the browser, not closed after an error.
+  lost = false;
 
   static create() {
     if (typeof OffscreenCanvas === "undefined") return;
@@ -117,7 +119,8 @@ export class GlRaster {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const pixels = new Uint8Array(width * height * 4);
     gl.readPixels(0, 0, width, height, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, pixels);
-    if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw Error("WebGL readback failed");
+    this.lost = gl.isContextLost();
+    if (this.lost || gl.getError() !== gl.NO_ERROR) throw Error("WebGL readback failed");
     return pixels;
   }
   close() {

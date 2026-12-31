@@ -16,6 +16,8 @@ export class GpuRaster {
   private readonly group: GPUBindGroup;
   private previous?: Engine;
   private failed = false;
+  // Taken away by the browser, not closed after an error.
+  lost = false;
 
   static async create(adapter: GPUAdapter) {
     const device = await adapter.requestDevice();
@@ -36,6 +38,7 @@ export class GpuRaster {
     this.device = device;
     this.pipeline = pipeline;
     device.lost.then(() => {
+      this.lost = !this.failed;
       this.failed = true;
     });
     device.addEventListener("uncapturederror", () => this.close());

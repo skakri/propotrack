@@ -142,6 +142,8 @@ export function antenna(
   return Math.max(-20, Math.min(12, gain));
 }
 
+// The data hold no paths below this, in km.
+export const closest = 200;
 const usable = ({ watts }: Station) => watts && watts > 0;
 const row = (mhz: number) => bands.indexOf(nearest(mhz));
 
@@ -161,8 +163,7 @@ export function chance(
   mhz: number,
   { km, hops, loss, muf, flare = 0, storm = 0 }: Path,
 ): number | undefined {
-  // The data hold no paths below 200 km.
-  if (!usable(station) || km < 200 || hops < 1) return;
+  if (!usable(station) || km < closest || hops < 1) return;
   const [linear, square] = at(absorption, row(mhz));
   const tens = Math.min(loss, 80) / 10;
   const margin =
@@ -188,7 +189,7 @@ export function chanceTable(station: Station, mhz: number): ChanceTable | undefi
     const hops = Math.floor(i / columns);
     const x = (i % columns) / (columns - 1);
     const margin = hops
-      ? start(station, mhz, Math.max(200, x * limit.km), hops)
+      ? start(station, mhz, Math.max(closest, x * limit.km), hops)
       : over(mhz, x * limit.ratio);
     return margin / spread;
   });

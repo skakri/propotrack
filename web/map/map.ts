@@ -33,6 +33,7 @@ export function createMap(
     selected: undefined,
     paths: [],
     rings: true,
+    unknown: 0,
     heard: [],
     markers: [],
     beacons: [],
@@ -145,8 +146,8 @@ export function createMap(
       move.glide(zoom);
     },
     // Returns how many sporadic E paths there are.
-    paint(frame: Frame, support: boolean, night: boolean, rings: boolean) {
-      scene.rings = rings;
+    paint(frame: Frame, support: boolean, night: boolean, rings: boolean, unknown: number) {
+      Object.assign(scene, { rings, unknown });
       scene.markers = scene.home ? clouds(scene.home, frame) : [];
       colours.paint(frame, support, night);
       draw();

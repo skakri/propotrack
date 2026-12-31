@@ -39,6 +39,24 @@ function dot(ctx: Ctx, x: number, y: number, r: number) {
   ctx.arc(x, y, r, 0, Math.PI * 2);
 }
 
+// Hatches the surroundings that have no estimate. They keep the colour of the nearest estimate.
+function drawUnknown(ctx: Ctx, r: number) {
+  // The station covers it.
+  if (r < 9) return;
+  ctx.save();
+  dot(ctx, 0, 0, r);
+  ctx.clip();
+  ctx.strokeStyle = "#101416a0";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = -2 * r; x < 2 * r; x += 7) {
+    ctx.moveTo(x - r, r);
+    ctx.lineTo(x + r, -r);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawCoastline(ctx: Ctx, paths: Path2D[], r: number) {
   ctx.save();
   ctx.scale(r, r);
@@ -219,6 +237,7 @@ export function drawMap(
   ctx.fillStyle = "#202a2d";
   ctx.fillRect(-r, -r, 2 * r, 2 * r);
   colours.draw(ctx, r);
+  drawUnknown(ctx, (scene.unknown * r) / rim);
   drawCoastline(ctx, scene.paths, r);
   if (scene.home) for (const link of scene.heard) drawField(ctx, scene.home, link, r, zoom);
   if (scene.rings) drawRings(ctx, view, w, h);

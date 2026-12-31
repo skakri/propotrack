@@ -1,4 +1,4 @@
-import { inspection } from "./engine/chance.ts";
+import { closest, inspection } from "./engine/chance.ts";
 import { beaconLayer } from "./layers/beacons.ts";
 import { createMap } from "./map/map.ts";
 import { destination } from "./page/destination.ts";
@@ -104,7 +104,10 @@ const esPath = button("esPath");
 esPath.onclick = () => map.nextEsPath();
 function repaint() {
   if (!engine.frame) return;
-  const count = map.paint(engine.frame, shown("support"), shown("night"), shown("rings"));
+  const support = shown("support");
+  // Path support has a value everywhere.
+  const unknown = support && mine.shading() ? closest : 0;
+  const count = map.paint(engine.frame, support, shown("night"), shown("rings"), unknown);
   esPath.hidden = !count || !shown("es");
   esPath.textContent = count > 1 ? `Cycle Es paths (${count})` : "Show Es path";
 }

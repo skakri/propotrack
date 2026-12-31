@@ -60,6 +60,44 @@ export function mapTests() {
     assert.ok(await touch.locator("#forecast").isHidden());
     await touch.close();
   });
+  test("too close to estimate", async () => {
+    // Within 200 km there is no chance of being heard, so the map does not pretend to know it.
+    // The South Pacific has no coastlines to disturb the count.
+    const sea = await browser.newPage({ viewport: { width: 1300, height: 900 } });
+    await sea.goto(`${url}#grid=CE75&band=40m`);
+    await shown(sea);
+    await sea.uncheck("#rings");
+    for (let i = 0; i < 12; i++) await sea.click("#plus");
+    await sea.waitForTimeout(500);
+    await shown(sea);
+    // Jumps in brightness along a line from `from` to `to` kilometres north of the station.
+    const jumps = (from, to) =>
+      sea.evaluate(
+        ([from, to]) => {
+          const map = document.querySelector("#map");
+          const km = Number(map.dataset.radius) / 20015;
+          const { width, height } = map;
+          const top = Math.round(height / 2 - to * km);
+          const tall = Math.round((to - from) * km);
+          const { data } = map.getContext("2d").getImageData(width / 2, top, 1, tall);
+          let count = 0;
+          for (let i = 4; i < data.length; i += 4)
+            if (Math.abs(data[i + 1] - data[i - 3]) > 8) count++;
+          return count;
+        },
+        [from, to],
+      );
+    assert.ok((await jumps(50, 190)) >= 6);
+    assert.equal(await jumps(210, 300), 0);
+    await sea.click("#bySupport");
+    await shown(sea);
+    assert.equal(await jumps(50, 190), 0);
+    await sea.click("#byChance");
+    await shown(sea);
+    await sea.uncheck("#support");
+    assert.equal(await jumps(50, 190), 0);
+    await sea.close();
+  });
   test("status beside the scale", async () => {
     const narrow = await browser.newPage();
     for (const [width, height] of [

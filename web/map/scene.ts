@@ -13,6 +13,8 @@ export type Scene = {
   home: Point | undefined;
   paths: Path2D[];
   rings: boolean;
+  // Within these kilometres the colours mean nothing.
+  unknown: number;
   heard: Link[];
   markers: Marker[];
   beacons: Beacon[];

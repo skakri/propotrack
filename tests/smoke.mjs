@@ -8,18 +8,22 @@ const server = process.env.MAP_URL
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || undefined });
 // Playwright cannot intercept what a service worker requests. tests/offline.mjs covers it.
 const newPage = browser.newPage.bind(browser);
-browser.newPage = (options) => newPage({ serviceWorkers: "block", ...options });
+const errors = [];
+browser.newPage = async (options) => {
+  const tab = await newPage({ serviceWorkers: "block", ...options });
+  tab.on("pageerror", (error) => errors.push(error.message));
+  return tab;
+};
+// Until the map is finished.
+const shown = (tab) =>
+  tab.waitForFunction(() =>
+    document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
+  );
 try {
   const page = await browser.newPage({
     permissions: ["geolocation"],
     geolocation: { latitude: 56.95, longitude: 24.1 },
   });
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  const ready = () =>
-    page.waitForFunction(() =>
-      document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
-    );
   const url = process.env.MAP_URL ?? "http://127.0.0.1:4173";
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await mobile.addInitScript(() => {
@@ -40,17 +44,13 @@ try {
   await mobile.waitForTimeout(300);
   assert.deepEqual(await mobile.evaluate(() => window.jobs), []);
   await mobile.evaluate(() => window.resolveLocation());
-  await mobile.waitForFunction(() =>
-    document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
-  );
+  await shown(mobile);
   assert.deepEqual(await mobile.evaluate(() => window.jobs), [51.5]);
   assert.equal(await mobile.inputValue("#frequency"), "21.074");
   const grid = await mobile.innerText("#locator");
   assert.equal(await mobile.evaluate(() => localStorage.lastGpsGrid), grid);
   await mobile.reload();
-  await mobile.waitForFunction(() =>
-    document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
-  );
+  await shown(mobile);
   assert.equal(await mobile.innerText("#locator"), grid);
   await mobile.evaluate(() => window.resolveLocation(51.501));
   await mobile.waitForTimeout(300);
@@ -138,10 +138,6 @@ try {
     return visitor;
   };
   const picture = (visitor) => visitor.evaluate(() => document.querySelector("#logo").toDataURL());
-  const shown = (visitor) =>
-    visitor.waitForFunction(() =>
-      document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
-    );
   const waiting = await unanswered();
   await waiting.waitForFunction(
     () => getComputedStyle(document.querySelector("#still")).visibility === "hidden",
@@ -232,7 +228,6 @@ try {
   await header.close();
   // A typed destination does the same as a click on the map, and follows one.
   const typed = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  typed.on("pageerror", (error) => errors.push(error.message));
   await typed.goto(`${url}#grid=KO26&band=40m`);
   await shown(typed);
   const wide = () => typed.evaluate(() => document.querySelector("#to").offsetWidth);
@@ -292,7 +287,6 @@ try {
   await typed.close();
   // Places are downloaded once, when a field first gets the focus, and always chosen from a list.
   const finder = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  finder.on("pageerror", (error) => errors.push(error.message));
   let downloads = 0;
   let broken = true;
   await finder.route(/places-.*\.txt$/, (route) => {
@@ -350,7 +344,6 @@ try {
   await finder.close();
   // The map also starts in a browser that blocks site data.
   const strict = await browser.newPage();
-  strict.on("pageerror", (error) => errors.push(error.message));
   await strict.addInitScript(() => {
     Object.defineProperty(window, "localStorage", {
       get() {
@@ -477,14 +470,10 @@ try {
       return route.fulfill({ headers: { "X-Collected": collected }, json });
     });
   await scrub.goto(`${url}#grid=KO26&band=40m`);
-  const settled = () =>
-    scrub.waitForFunction(() =>
-      document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
-    );
-  await settled();
+  await shown(scrub);
   for (const minutes of ["-600", "-300", "240", "900"]) {
     await scrub.locator("#offset").fill(minutes);
-    await settled();
+    await shown(scrub);
     assert.equal(await scrub.innerText("#kp"), "2.00");
   }
   const panel = (text) =>
@@ -524,11 +513,7 @@ try {
     assert.equal(await pressed(), "b17");
   }
   // Pinching zooms the map around the fingers and never counts as a tap.
-  const drawn = () =>
-    touch.waitForFunction(() =>
-      document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
-    );
-  await drawn();
+  await shown(touch);
   // Chrome drops touches for about half a second after these steps, and the map is ready sooner.
   await touch.waitForTimeout(800);
   const area = await touch.locator("#map").boundingBox();
@@ -545,7 +530,7 @@ try {
     for (let i = 1; i <= 8; i++) await send("touchMove", at(from + ((to - from) * i) / 8));
     await send("touchEnd", []);
     await touch.waitForTimeout(150);
-    await drawn();
+    await shown(touch);
     return touch.getAttribute("#map", "data-resolution");
   };
   assert.equal(await pinch(30, 120), "detail");
@@ -553,7 +538,7 @@ try {
   const reopened = async (hash) => {
     await touch.goto("about:blank");
     await touch.goto(url + hash);
-    await drawn();
+    await shown(touch);
     return touch.getAttribute("#map", "data-resolution");
   };
   assert.equal(await reopened("#grid=KO26&band=40m"), "detail");
@@ -581,7 +566,6 @@ try {
 
   // Live reports: only for the station's field and the tuned band, and only at Now.
   const live = await browser.newPage();
-  live.on("pageerror", (error) => errors.push(error.message));
   let asked = 0;
   await live.route("**/api/heard/*", (route) => {
     asked++;
@@ -591,9 +575,7 @@ try {
     });
   });
   await live.goto(`${url}#grid=KO26&band=40m`);
-  await live.waitForFunction(() =>
-    document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
-  );
+  await shown(live);
   const image = () => live.evaluate(() => document.querySelector("#map").toDataURL());
   const plain = await image();
   assert.equal(asked, 0);
@@ -615,7 +597,6 @@ try {
   await live.close();
   // A selected path compares the estimate with the same reports, even with the layer off.
   const proof = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  proof.on("pageerror", (error) => errors.push(error.message));
   await proof.route("**/api/heard/*", (route) =>
     route.fulfill({
       contentType: "text/csv",
@@ -664,7 +645,6 @@ try {
     { width: 915, height: 412 },
   ]) {
     const side = await browser.newPage({ viewport });
-    side.on("pageerror", (error) => errors.push(error.message));
     await side.goto(`${url}#grid=KO26&band=40m`);
     await shown(side);
     const box = (id) => side.locator(id).boundingBox();
@@ -691,7 +671,6 @@ try {
 
   // The refresh every five minutes rebuilds the chart under the focused cell.
   const keys = await browser.newPage();
-  keys.on("pageerror", (error) => errors.push(error.message));
   await keys.clock.install();
   await keys.goto(`${url}#grid=KO26&to=JO62&band=40m`);
   const complete = () =>
@@ -721,6 +700,7 @@ try {
   );
   await stale.close();
   // Without the model neither the map nor the chart may seem to calculate forever.
+  assert.deepEqual(errors, []);
   const torn = await browser.newPage();
   await torn.route("**/*.wasm", (route) => route.abort());
   await torn.goto(`${url}#grid=KO26&to=JO62&band=40m`);
@@ -730,10 +710,11 @@ try {
       document.querySelector("#sample").textContent.includes("Reload the page"),
   );
   await torn.close();
+  // The only errors this test expects.
+  assert.deepEqual([...new Set(errors.splice(0))], ["Failed to fetch"]);
 
   // The beacon whose turn it is changes every ten seconds, without a new calculation.
   const turns = await browser.newPage({ viewport: { width: 1300, height: 900 } });
-  turns.on("pageerror", (error) => errors.push(error.message));
   await turns.clock.install({ time: new Date("2026-12-26T12:02:15Z") });
   await turns.goto(`${url}#grid=KO26&band=20m`);
   await shown(turns);
@@ -767,7 +748,6 @@ try {
 
   // The year on the selected path, for the tuned band.
   const planner = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  planner.on("pageerror", (error) => errors.push(error.message));
   await planner.clock.setFixedTime(new Date("2026-12-26T12:02:15Z"));
   // NOAA's forecast of the solar cycle, falling by one a month.
   await planner.route("**/api/solar", (route) =>
@@ -839,13 +819,8 @@ try {
 
   // Opening the chart makes the map shorter. It keeps its scale and the point in the middle.
   const tall = await browser.newPage({ viewport: { width: 1300, height: 900 } });
-  tall.on("pageerror", (error) => errors.push(error.message));
   await tall.goto(`${url}#grid=KO26&band=40m`);
-  const calm = () =>
-    tall.waitForFunction(() =>
-      document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
-    );
-  await calm();
+  await shown(tall);
   const plot = () => tall.locator("#map").boundingBox();
   const radius = () => tall.getAttribute("#map", "data-radius");
   const clickAt = async (x, y) => {
@@ -950,15 +925,12 @@ try {
   // The map opens with the chance of being heard for a common station. The visitor's own details
   // stay in the browser. One switch turns the map and the chart.
   const mine = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  mine.on("pageerror", (error) => errors.push(error.message));
   await mine.goto(`${url}#grid=KO26&to=JO62&freq=7.074&time=2026-01-02T12:00:00Z`);
   await mine.waitForSelector("#path:visible");
   const readout = () => mine.innerText("#path");
   const pressed2 = () => mine.innerText('#modes [aria-pressed="true"]');
   const settledMap = async () => {
-    await mine.waitForFunction(() =>
-      document.querySelector("#status").textContent.match(/^(CCIR|No recent)/),
-    );
+    await shown(mine);
     await mine.waitForFunction(
       () => document.querySelectorAll("#matrix button:enabled").length === 490,
     );
@@ -1052,7 +1024,7 @@ try {
   await page.waitForFunction(() =>
     document.querySelector("#locator").textContent.startsWith("KO26"),
   );
-  await ready();
+  await shown(page);
   console.log(await page.locator(".metrics").innerText());
   const layers = (tab) =>
     tab
@@ -1080,7 +1052,7 @@ try {
   };
   assert.deepEqual(await layers(page), defaults);
   await page.click("#b15");
-  await ready();
+  await shown(page);
   assert.equal(await page.inputValue("#frequency"), "21.074");
   await page.click("#map", { position: { x: 350, y: 260 } });
   await page.waitForSelector("#path:visible");
@@ -1090,7 +1062,7 @@ try {
   );
   const cell = page.locator('#matrix button[data-band="40"][data-hour="6"]');
   await cell.click();
-  await ready();
+  await shown(page);
   assert.equal(await page.inputValue("#frequency"), "7.074");
   assert.equal(await page.inputValue("#offset"), "360");
   assert.equal(await cell.getAttribute("aria-current"), "true");
@@ -1127,7 +1099,7 @@ try {
   await page.waitForTimeout(500);
   assert.ok(Math.abs((await size()) / small - 2.25) < 0.01);
   await resolution("detail");
-  await ready();
+  await shown(page);
   const box = await page.locator("#map").boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   // Scrolling sideways does not zoom.
@@ -1142,25 +1114,25 @@ try {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 - 40, { steps: 5 });
   await page.mouse.up();
-  await ready();
+  await shown(page);
   assert.equal(await page.getAttribute("#map", "data-resolution"), "detail");
   await page.click("#home");
   await resolution("global");
-  await ready();
+  await shown(page);
   await page.locator("#offset").press("End");
-  await ready();
+  await shown(page);
   assert.equal(await page.textContent("#mode"), "Forecast");
   assert.notEqual(await page.textContent("#modelFluxSource"), "Effective");
   assert.equal(await page.innerText("#drap"), "—");
   await page.locator("#offset").press("Home");
-  await ready();
+  await shown(page);
   assert.equal(await page.textContent("#mode"), "History");
   await page.click("#now");
   for (const id of ["night", "support", "rings"]) await page.uncheck(`#${id}`);
   console.log("OVATION", await page.innerText("#oval"));
   await page.uncheck("#aurora");
   await page.check("#es");
-  await ready();
+  await shown(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => {
     const cell = document.querySelector('[data-hour="0"]').getBoundingClientRect();
@@ -1170,7 +1142,7 @@ try {
   const bounds = await mobileCell.boundingBox();
   assert.ok(bounds.width <= 14 && bounds.height <= 16);
   await mobileCell.click();
-  await ready();
+  await shown(page);
   assert.equal(await page.inputValue("#frequency"), "10.136");
   assert.equal(await page.inputValue("#offset"), "180");
   await page.click("#dismiss");
@@ -1179,9 +1151,9 @@ try {
   await page.fill("#coords", "FN31PR");
   await page.check("#remember");
   await page.click("#settings .primary");
-  await ready();
+  await shown(page);
   await page.reload();
-  await ready();
+  await shown(page);
   assert.deepEqual(await layers(page), changed);
   assert.equal(await page.innerText("#oval"), "");
   assert.equal(await page.innerText("#locator"), "FN31PR");
@@ -1191,7 +1163,7 @@ try {
   const pathLink = "#grid=KO26&to=FN31PR&freq=7.123&time=2026-01-02T03:04:00Z";
   await page.goto(site + pathLink);
   await page.waitForFunction(() => document.querySelector("#mode").textContent === "Pinned");
-  await ready();
+  await shown(page);
   assert.equal(await page.innerText("#locator"), "KO26");
   assert.equal(await page.inputValue("#frequency"), "7.123");
   assert.match(await page.innerText("#moment"), /2 Jan 2026.*03:04 UTC/);
@@ -1251,11 +1223,11 @@ try {
   assert.ok(await page.isVisible("#permalink"));
   await page.keyboard.press("Escape");
   await page.click("#now");
-  await ready();
+  await shown(page);
   // The test server has no data.
   assert.match(await page.textContent("#mode"), /^(Current|Typical)$/);
   await page.goto(`${site}?grid=IO91wm&band=30m`);
-  await ready();
+  await shown(page);
   assert.equal(await page.innerText("#locator"), "IO91WM");
   assert.equal(await page.inputValue("#frequency"), "10.136");
   assert.deepEqual(
@@ -1267,7 +1239,7 @@ try {
     await page.setChecked(`#${id}`, checked);
   }
   await page.goto(site);
-  await ready();
+  await shown(page);
   assert.equal(await page.innerText("#locator"), "FN31PR");
   assert.deepEqual(await layers(page), defaults);
   assert.notEqual(await page.innerText("#oval"), "");

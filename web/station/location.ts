@@ -51,7 +51,8 @@ export function stationDialog(
     if (!navigator.geolocation) return fail();
     navigator.geolocation.getCurrentPosition(
       ({ coords: { latitude: lat, longitude: lon } }) => {
-        if (mine !== turn) return;
+        // The window may have been closed a moment ago, before its close event.
+        if (mine !== turn || (!auto && !dialog.open)) return;
         const label = locator({ lat, lon });
         store.setItem("lastGpsGrid", label);
         const { waiting, grid, to } = current();

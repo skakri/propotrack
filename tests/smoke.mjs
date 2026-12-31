@@ -1017,6 +1017,29 @@ try {
   await settledMap();
   assert.equal(await pressed2(), "Being heard");
   assert.ok((await share()) < plainWire);
+  // The gain belongs to a path that has an estimate.
+  const gain = (there) =>
+    mine.waitForFunction(
+      (there) => / dB$/.test(document.querySelector("#chanceStatus").textContent) === there,
+      there,
+      { timeout: 10000 },
+    );
+  await mine.click("#dismiss");
+  await gain(false);
+  for (const [place, there] of [
+    ["JO62", true],
+    ["KO16", false],
+    ["JO62", true],
+  ]) {
+    await mine.click("#target");
+    await mine.fill("#to", place);
+    await mine.press("#to", "Enter");
+    await mine.waitForFunction(
+      (place) => document.querySelector("#path").textContent.startsWith(place),
+      place,
+    );
+    await gain(there);
+  }
   if (process.env.SHOT) await mine.screenshot({ path: process.env.SHOT, fullPage: true });
   await mine.click("#bySupport");
   await mine.waitForSelector("#path:visible");

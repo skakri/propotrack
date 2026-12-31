@@ -406,6 +406,10 @@ function shading() {
 // The page assumes a common station until the visitor enters a power.
 const power = ({ watts, mode }: Station) =>
   `${store.getItem("station.watts") ? "" : "Assumed "}${watts} W, ${mode}`;
+function showStation() {
+  const mine = myStation();
+  text("chanceStatus", mine.watts ? power(mine) : "Optional");
+}
 // What the map was last requested for.
 let shaded: string | undefined;
 function recolour(typing = false) {
@@ -415,9 +419,8 @@ function recolour(typing = false) {
   text("low", mine ? "0%" : "Closed");
   text("high", mine ? "55%+" : "Open");
   panel.by(mine);
-  const entered = myStation();
-  const { type } = entered;
-  text("chanceStatus", entered.watts ? power(entered) : "Optional");
+  const { type } = myStation();
+  showStation();
   const hide = (id: string, hidden: boolean) => {
     const label = el(id).closest("label");
     if (label) label.hidden = hidden;
@@ -547,6 +550,8 @@ async function showConditions(absorption?: string) {
 }
 
 function showPath(data: Frame) {
+  // heardChance() adds the antenna's gain on this path.
+  showStation();
   if (data.info && pick) {
     const [lat, lon, score, muf, loss, hops] = data.info;
     destination ??= locator({ lat, lon });

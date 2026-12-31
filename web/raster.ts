@@ -49,3 +49,11 @@ export function tint(pixels: Uint8Array, out: Uint8ClampedArray, support: boolea
     out[i + 3] = pixels[i + 3];
   }
 }
+
+// The map's colours by day along the legend, which runs evenly over support or chance. The pixels
+// hold square roots, so the steps are closer together at the low end.
+export const legend = Array.from({ length: 6 }, (_, i) => {
+  const out = new Uint8ClampedArray(4);
+  tint(Uint8Array.of(51 * i, 0, 0, 255), out, true, false);
+  return { at: (i / 5) ** 2, color: `rgb(${out.subarray(0, 3).join()})` };
+});

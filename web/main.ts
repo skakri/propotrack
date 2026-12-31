@@ -27,6 +27,7 @@ import { amount, heardSlot, links } from "./heard";
 import { mapLink, parseLink } from "./links";
 import { flowing } from "./logo";
 import { chart } from "./map";
+import { legend } from "./raster";
 import { condition } from "./space";
 import { type Space, showSpace } from "./spacePanel";
 import { store } from "./store";
@@ -91,6 +92,8 @@ function loading(on: boolean) {
   if (on) flow.play();
   else flow.pause();
 }
+const colors = legend.map(({ at, color }) => `${color} ${at * 100}%`);
+el("scale").style.background = `linear-gradient(90deg, ${colors})`;
 let mhz = Number(store.getItem("frequency")) || 7.074;
 let now = Date.now(),
   time = now,
@@ -765,7 +768,7 @@ async function drawCard() {
         .join(", "),
       ...(pick ? (el("path").textContent ?? "").split("\n").slice(1) : []),
     ],
-    legend: [
+    labels: [
       mine ? `Being heard, ${mine.watts} W ${mine.mode}` : "Path support",
       el("low").textContent ?? "",
       el("high").textContent ?? "",

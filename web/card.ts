@@ -1,3 +1,5 @@
+import { legend } from "./raster";
+
 // A picture of the map to share, with what it shows and where it came from.
 type Card = {
   map: HTMLCanvasElement;
@@ -5,7 +7,7 @@ type Card = {
   scale: number;
   title: string;
   lines: string[];
-  legend: [title: string, low: string, high: string];
+  labels: [title: string, low: string, high: string];
 };
 
 async function logo() {
@@ -18,7 +20,7 @@ async function logo() {
   return image;
 }
 
-export async function card({ map, scale, title, lines, legend }: Card) {
+export async function card({ map, scale, title, lines, labels }: Card) {
   const mark = await logo();
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
@@ -44,15 +46,12 @@ export async function card({ map, scale, title, lines, legend }: Card) {
     write(line, 16, 49 + 18 * i, "13px", "#a5aaa9");
   });
 
-  const [name, low, high] = legend;
+  const [name, low, high] = labels;
   write(name, 16, bottom + 25, "12px", "#a5aaa9");
   write(low, 16, bottom + 43, "12px", "#f5f2eb");
   const from = 24 + ctx.measureText(low).width;
-  // The same colours as .legend b in style.css.
   const colors = ctx.createLinearGradient(from, 0, from + 90, 0);
-  ["#534532", "#e5a84e", "#9ecb6a", "#42dba3"].forEach((color, i) => {
-    colors.addColorStop(i / 3, color);
-  });
+  for (const { at, color } of legend) colors.addColorStop(at, color);
   ctx.fillStyle = colors;
   ctx.fillRect(from, bottom + 35, 90, 7);
   write(high, from + 98, bottom + 43, "12px", "#f5f2eb");

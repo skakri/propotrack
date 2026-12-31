@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { outlines } from "../web/geo.ts";
-import { tint } from "../web/raster.ts";
+import { legend, tint } from "../web/raster.ts";
 import { turns } from "../web/turns.ts";
 
 test("coastlines keep their shape with far fewer points", () => {
@@ -85,4 +85,26 @@ test("neighbouring levels look alike, so that faint data has no edges", () => {
   const out = new Uint8ClampedArray(1024);
   tint(levels, out, true, false);
   for (let i = 4; i < 1024; i++) assert.ok(Math.abs(out[i] - out[i - 4]) <= 3, `level ${i >> 2}`);
+});
+
+test("the legend has the colours of the map, whose pixels hold square roots", () => {
+  const stops = legend.map(({ at, color }) => ({
+    at,
+    rgb: (color.match(/\d+/g) ?? []).map(Number),
+  }));
+  assert.deepEqual([stops[0].at, stops.at(-1)?.at], [0, 1]);
+  for (let value = 0; value <= 1; value += 0.01) {
+    const drawn = new Uint8ClampedArray(4);
+    tint(Uint8Array.of(Math.round(Math.sqrt(value) * 255), 0, 0, 255), drawn, true, true);
+    const i = Math.max(
+      1,
+      stops.findIndex(({ at }) => value <= at),
+    );
+    const [from, to] = [stops[i - 1], stops[i]];
+    const part = (value - from.at) / (to.at - from.at);
+    from.rgb.forEach((c, k) => {
+      const off = Math.abs(c + (to.rgb[k] - c) * part - drawn[k]);
+      assert.ok(off < 20, `${value.toFixed(2)}: ${off}`);
+    });
+  }
 });

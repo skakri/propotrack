@@ -175,7 +175,6 @@ output {
   width: 100px;
   height: 7px;
   border-radius: 5px;
-  background: linear-gradient(90deg, #534532, #e5a84e, #9ecb6a, #42dba3);
 }
 #status {
   left: auto;

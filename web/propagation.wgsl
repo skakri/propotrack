@@ -46,8 +46,8 @@ fn modip(q: vec2f) -> f32 {
     let base = clamp(floor(grid), vec2f(0.), vec2f(89.));
     let f = grid - base;
     let i = u32(base.y) * 91u + u32(base.x);
-    return mix(mix(readMagnetic(i), readMagnetic(i+1u), f.x),
-               mix(readMagnetic(i+91u), readMagnetic(i+92u), f.x), f.y);
+    return mix(mix(readModip(i), readModip(i+1u), f.x),
+               mix(readModip(i+91u), readModip(i+92u), f.x), f.y);
 }
 
 fn deciles(q: vec2f) -> vec2f {

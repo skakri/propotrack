@@ -2,9 +2,9 @@
 fn readLayers(i: u32) -> vec2f {
     return textureLoad(layers, vec2i(vec2u(i % 73u, i / 73u)), 0).xy;
 }
-@group(0) @binding(2) var magnetic: texture_2d<f32>;
-fn readMagnetic(i: u32) -> f32 {
-    return textureLoad(magnetic, vec2i(vec2u(i % 91u, i / 91u)), 0).x;
+@group(0) @binding(2) var modipGrid: texture_2d<f32>;
+fn readModip(i: u32) -> f32 {
+    return textureLoad(modipGrid, vec2i(vec2u(i % 91u, i / 91u)), 0).x;
 }
 @group(0) @binding(3) var factors: texture_2d<f32>;
 fn readFactors(i: u32) -> vec2f {

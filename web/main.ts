@@ -765,9 +765,15 @@ async function drawCard() {
       el("low").textContent ?? "",
       el("high").textContent ?? "",
     ],
-  });
+  }).catch(() => undefined);
   // A newer map draws its own picture.
   if (drawn !== frame) return;
+  if (!blob) {
+    drawing.pause();
+    text("copyImage", "Drawing failed. Try again");
+    el<HTMLButtonElement>("copyImage").disabled = false;
+    return;
+  }
   const stamp = moment.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 13);
   shared = { blob, name: `propotrack-${homeGrid}-${Math.round(mhz * 1000)}kHz-${stamp}Z.png` };
   URL.revokeObjectURL(image.src);
@@ -789,7 +795,7 @@ for (const choice of ["Link", "Image"])
   };
 sharing.onclose = () => drawing.pause();
 el("copyImage").onclick = async () => {
-  if (!shared) return;
+  if (!shared) return drawCard();
   try {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": shared.blob })]);
     text("copyImage", "Copied");

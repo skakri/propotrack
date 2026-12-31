@@ -1204,6 +1204,24 @@ try {
   const download = page.waitForEvent("download");
   await page.click("#saveImage");
   assert.equal((await download).suggestedFilename(), "propotrack-KO26-7123kHz-20260102-0304Z.png");
+  // A picture that fails can be tried again.
+  await page.route("**/logo.svg", (route) => route.abort());
+  await page.click("#asImage");
+  const copyLabel = (words) =>
+    page.waitForFunction(
+      (words) => {
+        const button = document.querySelector("#copyImage");
+        return button.textContent === words && !button.disabled;
+      },
+      words,
+      { timeout: 5000 },
+    );
+  await copyLabel("Drawing failed. Try again");
+  assert.ok(await page.isDisabled("#saveImage"));
+  await page.unroute("**/logo.svg");
+  await page.click("#copyImage");
+  await copyLabel("Copy image");
+  assert.ok((await page.isVisible("#card")) && (await page.isEnabled("#saveImage")));
   await page.click("#asLink");
   assert.ok(await page.isVisible("#permalink"));
   await page.keyboard.press("Escape");

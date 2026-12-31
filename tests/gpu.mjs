@@ -54,7 +54,7 @@ try {
         : new Float64Array();
       const drap =
         kp > 4
-          ? Float32Array.from({ length: 8100 }, (_, i) => ((i % 90) + Math.floor(i / 90)) / 20)
+          ? Float32Array.from({ length: 8100 }, (_, i) => ((i % 90) + 2 * Math.floor(i / 90)) / 30)
           : new Float32Array();
       const oval =
         kp > 4 ? Uint8Array.from({ length: 360 * 181 }, (_, i) => i % 100) : new Uint8Array();

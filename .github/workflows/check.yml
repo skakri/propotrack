@@ -17,6 +17,9 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npx playwright install --with-deps chromium
+      - run: node tests/gpu.mjs
+        env:
+          GPU_FLAGS: --enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-features=Vulkan
       - run: npm run smoke
       - run: npm run test:renderers
       - run: npx wrangler deploy --dry-run

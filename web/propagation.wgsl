@@ -26,7 +26,9 @@ fn at(ray: Ray, fraction: f32) -> vec2f {
     let z = p.home.x * cos(a) + p.home.y * v.y;
     let x = p.home.y * cos(a) - p.home.x * v.y;
     let lon = p.home.z + degrees(atan2(v.x, x));
-    return vec2f(wrap(lon + 180., 360.) - 180., degrees(atan2(z, length(vec2f(v.x,x)))));
+    // On the equator z can be -0, for which atan2 gives 180 degrees on some GPUs.
+    let lat = degrees(atan(z / max(length(vec2f(v.x,x)), 1e-9)));
+    return vec2f(wrap(lon + 180., 360.) - 180., lat);
 }
 
 fn layer(q: vec2f) -> vec2f {

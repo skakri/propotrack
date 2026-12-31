@@ -259,6 +259,54 @@ mod tests {
         }
     }
 
+    // On a path due north the crossings differ from the station only in latitude.
+    #[test]
+    fn a_flare_adds_loss_only_where_the_path_crosses_the_d_layer() {
+        let (lat, lon, km, mhz) = (-41., 50., 2000., 7.);
+        let r = 6371.393;
+        let half: f64 = km / 2. / r;
+        let elevation = (half.cos() - r / (r + 300.)).atan2(half.sin());
+        let incidence = (r * elevation.cos() / (r + 90.)).asin();
+        let across = 90. - (elevation + incidence).to_degrees();
+        let near = lat + across;
+        let far = lat + (2. * half).to_degrees() - across;
+        let cell = |lat: f64| ((90. - lat) / 2.) as usize * 90 + ((lon + 180.) / 4.) as usize;
+        let added = |cell: usize| {
+            let mut drap = vec![0.; 8100];
+            drap[cell] = 10.;
+            let info =
+                Engine::new(lat, lon, 12, 1797768000000., 120., 0., &drap).inspect(0., km, mhz);
+            assert_eq!([info[5], info[8]], [1., 1.]);
+            info[4] - info[7]
+        };
+        let expected = (10_f64 / mhz).powf(1.5) * 0.5 / incidence.cos();
+        for crossing in [cell(near), cell(far)] {
+            assert!((added(crossing) - expected).abs() < 1e-9);
+            for other in [crossing - 90, crossing - 1, crossing + 1, crossing + 90] {
+                assert_eq!(added(other), 0.);
+            }
+        }
+        assert_eq!(added(cell(lat)), 0.);
+    }
+
+    // Around the subsolar point the distance is the zenith angle.
+    #[test]
+    fn night_falls_between_85_and_105_degrees() {
+        let time = 1797768000000.;
+        let sun = Point::sun(time);
+        let engine = Engine::new(sun.lat, sun.lon, 12, time, 120., 0., &[]);
+        for (zenith, night) in [
+            (84.9, 0),
+            (90.1, 65),
+            (95.1, 128),
+            (100.1, 192),
+            (105.1, 255),
+        ] {
+            let window = [zenith / 180., 0., 0., 0., 1.];
+            assert_eq!(engine.rows(7., 1, 0, 1, &[], &window, &mut [])[1], night);
+        }
+    }
+
     #[test]
     fn assimilation_follows_coverage_and_weight() {
         let time = 1797768000000.;

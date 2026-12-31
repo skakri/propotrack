@@ -53,7 +53,9 @@ try {
         ? new Float64Array([view.left, view.top, view.width, view.height, height])
         : new Float64Array();
       const drap =
-        kp > 4 ? Float32Array.from({ length: 8100 }, (_, i) => (i % 90) / 10) : new Float32Array();
+        kp > 4
+          ? Float32Array.from({ length: 8100 }, (_, i) => ((i % 90) + Math.floor(i / 90)) / 20)
+          : new Float32Array();
       const oval =
         kp > 4 ? Uint8Array.from({ length: 360 * 181 }, (_, i) => i % 100) : new Uint8Array();
       const time = Date.UTC(2026, month - 1, 20, 8);

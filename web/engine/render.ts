@@ -62,6 +62,8 @@ type Raster = {
   paths: Float32Array | undefined;
 };
 const rasters = new Map<string, Raster>();
+// The last one. Making it takes about 5 ms, and panning or moving through time does not change it.
+let table: { key: string; value: ReturnType<typeof chanceTable> } | undefined;
 let engine: Engine;
 let conditions: Awaited<ReturnType<typeof weather>>;
 // The newest weather request. Jobs for the same time and place share it.
@@ -170,7 +172,10 @@ async function render(job: Job, signal: AbortSignal) {
       : undefined;
   const oval = forecast?.grid ?? new Uint8Array();
   // A graphics chip works out the chance together with the map. Otherwise it is added afterwards.
-  const heard = job.shade && chanceTable(job.shade, mhz);
+  const wanted = JSON.stringify([job.shade, mhz]);
+  if (table?.key !== wanted)
+    table = { key: wanted, value: job.shade && chanceTable(job.shade, mhz) };
+  const heard = table.value;
   const shade = gpu && heard;
   const rasterKey = (view?: Job["view"]) => JSON.stringify([mhz, shade && job.shade, view]);
   const stages: (number | NonNullable<Job["view"]>)[] =

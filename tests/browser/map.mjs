@@ -177,6 +177,39 @@ export function mapTests() {
     ];
     await Promise.all(sizes.map(([width, height]) => check(width, height)));
   });
+  test("tuning does not redraw a map without marks", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${url}#grid=KO26&band=40m`);
+    await shown(page);
+    const redraws = (id) =>
+      page.evaluate((id) => {
+        const map = document.querySelector("#map");
+        const { get, set } = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "width");
+        let count = 0;
+        Object.defineProperty(map, "width", {
+          configurable: true,
+          get,
+          set(value) {
+            count++;
+            set.call(this, value);
+          },
+        });
+        const dial = document.querySelector(id);
+        for (let i = 0; i < 20; i++) {
+          dial.value = 7 + i / 10;
+          dial.dispatchEvent(new Event("input"));
+        }
+        delete map.width;
+        return count;
+      }, id);
+    assert.equal(await redraws("#dial"), 0);
+    // The beacons have their own frequencies.
+    await page.check("#beacons");
+    assert.ok((await redraws("#dial")) > 0);
+    await page.uncheck("#beacons");
+    assert.equal(await redraws("#dial"), 0);
+    await page.close();
+  });
   test("status beside the scale", async () => {
     const narrow = await browser.newPage();
     for (const [width, height] of [

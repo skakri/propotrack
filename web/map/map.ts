@@ -153,11 +153,14 @@ export function createMap(
       draw();
       return reachable(scene).length;
     },
+    // Without marks before and after, the picture stays. Tuning passes through here on every step.
     beacons(next: Beacon[]) {
+      if (!next.length && !scene.beacons.length) return;
       scene.beacons = next;
       draw();
     },
     heard(links: Link[]) {
+      if (!links.length && !scene.heard.length) return;
       scene.heard = links;
       draw();
     },

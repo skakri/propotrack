@@ -1,10 +1,11 @@
-import init from "../../pkg/propotrack";
-import { bands, hours } from "../bands";
-import { toPath } from "../chance";
-import type { Point, Prediction } from "../types";
-import { minute } from "../weather/feeds";
-import { cycle, series } from "../weather/weather";
-import { model } from "./model";
+import init from "../../pkg/propotrack.js";
+import { bands, hours } from "../shared/bands.ts";
+import { minute } from "../shared/time.ts";
+import type { Point } from "../shared/types.ts";
+import { cycle, series } from "../weather/weather.ts";
+import { toPath } from "./chance.ts";
+import type { Prediction } from "./messages.ts";
+import { model } from "./model.ts";
 
 const ready = init();
 type Query = { home: Point; pick: number[]; now: number; yearly: boolean; today: number };

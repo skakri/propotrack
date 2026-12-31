@@ -1,16 +1,16 @@
 import { get, set, setMany } from "idb-keyval";
 import { archive, type Feed, periods } from "../../worker/periods.ts";
+import { grace, minute } from "../shared/time.ts";
 import {
   absorption,
   effectiveFlux,
   held,
   type Ionosphere,
   ionosphere,
-  minute,
   oval,
   solarSeries,
 } from "./feeds.ts";
-import { fluxOutlook, grace, kpAt, kpRows } from "./space.ts";
+import { fluxOutlook, kpAt, kpRows } from "./space.ts";
 
 // `time` is when the server collected the data, `fetched` when this browser downloaded it.
 type Snapshot = { body: string; time: number; fetched?: number };

@@ -1,11 +1,11 @@
-import { Engine } from "../../pkg/propotrack";
-import { chance, chanceTable, columns, scale, toPath } from "../chance";
-import { rim } from "../geo";
-import { detailSize } from "../viewport";
+import { Engine } from "../../pkg/propotrack.js";
+import { rim } from "../shared/geo.ts";
+import { detailSize } from "../shared/viewport.ts";
+import { chance, chanceTable, columns, scale, toPath } from "./chance.ts";
 import compute from "./compute.wgsl?raw";
 import shader from "./propagation.wgsl?raw";
-import { parameters, type RasterInput } from "./raster";
-import { GlRaster } from "./webgl";
+import { parameters, type RasterInput } from "./raster.ts";
+import { GlRaster } from "./webgl.ts";
 export type Accelerator = GpuRaster | GlRaster;
 
 export class GpuRaster {

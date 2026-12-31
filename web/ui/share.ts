@@ -1,10 +1,11 @@
-import { mapLink } from "../links";
-import type { PropagationMap } from "../map/map";
-import type { View } from "../types";
-import { saved } from "../weather/feeds";
-import { card } from "./card";
-import { el, input, text, utc } from "./dom";
-import { flowing } from "./logo";
+import { mapLink } from "../links.ts";
+import type { PropagationMap } from "../map/map.ts";
+import { el, input, text } from "../shared/dom.ts";
+import { flowing } from "../shared/logo.ts";
+import { utc } from "../shared/time.ts";
+import type { View } from "../state.ts";
+import { saved } from "../weather/feeds.ts";
+import { card } from "./card.ts";
 
 const describe = ({ grid, to, mhz }: View) =>
   `${grid}${to ? ` → ${to}` : ""}, ${mhz.toFixed(3)} MHz`;

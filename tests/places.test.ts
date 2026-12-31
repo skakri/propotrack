@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { station } from "../web/geo.ts";
 import { fold, parse, search } from "../web/places.ts";
+import { station } from "../web/shared/geo.ts";
 
 const places = parse(readFileSync("data/places.txt", "utf8"));
 const first = (query: string) => search(places, query)[0];

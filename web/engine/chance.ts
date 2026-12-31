@@ -1,5 +1,5 @@
-import { bands, nearest } from "./bands.ts";
-import { rim } from "./geo.ts";
+import { bands, nearest } from "../shared/bands.ts";
+import { rim } from "../shared/geo.ts";
 
 // Chance that a typical multiband WSPR receiver near the destination decodes the station at least
 // once in ten minutes. Fitted to 590,000 heard and unheard pairs from 22 November to

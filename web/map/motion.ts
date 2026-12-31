@@ -1,4 +1,4 @@
-import type { MapView } from "./view";
+import type { MapView } from "./view.ts";
 
 // Changes of the view that take several frames. `refine` asks for a sharp map, `settled` when no
 // further movement follows.

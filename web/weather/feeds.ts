@@ -1,4 +1,5 @@
-export const minute = 60000;
+import { date, minute, utc } from "../shared/time.ts";
+
 export function solarSeries(text: string) {
   const all: ({ "time-tag": string; "predicted_f10.7": number } | null)[] = JSON.parse(text);
   const months = new Map(all.map((row) => [row?.["time-tag"], row?.["predicted_f10.7"] ?? 0]));
@@ -199,7 +200,7 @@ type Basis = { flux?: number; effective: boolean; f2?: number; observed?: number
 export function basis({ flux, effective, f2, observed }: Basis, time: number) {
   const recent = (stamp?: number) => stamp !== undefined && time - stamp <= 12 * 60 * minute;
   const measured = [
-    recent(f2) ? `GloTEC ${new Date(f2 ?? 0).toISOString().slice(11, 16)} UTC` : "",
+    recent(f2) ? `GloTEC ${utc(f2 ?? 0)} UTC` : "",
     recent(observed) ? "GIRO" : "",
   ].filter(Boolean);
   if (!measured.length)
@@ -214,12 +215,6 @@ export function saved(collected: number | undefined, now: number, online: boolea
   // By then the effective flux has expired and only the monthly values are left.
   if (!collected || age > fluxLife)
     return `${online ? "No recent data" : "Offline"}, typical conditions`;
-  const stamp = new Date(collected);
-  const day = stamp.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
-  const date = age > 20 * 60 * minute ? `${day} ` : "";
-  return `${online ? "Old data" : "Offline, data"} ${date}${stamp.toISOString().slice(11, 16)} UTC`;
+  const day = age > 20 * 60 * minute ? `${date(collected)} ` : "";
+  return `${online ? "Old data" : "Offline, data"} ${day}${utc(collected)} UTC`;
 }

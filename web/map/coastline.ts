@@ -1,5 +1,5 @@
-import { outlines } from "../geo";
-import type { Point } from "../types";
+import { outlines } from "../shared/geo.ts";
+import type { Point } from "../shared/types.ts";
 
 // A failed download is tried again with the next station. Until then the map has no coastlines.
 let file: Promise<ArrayBuffer | undefined> | undefined;

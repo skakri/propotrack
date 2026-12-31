@@ -1,4 +1,4 @@
-import type { Point } from "./types";
+import type { Point } from "./types.ts";
 export const rim = Math.PI * 6371.393;
 export const rad = Math.PI / 180;
 export function station(input: string): Point | undefined {

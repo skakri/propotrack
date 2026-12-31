@@ -1,6 +1,6 @@
-import { antenna, chance, describe, type Station, toPath } from "../chance";
-import { el, input, text } from "./dom";
-import { store } from "./store";
+import { antenna, chance, describe, type Station, toPath } from "../engine/chance.ts";
+import { el, input, text } from "../shared/dom.ts";
+import { store } from "../shared/store.ts";
 
 // The optional station details for the chance of being heard, and the switch between that chance and
 // path support. The details never leave the browser.

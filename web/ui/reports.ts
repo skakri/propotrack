@@ -1,7 +1,7 @@
-import type { View } from "../types";
-import { minute } from "../weather/feeds";
-import { amount, heardSlot, type Link, links } from "../weather/heard";
-import { el, input, text, utc } from "./dom";
+import { el, input, text } from "../shared/dom.ts";
+import { minute, utc } from "../shared/time.ts";
+import type { View } from "../state.ts";
+import { amount, heardSlot, type Link, links } from "../weather/heard.ts";
 
 // Downloads the reports while someone needs them, and passes on the fields with contacts. They say
 // nothing about any other moment.

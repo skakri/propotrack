@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rim } from "../web/geo.ts";
 import { createView } from "../web/map/view.ts";
+import { rim } from "../web/shared/geo.ts";
 
 const phone = { width: 400, height: 500 };
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} is not ${b}`);

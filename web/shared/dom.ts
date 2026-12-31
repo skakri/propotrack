@@ -7,4 +7,3 @@ export const input = (id: string) => el<HTMLInputElement>(id);
 export const text = (id: string, s: string) => {
   el(id).textContent = s;
 };
-export const utc = (time: number) => new Date(time).toISOString().slice(11, 16);

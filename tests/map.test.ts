@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { legend, tint } from "../web/engine/raster.ts";
 import { turns } from "../web/engine/turns.ts";
-import { outlines } from "../web/geo.ts";
+import { outlines } from "../web/shared/geo.ts";
 
 test("coastlines keep their shape with far fewer points", () => {
   let points = 0;

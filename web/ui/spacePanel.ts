@@ -1,27 +1,22 @@
-import type { Frame } from "../types.ts";
-import { minute } from "../weather/feeds.ts";
+import type { Frame } from "../engine/messages.ts";
+import { el, input, text } from "../shared/dom.ts";
+import { date, day, hour, isPast, minute, stamp, utc } from "../shared/time.ts";
 import {
   aIndex,
   condition,
-  date,
   type Flux,
   fluxAt,
   halfHours,
-  isPast,
   type KpRow,
   kpAt,
   measured,
   peak,
   scale,
-  stamp,
   storms,
   summary,
 } from "../weather/space.ts";
 import { space } from "../weather/weather.ts";
-import { el, input, text, utc } from "./dom.ts";
 
-const hour = 60 * minute;
-const day = 24 * hour;
 type Space = { kp?: KpRow[]; flux?: Flux };
 type Bar = { from: number; value?: number; ahead?: boolean; storm?: boolean; title: string };
 

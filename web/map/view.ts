@@ -1,5 +1,5 @@
-import { rim } from "../geo.ts";
-import { viewport } from "../viewport.ts";
+import { rim } from "../shared/geo.ts";
+import { viewport } from "../shared/viewport.ts";
 
 // A spot on the canvas in CSS pixels from its centre, with y increasing downwards.
 export type Spot = { x: number; y: number };

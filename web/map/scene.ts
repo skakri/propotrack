@@ -1,7 +1,8 @@
-import { project, rim } from "../geo";
-import type { Frame, Point } from "../types";
-import type { Link } from "../weather/heard";
-import type { Spot } from "./view";
+import type { Frame } from "../engine/messages.ts";
+import { project, rim } from "../shared/geo.ts";
+import type { Point } from "../shared/types.ts";
+import type { Link } from "../weather/heard.ts";
+import type { Spot } from "./view.ts";
 
 // A sporadic E cloud, with the rim at 1. The endpoint of the hop is in map kilometres.
 type Marker = { x: number; y: number; muf: number; active: boolean; endpoint?: number[] };

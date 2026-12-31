@@ -1,10 +1,8 @@
 import type { FluxDays } from "../../worker/flux.ts";
 import type { Kp } from "../../worker/kp.ts";
-import { minute } from "./feeds.ts";
+import { date, day, hour, isPast, minute, stamp } from "../shared/time.ts";
 
 // What the space weather panel says. Only Kp also reaches the propagation model.
-const hour = 60 * minute;
-const day = 24 * hour;
 
 export type KpRow = { from: number; to: number; kp: number; observed: string };
 export function kpRows(text: string): KpRow[] {
@@ -109,14 +107,6 @@ export function fluxAt(flux: Flux | undefined, time: number, now: number) {
   // The next noon value can take more than a day to arrive. Three days mean that it did not.
   if (row && time - row.time <= 3 * day) return { ...row, measured: true };
 }
-
-export const date = (time: number) =>
-  new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-export const stamp = (time: number) =>
-  `${date(time)} ${new Date(time).toISOString().slice(11, 16)} UTC`;
-// Ten minutes' grace: the page's "now" trails the clock.
-export const grace = 10 * minute;
-export const isPast = (time: number, now: number) => time < now - grace;
 
 function trend(flux: Flux, time: number, now: number) {
   const present = fluxAt(flux, time, now);

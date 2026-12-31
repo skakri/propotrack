@@ -1,10 +1,10 @@
-import { project, rad, rim } from "../geo";
-import type { Point } from "../types";
-import { spacing } from "../viewport";
-import { amount, type Link, outline } from "../weather/heard";
-import type { Colours } from "./colours";
-import { cloudSize, type Scene } from "./scene";
-import type { MapView } from "./view";
+import { project, rad, rim } from "../shared/geo.ts";
+import type { Point } from "../shared/types.ts";
+import { spacing } from "../shared/viewport.ts";
+import { amount, type Link, outline } from "../weather/heard.ts";
+import type { Colours } from "./colours.ts";
+import { cloudSize, type Scene } from "./scene.ts";
+import type { MapView } from "./view.ts";
 
 type Ctx = CanvasRenderingContext2D;
 const small = "11px monospace";

@@ -16,9 +16,9 @@ import {
   Sun,
   X,
 } from "lucide";
-import { legend } from "../engine/raster";
-import { el } from "./dom";
-import { flowing } from "./logo";
+import { legend } from "../engine/raster.ts";
+import { el } from "../shared/dom.ts";
+import { flowing } from "../shared/logo.ts";
 
 // What the page needs once and the map never touches again.
 createIcons({

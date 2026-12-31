@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { antenna, chance, chanceTable, colour, describe, limit, scale } from "../web/chance.ts";
+import {
+  antenna,
+  chance,
+  chanceTable,
+  colour,
+  describe,
+  limit,
+  scale,
+} from "../web/engine/chance.ts";
 
 const path = (km: number, hops: number, loss: number, muf: number) => ({ km, hops, loss, muf });
 const watts = (dbm: number) => 10 ** (dbm / 10 - 3);

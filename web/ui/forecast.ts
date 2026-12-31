@@ -1,8 +1,9 @@
-import { bands, hours } from "../bands";
-import { chance, describe, type Station, scale } from "../chance";
-import type { Point, Prediction } from "../types";
-import { minute } from "../weather/feeds";
-import { el } from "./dom";
+import { chance, describe, type Station, scale } from "../engine/chance.ts";
+import type { Prediction } from "../engine/messages.ts";
+import { bands, hours } from "../shared/bands.ts";
+import { el } from "../shared/dom.ts";
+import { minute } from "../shared/time.ts";
+import type { Point } from "../shared/types.ts";
 
 const date = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",

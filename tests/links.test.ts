@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bands } from "../web/bands.ts";
-import { project, rim, station } from "../web/geo.ts";
 import { mapLink, parseLink } from "../web/links.ts";
+import { bands } from "../web/shared/bands.ts";
+import { project, rim, station } from "../web/shared/geo.ts";
 
 const site = "https://propo.yl3ask.radio/";
 const read = (value: string) => parseLink(new URL(value, site));

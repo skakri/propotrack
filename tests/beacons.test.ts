@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { beacons, scheduled } from "../web/beacons.ts";
-import { station } from "../web/geo.ts";
+import { station } from "../web/shared/geo.ts";
 
 test("the beacon turns follow the published schedule", () => {
   const at = (stamp: string, mhz: number) =>

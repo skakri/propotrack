@@ -3,8 +3,8 @@
 // countryInfo.txt and alternateNamesV2.txt.
 import { createReadStream, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { locator } from "../web/geo.ts";
 import { fold } from "../web/places.ts";
+import { locator } from "../web/shared/geo.ts";
 
 const folder = process.argv[2];
 if (!folder) throw Error("Name the folder with the GeoNames files.");

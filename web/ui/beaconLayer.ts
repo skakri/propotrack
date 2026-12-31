@@ -1,7 +1,8 @@
-import { beacons, scheduled } from "../beacons";
-import { project, station } from "../geo";
-import type { Point, View } from "../types";
-import { input, text } from "./dom";
+import { beacons, scheduled } from "../beacons.ts";
+import { input, text } from "../shared/dom.ts";
+import { project, station } from "../shared/geo.ts";
+import type { Point } from "../shared/types.ts";
+import type { View } from "../state.ts";
 
 export type Mark = { call: string; place: number[]; active: boolean };
 // Keeps the layer up to date. Their turns change every ten seconds.

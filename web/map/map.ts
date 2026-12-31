@@ -1,15 +1,16 @@
-import type { Frame, Point } from "../types";
-import { store } from "../ui/store";
-import type { Link } from "../weather/heard";
-import { context } from "./canvas";
-import { coastline } from "./coastline";
-import { createColours } from "./colours";
-import { drawMap } from "./draw";
-import { gestures } from "./gestures";
-import { motion } from "./motion";
-import { type Beacon, clouds, reachable, type Scene, target } from "./scene";
-import { standby } from "./standby";
-import { createView, type Spot } from "./view";
+import type { Frame } from "../engine/messages.ts";
+import { store } from "../shared/store.ts";
+import type { Point } from "../shared/types.ts";
+import type { Link } from "../weather/heard.ts";
+import { context } from "./canvas.ts";
+import { coastline } from "./coastline.ts";
+import { createColours } from "./colours.ts";
+import { drawMap } from "./draw.ts";
+import { gestures } from "./gestures.ts";
+import { motion } from "./motion.ts";
+import { type Beacon, clouds, reachable, type Scene, target } from "./scene.ts";
+import { standby } from "./standby.ts";
+import { createView, type Spot } from "./view.ts";
 
 // The map on its canvas. The rest of the page uses only what this returns.
 export type PropagationMap = ReturnType<typeof createMap>;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { effectiveFlux, ionosphere, minute } from "../web/weather/feeds.ts";
+import { minute } from "../web/shared/time.ts";
+import { effectiveFlux, ionosphere } from "../web/weather/feeds.ts";
 import { fluxHistory, glotec } from "../worker/f2.ts";
 import worker from "../worker/index.ts";
 

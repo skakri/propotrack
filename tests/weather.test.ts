@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { minute } from "../web/weather/feeds.ts";
+import { minute } from "../web/shared/time.ts";
 import { series, space, weather } from "../web/weather/weather.ts";
 
 const hour = 60 * minute;

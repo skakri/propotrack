@@ -1,8 +1,8 @@
 import shader from "../../pkg/propagation.glsl?raw";
-import { Engine } from "../../pkg/propotrack";
-import { columns } from "../chance";
-import { detailSize } from "../viewport";
-import { parameters, type RasterInput } from "./raster";
+import { Engine } from "../../pkg/propotrack.js";
+import { detailSize } from "../shared/viewport.ts";
+import { columns } from "./chance.ts";
+import { parameters, type RasterInput } from "./raster.ts";
 
 // No vertex buffers. The fragment at (0,0) is also the first pixel read back.
 const triangle = `#version 300 es

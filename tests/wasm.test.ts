@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Engine, initSync } from "../pkg/propotrack.js";
-import { chance, chanceTable, colour, scale, toPath } from "../web/chance.ts";
-import { rim } from "../web/geo.ts";
+import { chance, chanceTable, colour, scale, toPath } from "../web/engine/chance.ts";
+import { rim } from "../web/shared/geo.ts";
 
 initSync({ module: readFileSync("pkg/propotrack_bg.wasm") });
 test("Wasm matches FT8YL at the JavaScript boundary", () => {

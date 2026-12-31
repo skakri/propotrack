@@ -1,12 +1,12 @@
-import init, { Engine } from "../../pkg/propotrack";
-import { chanceTable, colour } from "../chance";
-import type { Frame, Job } from "../types";
-import { dimensions } from "../viewport";
-import { weather } from "../weather/weather";
-import { type Accelerator, initializeGpu } from "./gpu";
-import { model } from "./model";
-import type { RasterInput } from "./raster";
-import { turns } from "./turns";
+import init, { Engine } from "../../pkg/propotrack.js";
+import { dimensions } from "../shared/viewport.ts";
+import { weather } from "../weather/weather.ts";
+import { chanceTable, colour } from "./chance.ts";
+import { type Accelerator, initializeGpu } from "./gpu.ts";
+import type { Frame, Job } from "./messages.ts";
+import { model } from "./model.ts";
+import type { RasterInput } from "./raster.ts";
+import { turns } from "./turns.ts";
 
 const ready = init();
 let gpu: Accelerator | undefined;

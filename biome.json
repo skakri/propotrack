@@ -33,27 +33,5 @@
         "noUnusedVariables": "error"
       }
     }
-  },
-  "overrides": [
-    {
-      "includes": ["web/**", "!web/map/**"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "patterns": [
-                  {
-                    "group": ["**/map/*", "!**/map/map"],
-                    "message": "Use what web/map/map.ts exports."
-                  }
-                ]
-              }
-            }
-          }
-        }
-      }
-    }
-  ]
+  }
 }

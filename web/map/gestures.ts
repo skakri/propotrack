@@ -1,4 +1,4 @@
-import type { Spot } from "./view";
+import type { Spot } from "./view.ts";
 
 // Turns fingers, mouse and wheel into what they mean for the map. Spots are relative to its centre.
 export function gestures(

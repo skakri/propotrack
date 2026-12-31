@@ -1,4 +1,4 @@
-import { nearest } from "./bands.ts";
+import { nearest } from "./shared/bands.ts";
 
 // The NCDXF/IARU International Beacon Project, in the order of transmission.
 // Order and places from https://en.wikipedia.org/wiki/International_Beacon_Project, December 2026.

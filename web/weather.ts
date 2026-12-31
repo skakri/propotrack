@@ -83,7 +83,11 @@ async function read<T>(
   // Verify the slot before using an entry. It may be left over from an earlier day.
   const fits = (item?: Snapshot) => (!slot || item?.time === Number(slot) ? item : undefined);
   const local = decode(fits(kept), time, parse);
-  if (local && kept && (slot || lasts(name, kept.time) || Date.now() - (kept.fetched ?? 0) < reuse))
+  if (
+    local &&
+    kept &&
+    (slot || lasts(name, kept.time) || Math.abs(Date.now() - (kept.fetched ?? 0)) < reuse)
+  )
     return local;
   if (Date.now() >= deadline) return local;
   try {

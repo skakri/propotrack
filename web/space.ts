@@ -123,9 +123,9 @@ function trend(flux: Flux, time: number, now: number) {
   if (!present) return;
   const notable = (a: number, b: number) => Math.abs(b - a) >= 0.1 * a;
   const next = isPast(time, now) ? undefined : predicted(flux, time + 2 * day);
-  // Comparing two issues would show their difference, not a trend.
-  const newest = Math.max(...flux.forecast.map(({ issued }) => issued));
-  if (next?.issued === newest && notable(present.flux, next.flux)) {
+  // Comparing two forecasts would show their difference, not a trend.
+  const comparable = present.measured || next?.issued === predicted(flux, time)?.issued;
+  if (next && comparable && notable(present.flux, next.flux)) {
     const verb = next.flux > present.flux ? "rise" : "fall";
     return `Solar flux is expected to ${verb} from ${present.flux} to ${next.flux} by ${date(next.time)}.`;
   }

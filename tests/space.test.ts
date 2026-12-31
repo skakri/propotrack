@@ -311,6 +311,30 @@ test("the flux trend does not compare a new forecast with an old one", () => {
   ]);
 });
 
+test("the 27-day outlook of a Monday does not hide or fake a trend", () => {
+  const outlook = (near: number, far: number) =>
+    fluxOutlook(
+      JSON.stringify({
+        measured: [[at(29, 20), 100]],
+        near: {
+          issued: at(29, 22),
+          rows: [
+            [at(30), near],
+            [at(31), near],
+          ],
+        },
+        far: { issued: at(30, 7), rows: [30, 31, 32, 33].map((day) => [at(day), far]) },
+      }),
+    );
+  // The measured value may be compared with any forecast.
+  assert.match(say(now, now, [hp(1)], { flux: outlook(115, 115) }).join(), /from 100 to 115/);
+  // A value from one forecast may not be compared with the other.
+  const later = say(at(31, 13), now, [row(at(31, 12), 1, "predicted")], {
+    flux: outlook(100, 115),
+  });
+  assert.doesNotMatch(later.join(), /Solar flux/);
+});
+
 test("Hp30 stands in for a finished interval that NOAA has not listed yet", () => {
   // 30 December 2026 at 15:09 UTC.
   const half = (time: string, kp: number, minutes = 30) => ({

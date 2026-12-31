@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import worker from "../worker/index.ts";
 
 // Cloudflare runs the two schedules as separate invocations.
-const main = "*/5 * * * *";
-const ion = "1-56/5 * * * *";
+const [main, ion] = JSON.parse(readFileSync("wrangler.jsonc", "utf8")).triggers.crons as string[];
 
 // As much of KV as the Worker uses, with the keys it asked for. Values are text or JSON.
 function fakeKv(values: Record<string, unknown> = {}) {
@@ -275,6 +275,9 @@ test("a failed source carries over its last good value until it is too old", asy
   assert.deepEqual(await run({ [`ion/${older.time}`]: older }), { time: slot, flux, f2 });
   const stale = { ...older, f2: { ...f2, time: slot - 361 * minute } };
   assert.deepEqual(await run({ [`ion/${older.time}`]: stale }), { time: slot, flux });
+  // The collector may have missed most of an hour.
+  const gap = { ...older, time: slot - 50 * minute };
+  assert.deepEqual(await run({ [`ion/${gap.time}`]: gap }), { time: slot, flux, f2 });
   assert.equal(await run({}), null);
 });
 
@@ -290,6 +293,17 @@ test("live feeds bypass browser caching on both edge misses and hits", async (t)
       const kept = cache.get(`https://example.test/api/${name}`);
       assert.equal(kept?.headers.get("Cache-Control"), "public, max-age=60");
     }
+});
+
+test("the browser learns when each answer was collected", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url: string) => upstream(url));
+  const kv = fakeKv();
+  const time = december(20, 6);
+  t.mock.timers.enable({ apis: ["Date"], now: time });
+  fakeCaches(t);
+  await scheduled(main, time, kv.env);
+  for (const path of ["drap", `drap/${time}`, "kp"])
+    assert.equal((await ask(path, kv.env)).headers.get("X-Collected"), String(time), path);
 });
 
 test("one request returns the chart's past day, looking back like the map does", async (t) => {
@@ -392,6 +406,7 @@ test("live reports are one cached query for everyone and carry no callsigns", as
   assert.equal(fetch.mock.callCount(), 1);
   const query = new URL(`${fetch.mock.calls[0].arguments[0]}`).searchParams.get("query") ?? "";
   assert.ok(query.includes(`toDateTime(${slot / 1000 - 1200},'UTC')`));
+  assert.ok(query.includes("HAVING uniqExact(sa) >= 3 AND uniqExact(sb) >= 3"));
   // Too early, too old, or not a slot: never forwarded.
   for (const path of ["", `/${slot + 10 * minute}`, `/${slot - 60 * minute}`, `/${slot + 1}`])
     assert.equal((await ask(`heard${path}`, env)).status, 404, path);

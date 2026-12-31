@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { effectiveFlux, ionosphere, minute } from "../web/feeds.ts";
 import { fluxHistory, glotec } from "../worker/f2.ts";
+import worker from "../worker/index.ts";
 
 const time = Date.UTC(2026, 11, 20, 12);
 const hour = 60 * minute;
@@ -138,4 +139,30 @@ test("F2 grids are decoded only when complete", () => {
   assert.ok(parsed && Math.abs(parsed.fo[5] - 8.98) < 1e-6 && parsed.cover[5] === 0.5);
   f2.fo.pop();
   assert.equal(ionosphere(JSON.stringify({ time, f2 }), time)?.f2, undefined);
+});
+
+test("the collector stores the newest GloTEC grid, unless it is stale", async (t) => {
+  const file = upstream();
+  for (const [stamp, stored] of [
+    ["2026-12-20T11:30:00Z", Date.UTC(2026, 11, 20, 11, 30)],
+    ["2026-12-20T10:00:00Z", undefined],
+  ] as const) {
+    t.mock.method(globalThis, "fetch", async (url: string) =>
+      url.endsWith("geojson_2d_urt.json")
+        ? new Response(`"/products/glotec/a.geojson", "time_tag": "${stamp}"}]`)
+        : url.endsWith("a.geojson")
+          ? { ok: true, body: download(file) }
+          : new Response(null, { status: 503 }),
+    );
+    let snapshot = "{}";
+    const WEATHER = {
+      get: async () => null,
+      put: async (_: string, body: string) => {
+        snapshot = body;
+      },
+    } as unknown as KVNamespace;
+    const event = { cron: "1-56/5 * * * *", scheduledTime: time, noRetry() {} };
+    await assert.rejects(async () => worker.scheduled(event, { WEATHER }), /essn 503/);
+    assert.equal(JSON.parse(snapshot).f2?.time, stored);
+  }
 });

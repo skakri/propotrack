@@ -35,7 +35,7 @@ curl -fsS 'http://localhost:8787/__scheduled?cron=1-56/5+*+*+*+*'
 Reload the map after collection. For frontend development alone, `npm run dev` starts Vite with the fallback ionosphere. No Cloudflare credentials are needed for either local workflow.
 
 - `npm run format` runs rustfmt and Biome with safe fixes.
-- `npm run check` enforces formatting, Clippy and Biome with warnings treated as errors, runs native tests, builds Wasm, checks both TypeScript projects in strict mode, bundles the site and runs the Node tests.
+- `npm run check` enforces formatting, Clippy and Biome with warnings treated as errors, runs native tests, builds Wasm, checks the TypeScript of the site, the Worker and the tests in strict mode, bundles the site and runs the Node tests.
 - `npx playwright install chromium` then `npm run smoke` exercises the production bundle. Set `MAP_URL=http://localhost:8787` to include local KV. Set `CHROME_CHANNEL=chrome` to use installed Chrome.
 - GitHub Actions runs checks, browser tests and a Wrangler deployment dry run for pushes and pull requests.
 
@@ -96,7 +96,7 @@ Measurements come from IndexedDB. The last ionosphere snapshot stands in for a m
 ## Architecture
 
 - **Rust library** with native tests, compiled to wasm32-unknown-unknown via wasm-bindgen. The engine ports FT8YL's projection, solar geometry, CCIR ionosphere, P.1239 deciles, F2 mode comparison, absorption, Kp weighting and raster generation. Source notices are under `public/`.
-- **Browser Web Worker** owns Wasm and model state. Cache ionosphere by UTC interval and flux. Reuse it across frequency changes. The Wasm fallback renders a coarse preview and refines it in cancellable strips. WebGPU dispatches a compute shader for the full raster. Transfer pixel buffers to the UI.
+- **Browser Web Worker** owns Wasm and model state. Keep the model for one place, time and set of weather data. Reuse it across frequency changes. The Wasm fallback renders a coarse preview and refines it in cancellable strips. WebGPU dispatches a compute shader for the full raster. Transfer pixel buffers to the UI.
 - **TypeScript, Vite and Canvas 2D** for controls, compositing and hit testing. Bundle outlines and model tables. Cache versioned assets locally and use IndexedDB for recently viewed weather snapshots.
 - **Cloudflare Workers Static Assets** serves the frontend. A TypeScript Worker handles only the weather API and a scheduled collector.
 - **Workers KV** stores shared NOAA inputs and derived Es estimates. No station coordinates, frequency selections or rendered maps are needed by the server.
@@ -183,7 +183,7 @@ The same data were used to test separate bounce losses for sea and land. Signals
 
 ### Ionosphere snapshot
 
-Each `ion/<slot>` value is a compact product for the browser. It never contains upstream records. A second Cron Trigger collects it one minute after the other feeds, because receiving and parsing GloTEC uses much of the CPU limit for one invocation. Its sources fail independently. When flux or GloTEC fails, the collector copies the value from one of the previous three slots, up to six hours after the GloTEC valid time. Any other missing field means the browser does without it.
+Each `ion/<slot>` value is a compact product for the browser. It never contains upstream records. A second Cron Trigger collects it one minute after the other feeds, because receiving and parsing GloTEC uses much of the CPU limit for one invocation. Its sources fail independently. When flux or GloTEC fails, the collector copies the value from the newest snapshot of the last six hours. GloTEC counts until six hours after its valid time. Any other missing field means the browser does without it.
 
 `flux` holds a week of hourly [effective solar flux](https://prop.kc2g.com/api/essn.json) that KC2G fits to ionosonde measurements. It is computed from their sunspot number, because their own flux uses a different curve from the model. It replaces the monthly F10.7 prediction because the CCIR maps respond to the state of the ionosphere and a monthly prediction can miss it by a wide margin. The last value holds for three days. Outside that range the model uses the monthly prediction, then 120.
 

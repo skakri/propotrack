@@ -97,7 +97,8 @@ type Snapshot = { flux?: Flux; f2?: F2 };
 // Flux and GloTEC carry their own timestamps and the browser fades them with age, so an earlier
 // value beats none. Regional readings are only good for minutes and are never reused.
 async function lastGood(time: number, kv: KVNamespace): Promise<Snapshot> {
-  for (let i = 1; i <= 3; i++) {
+  // Six hours, in case the collector missed some time.
+  for (let i = 1; i <= 36; i++) {
     const found = await kv.get<Snapshot>(`ion/${time - i * periods.ion * minute}`, "json");
     if (!found) continue;
     const { flux, f2 } = found;

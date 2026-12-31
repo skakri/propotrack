@@ -188,6 +188,22 @@ test("a stored copy that does not reach the chosen time is not downloaded again"
   assert.deepEqual(asked.sort(), ["kp", "solar"]);
 });
 
+test("a copy from a clock that ran ahead does not count as fresh", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: now + 4 * hour });
+  fakeDatabase(t);
+  let asked = 0;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url !== "/api/kp") return new Response(null, { status: 404 });
+    asked++;
+    const rows = [{ time_tag: "2026-12-21T12:00:00", kp: 2, observed: "predicted" }];
+    return new Response(JSON.stringify(rows), { headers: { "X-Collected": `${now}` } });
+  });
+  await weather(now, false, signal);
+  t.mock.timers.setTime(now);
+  await weather(now, false, signal);
+  assert.equal(asked, 2);
+});
+
 test("an open page asks for flux and the solar cycle once the server has collected them again", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now });
   fakeDatabase(t);

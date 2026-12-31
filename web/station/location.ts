@@ -1,9 +1,9 @@
+import { suggest } from "../places/suggest.ts";
 import { el, input, text } from "../shared/dom.ts";
 import { locator, station } from "../shared/geo.ts";
 import { store } from "../shared/store.ts";
 import type { Point } from "../shared/types.ts";
 import type { State } from "../state.ts";
-import { suggest } from "./suggest.ts";
 
 export const demo = { point: { lat: 56.95, lon: 24.1 }, label: "Riga (demo)" };
 const named = (value: string, point = station(value)) =>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { beacons, scheduled } from "../web/beacons.ts";
+import { beacons, scheduled } from "../web/layers/schedule.ts";
 import { station } from "../web/shared/geo.ts";
 
 test("the beacon turns follow the published schedule", () => {

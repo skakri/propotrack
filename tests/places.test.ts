@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { fold, parse, search } from "../web/places.ts";
+import { fold, parse, search } from "../web/places/places.ts";
 import { station } from "../web/shared/geo.ts";
 
 const places = parse(readFileSync("data/places.txt", "utf8"));

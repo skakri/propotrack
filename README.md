@@ -76,7 +76,7 @@ Zooming and panning keep the global raster visible while the worker calculates a
 
 ### Beacons
 
-The 18 beacons of the [NCDXF/IARU International Beacon Project](https://www.ncdxf.org/beacon/) take turns of ten seconds on 14.100, 18.110, 21.150, 24.930 and 28.200 MHz. The optional layer marks them all and highlights the one scheduled on the tuned band, from the published order and the clock of the device. It needs no connection. Some beacons are silent for long periods, so it says "scheduled", not "on air". A click near a beacon selects its path. `web/beacons.ts` holds the order and places.
+The 18 beacons of the [NCDXF/IARU International Beacon Project](https://www.ncdxf.org/beacon/) take turns of ten seconds on 14.100, 18.110, 21.150, 24.930 and 28.200 MHz. The optional layer marks them all and highlights the one scheduled on the tuned band, from the published order and the clock of the device. It needs no connection. Some beacons are silent for long periods, so it says "scheduled", not "on air". A click near a beacon selects its path. `web/layers/schedule.ts` holds the order and places.
 
 ### Rendering and compatibility
 

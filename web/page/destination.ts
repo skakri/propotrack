@@ -1,8 +1,8 @@
+import { suggest } from "../places/suggest.ts";
 import { el, input } from "../shared/dom.ts";
 import { locator, station } from "../shared/geo.ts";
 import type { Point } from "../shared/types.ts";
 import type { State } from "../state.ts";
-import { suggest } from "../ui/suggest.ts";
 
 // The field for a destination. Returns what shows where the path goes.
 export function destination(on: {

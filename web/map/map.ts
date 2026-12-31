@@ -12,6 +12,8 @@ import { type Beacon, clouds, reachable, type Scene, target } from "./scene.ts";
 import { standby } from "./standby.ts";
 import { createView, type Spot } from "./view.ts";
 
+export type { Beacon } from "./scene.ts";
+
 // The map on its canvas. The rest of the page uses only what this returns.
 export type PropagationMap = ReturnType<typeof createMap>;
 export function createMap(

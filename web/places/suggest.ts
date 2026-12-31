@@ -1,6 +1,6 @@
 import source from "../../data/places.txt?url";
-import { type Hit, type Place, parse, search } from "../places.ts";
 import { station } from "../shared/geo.ts";
+import { type Hit, type Place, parse, search } from "./places.ts";
 
 let loading: Promise<Place[]> | undefined;
 // The first field in use downloads the places. A failure is retried on the next focus.

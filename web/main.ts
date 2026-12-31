@@ -1,3 +1,4 @@
+import { beaconLayer } from "./layers/beacons.ts";
 import { parseLink } from "./links.ts";
 import { createMap } from "./map/map.ts";
 import { destination } from "./page/destination.ts";
@@ -9,18 +10,17 @@ import { flowing } from "./shared/logo.ts";
 import { store } from "./shared/store.ts";
 import { minute } from "./shared/time.ts";
 import type { Point } from "./shared/types.ts";
-import { beaconLayer } from "./ui/beaconLayer.ts";
 import "./page/page.ts";
 import { forecast } from "./forecast/forecast.ts";
+import { reports } from "./layers/reports.ts";
 import { pathLines } from "./page/path.ts";
 import { timeline } from "./page/timeline.ts";
 import { tuner } from "./page/tuner.ts";
 import { createRequests } from "./request.ts";
 import { showWeather } from "./space/space.ts";
 import { createState } from "./state.ts";
-import { gear } from "./ui/gear.ts";
-import { cached, demo, remembered, stationDialog } from "./ui/location.ts";
-import { reports } from "./ui/reports.ts";
+import { gear } from "./station/gear.ts";
+import { cached, demo, remembered, stationDialog } from "./station/location.ts";
 import { share } from "./ui/share.ts";
 import { basis, saved } from "./weather/feeds.ts";
 

@@ -1,12 +1,12 @@
-import { beacons, scheduled } from "../beacons.ts";
+import type { Beacon } from "../map/map.ts";
 import { input, text } from "../shared/dom.ts";
 import { project, station } from "../shared/geo.ts";
 import type { Point } from "../shared/types.ts";
 import type { State } from "../state.ts";
+import { beacons, scheduled } from "./schedule.ts";
 
-export type Mark = { call: string; place: number[]; active: boolean };
 // Keeps the layer up to date. Their turns change every ten seconds.
-export function beaconLayer(current: () => State, draw: (marks: Mark[]) => void) {
+export function beaconLayer(current: () => State, draw: (beacons: Beacon[]) => void) {
   let turn = "";
   function update() {
     const { live, waiting, mhz, home } = current();

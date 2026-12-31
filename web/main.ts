@@ -81,7 +81,8 @@ function loading(on: boolean) {
 }
 const colors = legend.map(({ at, color }) => `${color} ${at * 100}%`);
 el("scale").style.background = `linear-gradient(90deg, ${colors})`;
-let mhz = Number(store.getItem("frequency")) || 7.074;
+const usual = 7.074;
+let mhz = usual;
 let now = Date.now(),
   time = now,
   id = 0,
@@ -89,10 +90,13 @@ let now = Date.now(),
 let pick: number[] | undefined;
 let frame: Frame | undefined;
 let pinned = false;
+const isLive = () => !pinned && offset.valueAsNumber === 0;
 let homeGrid = locator(home);
 let destination: string | undefined;
 // Shows where the path goes, but never replaces what is being typed.
 function showDestination() {
+  // A clicked point gets its name with the next frame.
+  el<HTMLButtonElement>("share").disabled = waitingForLocation || Boolean(pick && !destination);
   if (document.activeElement === el("to")) return;
   input("to").value = destination ?? "";
   input("to").setCustomValidity("");
@@ -107,7 +111,6 @@ const map = chart(
   (point) => {
     pick = point;
     destination = undefined;
-    el<HTMLButtonElement>("share").disabled = Boolean(point);
     updatePanel(true);
     request();
   },
@@ -128,7 +131,6 @@ const panel = forecast(
 function leave() {
   pick = undefined;
   destination = undefined;
-  el<HTMLButtonElement>("share").disabled = false;
   map.clear();
   updatePanel(true);
   request();
@@ -174,7 +176,7 @@ function request(moving = false, wait = moving) {
 }
 
 function tune(value: number, save = true, wait = false) {
-  mhz = Math.max(1.8, Math.min(30, value || 7.074));
+  mhz = Math.max(1.8, Math.min(30, value || usual));
   mhz = Number(mhz.toFixed(3));
   frequency.value = mhz.toFixed(3);
   if (save) store.setItem("frequency", frequency.value);
@@ -241,7 +243,7 @@ let asking = false;
 let retry = 0;
 function showHeard() {
   const on = input("heard").checked;
-  const live = !pinned && offset.valueAsNumber === 0;
+  const live = isLive();
   const recent = reports && Date.now() - reports.slot <= 60 * minute ? reports : undefined;
   const fields =
     on && live && recent && !waitingForLocation ? links(recent.csv, mhz, homeGrid) : [];
@@ -279,13 +281,11 @@ function proof() {
     return link && `${amount(link.count)} pairs`;
   };
   panel.confirm(pairs);
-  return offset.valueAsNumber === 0
-    ? [`WSPR now ${from}–${to}: ${pairs(mhz) ?? "too few reports"}`]
-    : [];
+  return isLive() ? [`WSPR now ${from}–${to}: ${pairs(mhz) ?? "too few reports"}`] : [];
 }
 async function refreshHeard() {
   const slot = heardSlot(Date.now());
-  const wanted = (input("heard").checked || pick) && !pinned && offset.valueAsNumber === 0;
+  const wanted = (input("heard").checked || pick) && isLive();
   if (!wanted || document.hidden || asking || reports?.slot === slot || Date.now() < retry)
     return showHeard();
   asking = true;
@@ -304,7 +304,7 @@ async function refreshHeard() {
 let turn = "";
 function showBeacons() {
   const on = input("beacons").checked && !waitingForLocation;
-  const live = !pinned && offset.valueAsNumber === 0;
+  const live = isLive();
   const active = on && live ? scheduled(Date.now(), mhz) : undefined;
   const next = [on, live, mhz, active?.call, home.lat, home.lon].join();
   if (next === turn) return;
@@ -451,8 +451,7 @@ function showBasis() {
   if (!frame || frame.id !== id) return;
   const old = saved(frame.collected, Date.now(), navigator.onLine);
   text("status", frame.pending ? "Refining…" : (old ?? basis(frame, time)));
-  if (!pinned && offset.valueAsNumber === 0)
-    text("mode", old ? (frame.collected ? "Saved data" : "Typical") : "Current");
+  if (isLive()) text("mode", old ? (frame.collected ? "Saved data" : "Typical") : "Current");
 }
 window.addEventListener("offline", showBasis);
 window.addEventListener("online", () => {
@@ -488,7 +487,6 @@ function showPath(data: Frame) {
     const [lat, lon, score, muf, loss, hops] = data.info;
     destination ??= locator({ lat, lon });
     showDestination();
-    el<HTMLButtonElement>("share").disabled = false;
     const bearing = (Math.atan2(pick[0], pick[1]) / rad + 360) % 360;
     el("path").hidden = false;
     text(
@@ -522,7 +520,6 @@ function center(point: Point, label = locator(point), to?: string) {
   destination = to;
   const target = station(to ?? "");
   pick = target ? project(home, target) : undefined;
-  el<HTMLButtonElement>("share").disabled = false;
   updatePanel();
   frame = undefined;
   esPath.hidden = true;
@@ -642,7 +639,7 @@ const drawCard = share(
     to: destination,
     mhz,
     time,
-    live: !pinned && offset.valueAsNumber === 0,
+    live: isLive(),
     frame,
     settled: frame?.id === id && !frame.pending,
     station: shading(),
@@ -679,7 +676,6 @@ function openLink() {
     updatePanel();
     el("path").hidden = true;
     loading(true);
-    el<HTMLButtonElement>("share").disabled = true;
     text("locator", "Locating…");
     text("status", "Waiting for location…");
     locate(true);
@@ -689,7 +685,7 @@ function openLink() {
       if (token === locating && waitingForLocation) center(demo, "Riga (demo)", destination);
     }, 15000);
   }
-  tune(state.mhz ?? (Number(store.getItem("frequency")) || 7.074), false);
+  tune(state.mhz ?? Number(store.getItem("frequency")), false);
   timeline();
   clearTimeout(warningTimer);
   el("invalid").hidden = invalid.length === 0;

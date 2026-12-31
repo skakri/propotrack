@@ -380,6 +380,7 @@ try {
     await early.fill("#to", "JO62");
     await early.press("#to", "Enter");
     await early.fill("#to", last);
+    assert.ok(await early.isDisabled("#share"));
     await early.evaluate((answer) => {
       document.activeElement.blur();
       window[answer]();
@@ -387,6 +388,7 @@ try {
     await shown(early);
     assert.equal(await early.inputValue("#to"), last);
     assert.equal(await early.isVisible("#path"), Boolean(last));
+    assert.ok(await early.isEnabled("#share"));
     await early.close();
   }
   const esPage = await browser.newPage({ viewport: { width: 390, height: 844 } });

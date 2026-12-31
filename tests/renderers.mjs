@@ -178,6 +178,11 @@ try {
       support.every(({ most }) => most > 200),
       JSON.stringify(support),
     );
+    // Sporadic E only adds circles, so the finished map stays.
+    await worker.evaluate(() => drawn.splice(0));
+    await page.evaluate(() => document.querySelector("#es").click());
+    await ready();
+    assert.deepEqual(await worker.evaluate(() => drawn.map(({ size }) => size)), [320]);
     await page.evaluate(() => {
       localStorage.setItem("map.mode", "chance");
       for (const [id, value] of [

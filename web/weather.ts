@@ -196,12 +196,7 @@ const isLive = (time: number, now: number) => time > now - grace;
 const usable = <T extends { time: number }>(ion: T | undefined, time: number) =>
   ion && time - ion.time <= 24 * 60 * minute ? ion : undefined;
 
-export async function weather(
-  time: number,
-  aurora: boolean,
-  esEnabled: boolean,
-  signal: AbortSignal,
-) {
+export async function weather(time: number, aurora: boolean, signal: AbortSignal) {
   const now = Date.now();
   const last = newest(now, signal);
   const [predicted, kp, drap, forecast, latest, ion] = await Promise.all([
@@ -221,7 +216,7 @@ export async function weather(
     drap,
     forecast,
     ion: usable(ion, time),
-    es: esEnabled && time <= now ? ion?.es : undefined,
+    es: time <= now ? ion?.es : undefined,
   };
 }
 

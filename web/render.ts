@@ -99,12 +99,12 @@ async function drawWasm(
 
 async function render(job: Job, signal: AbortSignal) {
   const { time, lat, lon, mhz, pick, id } = job;
-  const key = [lat, lon, time, job.aurora, job.es].join("/");
+  const key = [lat, lon, time, job.aurora].join("/");
   if (previous !== key) {
     if (incoming?.key !== key) {
       incoming?.abort.abort();
       const abort = new AbortController();
-      incoming = { key, abort, result: weather(time, job.aurora, job.es, abort.signal) };
+      incoming = { key, abort, result: weather(time, job.aurora, abort.signal) };
     }
     const [result] = await Promise.all([incoming.result, ready]);
     signal.throwIfAborted();
@@ -121,7 +121,8 @@ async function render(job: Job, signal: AbortSignal) {
     previous = key;
   }
 
-  const { flux, effective, collected, kp, drap, forecast, es, ion } = conditions;
+  const { flux, effective, collected, kp, drap, forecast, ion } = conditions;
+  const es = job.es ? conditions.es : undefined;
   const esMuf =
     pick && es
       ? engine.es_muf(

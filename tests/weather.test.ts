@@ -82,7 +82,7 @@ test("map and chart use the same inputs, also around missing slots", async (t) =
   const live = await series(now, signal);
   for (const h of [-24, -5, -2, -1, 0, 1, 12, 24]) {
     const time = now + h * hour;
-    const [map, chart] = await Promise.all([weather(time, false, false, signal), live(time)]);
+    const [map, chart] = await Promise.all([weather(time, false, signal), live(time)]);
     const inputs = (c: typeof map | typeof chart) => [
       c.flux,
       c.effective,
@@ -100,7 +100,7 @@ test("map and chart use the same inputs, also around missing slots", async (t) =
   for (const h of [-3, 0, 4])
     assert.equal(
       (await chart(pinned + h * hour)).ion?.time,
-      (await weather(pinned + h * hour, false, false, signal)).ion?.time,
+      (await weather(pinned + h * hour, false, signal)).ion?.time,
     );
 });
 
@@ -114,7 +114,7 @@ test("a new slot is not asked for before the server has had time to fill it", as
   ]) {
     t.mock.timers.setTime(slot + age * minute);
     requests.length = 0;
-    await weather(Date.now(), true, false, signal);
+    await weather(Date.now(), true, signal);
     const asked = requests.filter((key) => /^(ion|aurora)\//.test(key));
     assert.ok(asked.includes(`ion/${wanted}`) && asked.includes(`aurora/${wanted}`), `${age} min`);
     assert.ok(!asked.some((key) => Number(key.split("/")[1]) > wanted), `${age} min`);
@@ -131,7 +131,7 @@ test("a stalled server holds the map up for one timeout, not one per slot", asyn
       ),
   );
   const start = performance.now();
-  const conditions = await weather(Date.now(), true, true, signal);
+  const conditions = await weather(Date.now(), true, signal);
   assert.ok(performance.now() - start < 4000);
   assert.equal(conditions.flux, undefined);
 });
@@ -139,7 +139,7 @@ test("a stalled server holds the map up for one timeout, not one per slot", asyn
 test("older snapshots stand in while the server has no new ones", async (t) => {
   const slots = [0, 10, 20, 60].map((age) => `ion/${floor(now, 10) - age * minute}`);
   serve(t, slots);
-  const found = await weather(now, false, true, signal);
+  const found = await weather(now, false, signal);
   assert.equal(found.collected, floor(now, 10) - 3 * hour);
   assert.deepEqual([found.flux, found.effective], [82, true]);
   // Sporadic E is too short-lived for that.
@@ -182,8 +182,8 @@ test("a stored copy that does not reach the chosen time is not downloaded again"
     return new Response(JSON.stringify(bodies[name]), { headers: { "X-Collected": `${now}` } });
   });
   for (const days of [20, 21, 22])
-    assert.equal((await weather(now + days * 24 * hour, false, false, signal)).kp, undefined);
-  const present = await weather(now, false, false, signal);
+    assert.equal((await weather(now + days * 24 * hour, false, signal)).kp, undefined);
+  const present = await weather(now, false, signal);
   assert.deepEqual([present.kp?.kp, present.flux], [2, 118]);
   assert.deepEqual(asked.sort(), ["kp", "solar"]);
 });
@@ -210,7 +210,7 @@ test("an open page asks for flux and the solar cycle once the server has collect
   });
   for (let time = now; time < midnight + 10 * minute; time += minute) {
     t.mock.timers.setTime(time);
-    await weather(time, false, false, signal);
+    await weather(time, false, signal);
     await space(signal);
   }
   const at = (wanted: string) => asked.flatMap(([name, time]) => (name === wanted ? [time] : []));

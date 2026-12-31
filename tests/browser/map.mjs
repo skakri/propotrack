@@ -98,6 +98,85 @@ export function mapTests() {
     assert.equal(await jumps(50, 190), 0);
     await sea.close();
   });
+  test("a second finger takes over from a drag", async () => {
+    const touch = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await touch.addInitScript(() => localStorage.setItem("map.zoom", "4"));
+    await touch.goto(`${url}#grid=KO26&band=40m`);
+    await shown(touch);
+    const [before, after] = await touch.evaluate(() => {
+      const map = document.querySelector("#map");
+      map.setPointerCapture = () => {};
+      const send = (type, pointerId, x) =>
+        map.dispatchEvent(new PointerEvent(type, { pointerId, clientX: x, clientY: 300 }));
+      const size = () => Number(map.dataset.radius);
+      send("pointerdown", 1, 100);
+      send("pointermove", 1, 200);
+      send("pointerdown", 2, 300);
+      const before = size();
+      send("pointermove", 1, 201);
+      return [before, size()];
+    });
+    // The gap shrinks from 100 to 99 pixels.
+    assert.ok(Math.abs(after / before - 0.99) < 0.001, `${after / before}`);
+    await touch.close();
+  });
+  test("controls leave the station and each other free", async () => {
+    // With the longest path: sporadic E and WSPR reports.
+    const check = async (width, height) => {
+      const tight = await browser.newPage({ viewport: { width, height } });
+      await tight.route("**/api/ion/*", (route) => {
+        const time = Number(route.request().url().split("/").at(-1));
+        return route.fulfill({
+          headers: { "X-Collected": String(time) },
+          json: { time, cells: [{ lat: 0, lon: 10, muf: 22 }] },
+        });
+      });
+      await tight.route("**/api/heard/*", (route) =>
+        route.fulfill({ contentType: "text/csv", body: '7,"JJ","KJ",12\n' }),
+      );
+      await tight.addInitScript(() => localStorage.setItem("map.layer.es", "true"));
+      await tight.goto(`${url}#grid=JJ00&to=KJ00&band=40m`);
+      await tight.waitForSelector("#esPath:visible");
+      await tight.waitForFunction(() => /WSPR/.test(document.querySelector("#path").textContent));
+      const overlaps = () =>
+        tight.evaluate(() => {
+          const box = (id) => document.querySelector(id).getBoundingClientRect();
+          const plot = box("#plot");
+          const [x, y] = [plot.x + plot.width / 2, plot.y + plot.height / 2];
+          const parts = { station: { left: x - 9, right: x + 9, top: y - 9, bottom: y + 9 } };
+          for (const id of [".zoom", "#esPath", "#modes", ".legend", "#path", "#status"])
+            parts[id] = box(id);
+          const all = Object.entries(parts);
+          const outside = ({ left, right, top, bottom }) =>
+            left < plot.left || right > plot.right || top < plot.top || bottom > plot.bottom;
+          return all.flatMap(([id, a], i) => [
+            ...(outside(a) ? [`${id} is cut off`] : []),
+            ...all
+              .slice(i + 1)
+              .filter(
+                ([, b]) =>
+                  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
+              )
+              .map(([other]) => `${other} covers ${id}`),
+          ]);
+        });
+      // The chart may still be opening.
+      await tight.waitForTimeout(500);
+      assert.deepEqual(await overlaps(), [], `${width} × ${height}`);
+      await tight.close();
+    };
+    const sizes = [
+      [320, 568],
+      [390, 844],
+      [600, 320],
+      [768, 1024],
+      [801, 520],
+      [844, 390],
+      [1024, 600],
+      [1366, 768],
+    ];
+    await Promise.all(sizes.map(([width, height]) => check(width, height)));
+  });
   test("status beside the scale", async () => {
     const narrow = await browser.newPage();
     for (const [width, height] of [

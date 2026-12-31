@@ -27,9 +27,10 @@ export function gestures(
   };
   canvas.onpointermove = (e) => {
     const before = pointers.get(e.pointerId);
+    const now = position(e);
+    // Also while dragging, since a second finger measures from here.
+    if (before) pointers.set(e.pointerId, now);
     if (before && pointers.size === 2) {
-      const now = position(e);
-      pointers.set(e.pointerId, now);
       for (const [id, other] of pointers) {
         if (id === e.pointerId) continue;
         const gap = (p: Spot) => Math.max(1, Math.hypot(p.x - other.x, p.y - other.y));

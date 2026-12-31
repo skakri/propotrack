@@ -42,8 +42,27 @@ test("the map cannot be dragged off the canvas or zoomed beyond ten", () => {
   const view = createView(() => phone, 99);
   assert.equal(view.zoom, 10);
   view.scale();
-  view.moveTo(1e6, -1e6);
-  assert.deepEqual([view.dx, view.dy], [view.radius, -view.radius]);
+  // The middle of the canvas stays on the globe, in every direction and after every other change.
+  const onGlobe = () => assert.ok(Math.hypot(view.dx, view.dy) <= view.radius * 1.000001);
+  for (const [x, y] of [
+    [1e6, 0],
+    [1e6, -1e6],
+    [-1e4, 1e6],
+  ]) {
+    view.moveTo(x, y);
+    onGlobe();
+    near(Math.hypot(view.dx, view.dy), view.radius);
+    near(Math.atan2(view.dy, view.dx), Math.atan2(y, x));
+    view.zoomTo(3, { x: 150, y: 200 }, { x: -150, y: -200 });
+    view.scale();
+    onGlobe();
+    phone.height = 300;
+    view.scale();
+    onGlobe();
+    phone.height = 500;
+    view.zoomTo(10);
+    view.scale();
+  }
   assert.equal(view.limit(0), 1);
 });
 

@@ -26,7 +26,12 @@ export function createView(size: () => { width: number; height: number }, saved:
     const { width, height } = size();
     return Math.max(1, Math.min(width, height) / 2 - margin);
   };
-  const clamp = (offset: number) => Math.max(-radius, Math.min(radius, offset));
+  // The middle of the canvas stays on the globe.
+  function place(x: number, y: number) {
+    const share = Math.min(1, radius / (Math.hypot(x, y) || 1));
+    dx = x * share;
+    dy = y * share;
+  }
 
   return {
     get zoom() {
@@ -66,15 +71,10 @@ export function createView(size: () => { width: number; height: number }, saved:
     zoomTo(next: number, from: Spot = { x: 0, y: 0 }, to = from) {
       const factor = next / zoom;
       zoom = next;
-      const shift = (offset: number, a: number, b: number) =>
-        zoom === 1 ? 0 : clamp(offset - a + b / factor);
-      dx = shift(dx, from.x, to.x);
-      dy = shift(dy, from.y, to.y);
+      if (zoom === 1) dx = dy = 0;
+      else place(dx - from.x + to.x / factor, dy - from.y + to.y / factor);
     },
-    moveTo(x: number, y: number) {
-      dx = clamp(x);
-      dy = clamp(y);
-    },
+    moveTo: place,
     // Puts the station back in the middle.
     center(next: number) {
       zoom = next;

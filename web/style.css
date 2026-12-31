@@ -14,6 +14,10 @@
 * {
   box-sizing: border-box;
 }
+[hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: no other rule may show what is hidden */
+  display: none !important;
+}
 body {
   margin: auto;
   max-width: 2100px;
@@ -155,12 +159,24 @@ output,
   color: #50f1ff;
   font-size: 12px;
 }
-#esPath[hidden],
 #plot.loading #esPath {
   display: none;
 }
 .zoom button {
   padding: 9px;
+}
+/* Rows of buttons that touch each other. */
+fieldset {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+fieldset button:first-child {
+  border-radius: 8px 0 0 8px;
+}
+fieldset button:last-child {
+  border-radius: 0 8px 8px 0;
 }
 .legend,
 #status,
@@ -352,9 +368,6 @@ header:has(#to:focus) #station {
   border: 1px solid #565656;
   border-radius: 8px;
 }
-.places[hidden] {
-  display: none;
-}
 header .places {
   position: absolute;
   z-index: 3;
@@ -504,9 +517,6 @@ label:has(:checked) + .esKey {
 .esKey + label {
   margin-top: 14px;
 }
-#gear label[hidden] {
-  display: none;
-}
 #space > small {
   display: block;
   margin-top: 10px;
@@ -642,21 +652,11 @@ label:has(#coords) {
   }
 }
 #modes {
-  margin: 0;
-  padding: 0;
-  border: 0;
   position: absolute;
   left: 24px;
   bottom: 62px;
-  display: flex;
   border-radius: 8px;
   background: #101214ea;
-}
-#byChance {
-  border-radius: 8px 0 0 8px;
-}
-#bySupport {
-  border-radius: 0 8px 8px 0;
 }
 #modes button {
   padding: 7px 11px;
@@ -691,20 +691,10 @@ label:has(#coords) {
 }
 #spans {
   flex: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  display: flex;
 }
 #spans button {
   padding: 4px 9px;
   font-size: 11px;
-}
-#daily {
-  border-radius: 8px 0 0 8px;
-}
-#yearly {
-  border-radius: 0 8px 8px 0;
 }
 #sample {
   font: 12px var(--mono);
@@ -844,20 +834,11 @@ label:has(#coords) {
   font: 13px var(--mono);
 }
 #shareAs {
-  display: flex;
-  margin: 14px 0 0;
-  padding: 0;
-  border: 0;
+  margin-top: 14px;
 }
 #asLink,
 #asImage {
   flex: 1;
-}
-#asLink {
-  border-radius: 8px 0 0 8px;
-}
-#asImage {
-  border-radius: 0 8px 8px 0;
 }
 #easel {
   display: grid;
@@ -887,15 +868,9 @@ label:has(#coords) {
   max-width: 100%;
   max-height: calc(50vh - 2px);
 }
-#card[hidden] {
-  display: none;
-}
 #saveImage {
   width: 100%;
   margin-top: 8px;
-}
-#fixedTime[hidden] {
-  display: none;
 }
 #fixedTime {
   display: block;
@@ -965,9 +940,6 @@ label:has(#coords) {
   width: 160px;
   margin: 78px 0 0 -80px;
 }
-#demo[hidden] {
-  display: none;
-}
 #plot.loading #map,
 #plot.loading .zoom,
 #plot.loading #modes,
@@ -1018,9 +990,6 @@ label:has(#coords) {
   height: 72px;
   margin-top: 14px;
   border-bottom: 1px solid var(--line);
-}
-.bars[hidden] {
-  display: none;
 }
 .bars i {
   flex: 1;

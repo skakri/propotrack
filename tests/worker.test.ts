@@ -242,6 +242,23 @@ test("the ionosphere snapshot keeps the sources that worked", async (t) => {
   assert.deepEqual(kv.json(`ion/${time}`), { time, flux: [[time / 1000, 90.3]] });
 });
 
+test("both GloTEC requests share one time limit", async (t) => {
+  const signals: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    if (!url.includes("glotec")) return upstream(url);
+    signals.push(init?.signal);
+    if (!url.endsWith("geojson_2d_urt.json")) return new Response(null, { status: 503 });
+    assert.equal(new Headers(init?.headers).get("Range"), "bytes=-400");
+    return new Response('"/products/glotec/a.geojson", "time_tag": "2026-12-20T05:30:00Z"}]');
+  });
+  await assert.rejects(
+    scheduled(ion, december(20, 6), fakeKv().env),
+    /^AggregateError: glotec 503$/,
+  );
+  assert.equal(signals.length, 2);
+  assert.ok(signals[0] && signals[0] === signals[1]);
+});
+
 test("a failed source carries over its last good value until it is too old", async (t) => {
   const slot = Date.UTC(2026, 11, 20, 6);
   const minute = 60000;
@@ -328,6 +345,37 @@ test("data that is not there is an empty answer, and only a wrong address is an 
   }
   for (const path of ["ion", `ion/${slot + 1}`, `ion/${slot + 600000}`, "other"])
     assert.equal((await ask(path, env)).status, 404, path);
+});
+
+test("every address is either a product with the slot it needs or not found", async (t) => {
+  const minute = 60000;
+  const now = Date.UTC(2026, 11, 20, 6, 7);
+  t.mock.timers.enable({ apis: ["Date"], now });
+  fakeCaches(t);
+  const { env } = fakeKv();
+  const five = now - 2 * minute;
+  const ten = now - 7 * minute;
+  const status = async (path: string) => (await ask(path, env)).status;
+  const live = ["solar", "flux", "kp", "drap"];
+  for (const path of [...live, `drap/${five}`, `drap/${ten}`, `ion/${ten}`, `aurora/${ten}`])
+    assert.equal(await status(path), 204, path);
+  for (const path of [`drap-day/${five}`, `ion-day/${ten}`]) assert.equal(await status(path), 200);
+  const hours = (count: number) => ten - count * 60 * minute;
+  assert.equal(await status(`ion/${hours(29)}`), 204);
+  for (const path of [
+    ...["ion", "aurora", "drap-day", "ion-day", "aurora-day", "heard", "other", ""],
+    ...["solar", "flux", "kp", "aurora-day", "kp-day", "other"].map((name) => `${name}/${ten}`),
+    ...["ion", "aurora", "ion-day"].map((name) => `${name}/${five}`),
+    ...["drap", "ion", "aurora"].flatMap((name) => [
+      `${name}/${hours(30)}`,
+      `${name}/${hours(-1)}`,
+    ]),
+    ...["drap-day", "ion-day"].flatMap((name) => [`${name}/${hours(1)}`, `${name}/${hours(-1)}`]),
+    ...["kp/", "KP", "kp?a=1", `ion/${ten}?a=1`, `ion/${ten}/`, `ion/${ten}0`, "ion/123", "/kp"],
+  ])
+    assert.equal(await status(path), 404, path);
+  const post = new Request("https://example.test/api/kp", { method: "POST" });
+  assert.equal((await worker.fetch(post, env, { waitUntil() {} })).status, 404);
 });
 
 test("live reports are one cached query for everyone and carry no callsigns", async (t) => {

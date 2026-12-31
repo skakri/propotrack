@@ -21,6 +21,7 @@ const minute = 60000;
 const retention = 30 * 3600;
 // A download that outlives its tick could overwrite newer data.
 const patience = 20000;
+const noaa = "https://services.swpc.noaa.gov";
 // Receiving and parsing GloTEC takes most of the CPU limit. A separate invocation gives the
 // ionosphere snapshot its own limit and protects the other feeds.
 const ionCron = "1-56/5 * * * *";
@@ -55,32 +56,34 @@ const feeds: { name: Feed; path?: string; marker?: string; min?: number }[] = [
 // These have no latest copy, just an entry for each slot.
 const slotted = (name: string) => name === "ion" || name === "aurora";
 
-async function kc2g<T>(name: string) {
-  const response = await fetch(`https://prop.kc2g.com/api/${name}.json`, {
-    signal: AbortSignal.timeout(patience),
-  });
+async function download(
+  name: string,
+  url: string,
+  signal = AbortSignal.timeout(patience),
+  headers?: HeadersInit,
+) {
+  const response = await fetch(url, { headers, signal });
   if (!response.ok) throw Error(`${name} ${response.status}`);
-  return response.json<T>();
+  return response;
 }
+const json = async <T>(name: string, url: string) => (await download(name, url)).json<T>();
+const kc2g = <T>(name: string) => json<T>(name, `https://prop.kc2g.com/api/${name}.json`);
 
 // The index lists a month of files and ends with the newest. Fetch just its tail.
 async function newestGlotec(now: number) {
-  const base = "https://services.swpc.noaa.gov";
+  // Both requests share one limit.
   const signal = AbortSignal.timeout(patience);
-  const index = await fetch(`${base}/products/glotec/geojson_2d_urt.json`, {
-    headers: { Range: "bytes=-400" },
-    signal,
-  });
-  if (!index.ok) throw Error(`glotec ${index.status}`);
+  const list = `${noaa}/products/glotec/geojson_2d_urt.json`;
+  const index = await download("glotec", list, signal, { Range: "bytes=-400" });
   const entry = /"(\/products\/glotec\/[\w/.]+)", "time_tag": "([\dT:-]+Z)"\}\]\s*$/.exec(
     await index.text(),
   );
   const time = Date.parse(entry?.[2] ?? "");
   // The product normally trails real time by about half an hour.
   if (!entry || !(Math.abs(now - time) <= 90 * minute)) throw Error("Stale glotec");
-  const response = await fetch(base + entry[1], { signal });
-  if (!response.ok || !response.body) throw Error(`glotec ${response.status}`);
-  return glotec(response.body, time);
+  const { body } = await download("glotec", noaa + entry[1], signal);
+  if (!body) throw Error("Invalid glotec");
+  return glotec(body, time);
 }
 
 // Throw one error naming every failure, after all the work has settled.
@@ -95,7 +98,7 @@ type Snapshot = { flux?: Flux; f2?: F2 };
 // value beats none. Regional readings are only good for minutes and are never reused.
 async function lastGood(time: number, kv: KVNamespace): Promise<Snapshot> {
   for (let i = 1; i <= 3; i++) {
-    const found = await kv.get<Snapshot>(`ion/${time - 10 * i * minute}`, "json");
+    const found = await kv.get<Snapshot>(`ion/${time - i * periods.ion * minute}`, "json");
     if (!found) continue;
     const { flux, f2 } = found;
     return { flux, f2: f2 && time - f2.time <= 360 * minute ? f2 : undefined };
@@ -129,18 +132,12 @@ async function collectIon(time: number, kv: KVNamespace) {
   report(results);
 }
 
-async function json<T>(name: string, url: string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(patience) });
-  if (!response.ok) throw Error(`${name} ${response.status}`);
-  return response.json<T>();
-}
-
 // NOAA's table is required. Warnings, the live index and the last series only improve it.
 async function collectKp(table: Kp[], time: number, kv: KVNamespace) {
   const stamp = (at: number) => `${new Date(at).toISOString().slice(0, 19)}Z`;
   const range = `start=${stamp(time - 240 * minute)}&end=${stamp(time)}`;
   const extras = await Promise.allSettled([
-    json<Alert[]>("alerts", "https://services.swpc.noaa.gov/products/alerts.json").then(warnings),
+    json<Alert[]>("alerts", `${noaa}/products/alerts.json`).then(warnings),
     json<Hp30>("Hp30", `https://kp.gfz.de/app/json/?${range}&index=Hp30`).then(readings),
     kv.get<Kp[]>("kp", "json").then((rows) => rows ?? []),
   ]);
@@ -152,17 +149,13 @@ async function collectKp(table: Kp[], time: number, kv: KVNamespace) {
 
 // Measured and predicted F10.7 for the space weather panel. The model never sees them.
 async function collectFlux(time: number, kv: KVNamespace) {
-  const load = async <T>(path: string, parse: (response: Response) => Promise<T>) => {
-    const response = await fetch(`https://services.swpc.noaa.gov/${path}`, {
-      signal: AbortSignal.timeout(patience),
-    });
-    if (!response.ok) throw Error(`${path} ${response.status}`);
-    return parse(response);
-  };
+  const load = (path: string) => download(path, `${noaa}/${path}`);
   const results = await Promise.allSettled([
-    load("json/f107_cm_flux.json", async (r) => ({ measured: noon(await r.json()) })),
-    load("text/3-day-solar-geomag-predictions.txt", async (r) => ({ near: daily(await r.text()) })),
-    load("text/27-day-outlook.txt", async (r) => ({ far: monthly(await r.text()) })),
+    load("json/f107_cm_flux.json").then(async (r) => ({ measured: noon(await r.json()) })),
+    load("text/3-day-solar-geomag-predictions.txt").then(async (r) => ({
+      near: daily(await r.text()),
+    })),
+    load("text/27-day-outlook.txt").then(async (r) => ({ far: monthly(await r.text()) })),
   ]);
   const fresh = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
   if (fresh.length) {
@@ -177,10 +170,7 @@ async function collectFlux(time: number, kv: KVNamespace) {
 async function collect(feed: (typeof feeds)[number], time: number, kv: KVNamespace) {
   if (feed.name === "ion") return collectIon(time, kv);
   if (feed.name === "flux") return collectFlux(time, kv);
-  const response = await fetch(`https://services.swpc.noaa.gov/${feed.path}`, {
-    signal: AbortSignal.timeout(patience),
-  });
-  if (!response.ok) throw Error(`${feed.name} ${response.status}`);
+  const response = await download(feed.name, `${noaa}/${feed.path}`);
   // Check the envelope here. Full grid validation runs in the browser.
   const body = await response.arrayBuffer();
   const sample = new TextDecoder().decode(feed.name === "aurora" ? body.slice(0, 512) : body);
@@ -267,28 +257,24 @@ export default {
     const reports = /^\/api\/heard\/(\d{13})$/.exec(url.pathname);
     if (reports && request.method === "GET" && !url.search)
       return heard(request, Number(reports[1]), ctx);
-    const match = /^\/api\/(solar|flux|kp|drap|aurora|ion|drap-day|ion-day)(?:\/(\d{13}))?$/.exec(
-      url.pathname,
-    );
+    // Everything from the archive needs a slot, and only D-RAP has a latest copy as well.
+    const match =
+      /^\/api\/(?:(solar|flux|kp|drap)|(?:(drap|aurora|ion)|(drap|ion)-day)\/(\d{13}))$/.exec(
+        url.pathname,
+      );
     if (request.method !== "GET" || !match || url.search)
       return new Response(null, { status: 404 });
-    const [, name, stamp] = match;
-    const day = name.endsWith("-day");
-    const feed = name.replace("-day", "") as Feed;
-    const step = periods[feed] * minute;
-    if (
-      ((slotted(name) || day) && !stamp) ||
-      (stamp &&
-        ((!day && !["drap", "aurora", "ion"].includes(name)) ||
-          Number(stamp) % step !== 0 ||
-          Number(stamp) > Date.now() ||
-          Number(stamp) < Date.now() - (day ? 3600 : retention) * 1000))
-    )
+    const [, live, archived, day, stamp] = match;
+    const name = (live ?? archived ?? day) as Feed;
+    const step = periods[name] * minute;
+    const slot = Number(stamp);
+    const age = Date.now() - slot;
+    if (stamp && (slot % step !== 0 || age < 0 || age > (day ? 3600 : retention) * 1000))
       return new Response(null, { status: 404 });
     const cached = await caches.default.match(request);
     if (cached) return forBrowser(cached, Boolean(stamp));
     if (day) {
-      const body = await pastDay(feed, Number(stamp), step, env.WEATHER);
+      const body = await pastDay(name, slot, step, env.WEATHER);
       const headers = { "Content-Type": "text/plain", "Cache-Control": "public, max-age=1800" };
       ctx.waitUntil(caches.default.put(request, new Response(body, { headers })));
       return new Response(body, { headers });

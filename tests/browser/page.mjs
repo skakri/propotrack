@@ -103,7 +103,7 @@ export function pageTests() {
   test("invalid link", async () => {
     const wrong = await browser.newPage();
     await wrong.goto(`${url}#grid=KO26&freq=99`);
-    assert.ok(await wrong.isVisible("#invalid"));
+    assert.ok(await wrong.isVisible("#notice"));
     await wrong.close();
   });
   test("old release", async () => {

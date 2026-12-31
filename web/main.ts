@@ -62,7 +62,7 @@ const engine = createRequests(
       showBasis();
       showPath();
       void showWeather(frame, current().time);
-      void drawCard();
+      void sharing.draw();
     },
     failed(unusable) {
       loading(false);
@@ -269,13 +269,14 @@ function center(point: Point, label: string, to?: string) {
 const place = stationDialog(
   current,
   (point, label, to) => {
-    if (point) center(point, label, to);
-    else text("locator", label);
+    if (!point) return text("locator", label);
+    if (sharing.withdraw()) notice(`The station moved to ${label}. Share again to include it.`);
+    center(point, label, to);
   },
   () => map.magnify(0),
 );
 
-const drawCard = share(
+const sharing = share(
   () => ({
     ...current(),
     frame: engine.frame,
@@ -285,17 +286,15 @@ const drawCard = share(
   map.snapshot,
 );
 
-let warningTimer = 0;
-function warn(invalid: string[]) {
-  clearTimeout(warningTimer);
-  el("invalid").hidden = invalid.length === 0;
-  if (!invalid.length) return;
-  text("invalid", `Ignored invalid link settings: ${invalid.join(", ")}`);
-  warningTimer = window.setTimeout(() => {
-    el("invalid").hidden = true;
-  }, 6000);
+let noticeTimer = 0;
+function notice(words = "") {
+  clearTimeout(noticeTimer);
+  el("notice").hidden = !words;
+  text("notice", words);
+  if (words) noticeTimer = window.setTimeout(notice, 6000);
 }
 function openLink() {
+  sharing.withdraw();
   const { state: link, invalid } = parseLink(new URL(window.location.href));
   const linked = station(link.grid ?? "");
   const own = remembered();
@@ -318,7 +317,7 @@ function openLink() {
   else place.find();
   tune(link.mhz ?? Number(store.getItem("frequency")), false, false);
   showTime();
-  warn(invalid);
+  notice(invalid.length ? `Ignored invalid link settings: ${invalid.join(", ")}` : "");
 }
 window.addEventListener("hashchange", openLink);
 loading(true);

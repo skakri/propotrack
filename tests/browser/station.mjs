@@ -188,6 +188,105 @@ export function stationTests() {
     assert.notEqual(await slow.innerText("#locationHint"), "Locating…");
     await slow.close();
   });
+  test("a late location cannot slip into a shared picture", async () => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      serviceWorkers: "block",
+    });
+    await context.addInitScript(() => {
+      if (!localStorage.lastGpsGrid) localStorage.lastGpsGrid = "KO26MM";
+      navigator.geolocation.getCurrentPosition = (success) => {
+        window.resolveLocation = (latitude, longitude) =>
+          success({ coords: { latitude, longitude } });
+      };
+    });
+    const moves = {
+      station: () => window.resolveLocation(51.5, -0.1),
+      link: () => {
+        location.hash = "#grid=IO91WM&band=20m";
+      },
+    };
+    for (const [name, move] of Object.entries(moves))
+      for (const ready of [true, false]) {
+        const label = `${name}, picture ${ready ? "ready" : "on its way"}`;
+        const tab = await context.newPage();
+        await tab.goto(url);
+        await tab.evaluate(() => {
+          localStorage.lastGpsGrid = "KO26MM";
+        });
+        await tab.reload();
+        await shown(tab);
+        assert.equal(await tab.innerText("#locator"), "KO26MM");
+        await tab.click("#share");
+        // The same station again changes nothing.
+        await tab.evaluate(() => window.resolveLocation(56.52, 25.04));
+        assert.ok(await tab.isVisible("#sharing"), label);
+        const usable = () => tab.waitForSelector("#saveImage:enabled");
+        // The picture contains the logo, so it waits for the file.
+        let release = () => {};
+        const logo = new Promise((resolve) => {
+          release = resolve;
+        });
+        if (ready) release();
+        await tab.route("**/logo.svg", (route) => logo.then(() => route.continue()));
+        await tab.click("#asImage");
+        if (ready) await usable();
+        await tab.evaluate(move);
+        release();
+        await tab.waitForFunction(
+          () => document.querySelector("#locator").textContent === "IO91WM",
+        );
+        await shown(tab);
+        await tab.waitForTimeout(300);
+        assert.ok(await tab.isHidden("#sharing"), label);
+        assert.ok(await tab.isDisabled("#saveImage"), label);
+        assert.equal(await tab.isVisible("#notice"), name === "station", label);
+        // Opened again it shares the new station everywhere.
+        await tab.click("#share");
+        await usable();
+        assert.match(await tab.innerText("#summary"), /^IO91WM/);
+        const download = tab.waitForEvent("download");
+        await tab.click("#saveImage");
+        assert.match((await download).suggestedFilename(), /^propotrack-IO91WM-/);
+        await tab.click("#asLink");
+        await tab.close();
+      }
+    await context.close();
+  });
+  test("settings that cannot be saved still work", async () => {
+    const full = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await full.addInitScript(() => {
+      Storage.prototype.setItem = Storage.prototype.removeItem = () => {
+        throw new DOMException("full", "QuotaExceededError");
+      };
+      navigator.geolocation.getCurrentPosition = (success) => {
+        window.resolveLocation = () => success({ coords: { latitude: 51.5, longitude: -0.1 } });
+      };
+      window.jobs = [];
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (job, ...args) {
+        if (job.mhz) window.jobs.push(job);
+        return send.call(this, job, ...args);
+      };
+    });
+    await full.goto(url);
+    await full.evaluate(() => window.resolveLocation());
+    await shown(full);
+    assert.equal(await full.innerText("#locator"), "IO91WM");
+    const last = () => full.evaluate(() => window.jobs.at(-1));
+    await full.click("#b15");
+    await shown(full);
+    assert.equal((await last()).mhz, 21.074);
+    await full.check("#es");
+    await shown(full);
+    assert.equal((await last()).es, true);
+    await full.click("#map", { position: { x: 120, y: 120 } });
+    await full.waitForSelector("#path:visible");
+    await full.click("#bySupport");
+    await shown(full);
+    assert.equal((await last()).shade, undefined);
+    await full.close();
+  });
   test("remembered station", async () => {
     // A station is only stored while the box is ticked, and starts with the whole map.
     const visitor = await browser.newPage({ viewport: { width: 390, height: 844 } });

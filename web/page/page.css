@@ -196,7 +196,7 @@ footer strong {
 .timeline div {
   font-size: 11px;
 }
-#invalid {
+#notice {
   position: fixed;
   left: 50%;
   top: 70px;

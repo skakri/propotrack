@@ -47,19 +47,26 @@ export function imagePart(current: () => Shown, snapshot: PropagationMap["snapsh
   const copy = button("copyImage");
   const save = button("saveImage");
   let made: { blob: Blob; name: string } | undefined;
+  // Counts up whenever a picture still on its way no longer matters.
+  let turn = 0;
 
-  async function draw() {
+  function discard() {
+    turn++;
     made = undefined;
     image.hidden = true;
+    copy.disabled = save.disabled = true;
+  }
+  async function draw() {
+    discard();
+    const mine = turn;
     drawing.play();
     text("copyImage", "Drawing…");
-    copy.disabled = save.disabled = true;
     const state = current();
     const { frame } = state;
     if (!frame || !state.settled) return;
     const blob = await card({ ...snapshot(1200), ...caption(state) }).catch(() => undefined);
     // A newer map draws its own picture.
-    if (frame !== current().frame) return;
+    if (mine !== turn) return;
     if (!blob) {
       drawing.pause();
       text("copyImage", "Drawing failed. Try again");
@@ -70,7 +77,7 @@ export function imagePart(current: () => Shown, snapshot: PropagationMap["snapsh
     URL.revokeObjectURL(image.src);
     image.src = URL.createObjectURL(blob);
     await image.decode().catch(() => {});
-    if (frame !== current().frame) return;
+    if (mine !== turn) return;
     image.hidden = false;
     drawing.pause();
     text("copyImage", "Copy image");
@@ -92,5 +99,5 @@ export function imagePart(current: () => Shown, snapshot: PropagationMap["snapsh
     link.download = made.name;
     link.click();
   };
-  return { draw, pause: drawing.pause };
+  return { draw, discard, pause: drawing.pause };
 }

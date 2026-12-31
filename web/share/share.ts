@@ -4,8 +4,7 @@ import { imagePart } from "./image.ts";
 import { linkPart } from "./link.ts";
 import { describe, type Shown } from "./shown.ts";
 
-// The window that shares the map as a link or a picture. The function it returns draws the picture
-// again, for when the map has changed.
+// The window that shares the map as a link or a picture.
 export function share(current: () => Shown, snapshot: PropagationMap["snapshot"]) {
   const sharing = el("sharing", HTMLDialogElement);
   const parts = [
@@ -33,5 +32,16 @@ export function share(current: () => Shown, snapshot: PropagationMap["snapshot"]
       }
       void drawCard();
     };
-  return drawCard;
+  return {
+    // Draws the picture again, for when the map has changed.
+    draw: drawCard,
+    // For another station or link. What the visitor checked before sharing no longer holds. Says
+    // whether the window was open.
+    withdraw() {
+      const { open } = sharing;
+      image.discard();
+      sharing.close();
+      return open;
+    },
+  };
 }

@@ -72,8 +72,8 @@ impl Engine {
         self.model.ion.layers().to_vec()
     }
 
-    pub fn magnetic_grid() -> Vec<f32> {
-        Ion::magnetic_grid()
+    pub fn modip_grid() -> Vec<f32> {
+        Ion::modip_grid()
     }
 
     pub fn factors(&self) -> Vec<f32> {

@@ -60,19 +60,23 @@ fn daylight(table: &[f64], cos: f64) -> f64 {
     -a * t * v * w / 6. + b * u * v * w / 2. - c * u * t * w / 2. + d * u * t * v / 6.
 }
 
+// Loss in dB at which a mode counts as closed. Support falls from 30 dB on. Both limits are this
+// project's own.
+const CLOSED: f64 = 45.;
+
 fn ramp(x: f64, min: f64, max: f64) -> f64 {
     let t = ((x - min) / (max - min)).clamp(0., 1.);
     t * t * (3. - 2. * t)
 }
 
-// P.533 equations 9 and 10
+// P.533-14 equations 9 and 10.
 fn probability(ratio: f64, [lower, upper]: [f64; 2]) -> f64 {
     let width = if ratio < 1. { 1. - lower } else { upper - 1. };
     let tail = 0.8 / (1. + (ratio - 1.).abs() / width);
     (if ratio <= 1. { 1.3 - tail } else { tail - 0.3 }).clamp(0., 1.)
 }
 
-// P.1239 E-layer critical frequency including decay after sunset.
+// P.1239-3 equations 12 to 18: E-layer critical frequency in MHz, including decay after sunset.
 fn fo_e(p: Point, sun: Point, flux: f64) -> f64 {
     let phi = p.lat.to_radians();
     let decl = sun.lat.to_radians();
@@ -106,6 +110,7 @@ fn fo_e(p: Point, sun: Point, flux: f64) -> f64 {
         .powf(0.25)
 }
 
+// P.533-14 equations 5 and 6: longest hop in km from foF2 and foE in MHz and M(3000)F2.
 fn max_hop([fo, m]: [f64; 2], e: f64) -> f64 {
     let x = (fo / e).max(2.);
     let b = m - 0.124 + (m * m - 4.) * (0.0215 + 0.005 * (7.854 / x - 1.9635).sin());
@@ -119,11 +124,10 @@ fn hop_muf([fo, m]: [f64; 2], (s, c): Turn) -> f64 {
     // Equivalent reflection height calibrated to M(3000)F2: sine and cosine of 1500 km / R.
     const S: f64 = 0.23325854232671395;
     const C: f64 = 0.9724147532980033;
-    let height = (R * (C + S / (m * m - 1.).sqrt() - 1.)).max(100.);
+    let height = R * (C + S / (m * m - 1.).sqrt() - 1.);
     let rise = height + R * (1. - c);
     let tan = R * s / rise;
-    // The bound is that of a sine of incidence of 0.999999.
-    fo * (1. + tan * tan).min(500000.24998021673).sqrt()
+    fo * (1. + tan * tan).sqrt()
 }
 
 // Zenith angle limit of 102 degrees, as a cosine.
@@ -151,6 +155,7 @@ impl Model {
         [loss; 2]
     }
 
+    // P.533-14 geometry: reflection at 300 km, absorption at 90 km and 2 dB for each ground bounce.
     // Loss only grows along the path, so a sum above `limit` can stop early.
     fn absorption(
         &self,
@@ -189,14 +194,17 @@ impl Model {
 
     /// The strongest mode with flares and the strongest one without them.
     pub fn best(&self, ray: &Ray, mhz: f64) -> [Mode; 2] {
+        // Loss in dB of a vertical round trip with the Sun overhead. The frequency dependence is that of
+        // IONCAP and VOACAP, not of P.533, with 1.2 MHz in place of the local gyrofrequency.
         let quiet = 677.2 * (1. + 0.0037 * self.ion.r12) / ((mhz + 1.2).powf(1.98) + 10.2);
         let middle = ray.turn(0.5);
         let mid = ray.point(middle);
         let layer = self.ion.layer(mid);
         let ssn = self.ion.r12.min(160.);
+        // Not the inverse of the flux formula in ion.rs, which starts at 63.75.
         let flux = 63.7 + 0.728 * ssn + 0.00089 * ssn * ssn;
-        let limit = max_hop(layer, fo_e(mid, self.sun, flux));
-        let first = ((ray.distance / limit).ceil() as usize).max(1);
+        let longest = max_hop(layer, fo_e(mid, self.sun, flux));
+        let first = ((ray.distance / longest).ceil() as usize).max(1);
         let deciles = self.ion.deciles(mid);
         let disturbance = ramp(self.kp, 4., 9.);
         let mut best = [Mode::default(); 2];
@@ -221,8 +229,9 @@ impl Model {
                 if best.iter().all(|b| b.hops != 0 && bound <= b.support) {
                     continue 'modes;
                 }
+                // Modified dip, not geomagnetic latitude.
                 if disturbance > 0. {
-                    exposure = exposure.max(ramp(ion::magnetic(p).abs(), 45., 70.));
+                    exposure = exposure.max(ramp(ion::modip(p).abs(), 45., 70.));
                 }
             }
             let chance = probability(mhz / muf, deciles);
@@ -230,12 +239,12 @@ impl Model {
             let limit = if best[0].hops == 0 {
                 f64::INFINITY
             } else {
-                45.
+                CLOSED
             };
             let losses = self.absorption(ray, mhz, quiet, n, half, limit);
             let storm = 1. - disturbance * (0.10 + 0.40 * exposure);
             for (best, loss) in best.iter_mut().zip(losses) {
-                let support = chance * (1. - ramp(loss, 30., 45.)) * storm;
+                let support = chance * (1. - ramp(loss, 30., CLOSED)) * storm;
                 if best.hops == 0 || support > best.support {
                     *best = Mode {
                         support,

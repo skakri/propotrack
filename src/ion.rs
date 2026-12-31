@@ -31,7 +31,8 @@ fn interpolate(p: Point, rows: usize, cols: usize, get: impl Fn(usize) -> f64) -
     mix(row(i), row(i + cols), r - y as f64)
 }
 
-pub fn magnetic(p: Point) -> f64 {
+/// Modified dip in degrees, P.1239 equation 4.
+pub fn modip(p: Point) -> f64 {
     interpolate(p, 91, 91, |i| float(&MODIP[13..], i))
 }
 
@@ -103,6 +104,7 @@ pub type Correction = Vec<[f64; 2]>;
 
 impl Ion {
     pub fn new(month: usize, hour: f64, flux: f64) -> Self {
+        // Not the flux formula of the E layer in path.rs, which starts at 63.7.
         let r12 =
             (((0.728_f64.powi(2) + 0.00356 * (flux - 63.75)).sqrt() - 0.728) / 0.00178).max(0.);
         let ig = -11.5634 + 1.5332 * r12 - 0.0031 * r12 * r12;
@@ -116,11 +118,11 @@ impl Ion {
         let grid = (0..NODES)
             .map(|i| {
                 let p = node(i);
-                let dip = magnetic(p).to_radians().sin();
+                let modip = modip(p).to_radians().sin();
                 let (p, w) = (p.lat.to_radians().cos(), &waves[i % 73]);
                 [
-                    gamma(&f, &[11, 11, 8, 4, 1, 0, 0, 0, 0], w, p, dip).max(0.5) as f32,
-                    gamma(&m, &[6, 7, 5, 2, 1, 0, 0], w, p, dip).clamp(1.5, 4.5) as f32,
+                    gamma(&f, &[11, 11, 8, 4, 1, 0, 0, 0, 0], w, p, modip).max(0.5) as f32,
+                    gamma(&m, &[6, 7, 5, 2, 1, 0, 0], w, p, modip).clamp(1.5, 4.5) as f32,
                 ]
             })
             .collect();
@@ -206,7 +208,7 @@ impl Ion {
         self.grid.as_flattened()
     }
 
-    pub fn magnetic_grid() -> Vec<f32> {
+    pub fn modip_grid() -> Vec<f32> {
         (0..91 * 91)
             .map(|i| float(&MODIP[13..], i) as f32)
             .collect()

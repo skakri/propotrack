@@ -50,7 +50,7 @@ export class GpuRaster {
       create(90 * 90 * 4),
       create(360 * 181 * 4),
     ];
-    device.queue.writeBuffer(this.buffers[2], 0, Engine.magnetic_grid().slice());
+    device.queue.writeBuffer(this.buffers[2], 0, Engine.modip_grid().slice());
     this.output = create(
       (2 * detailSize) ** 2 * 4,
       GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,

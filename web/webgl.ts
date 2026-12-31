@@ -74,7 +74,7 @@ export class GlRaster {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.uniform1i(gl.getUniformLocation(program, `grid${i}`), i);
     }
-    this.upload(2, 91, gl.R32F, gl.RED, Engine.magnetic_grid());
+    this.upload(2, 91, gl.R32F, gl.RED, Engine.modip_grid());
     this.upload(7, columns, gl.R32F, gl.RED, new Float32Array(9 * columns));
   }
 

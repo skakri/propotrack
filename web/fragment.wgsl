@@ -20,7 +20,7 @@ fn readOval(i: u32) -> u32 {
 }
 @group(0) @binding(7) var chances: texture_2d<f32>;
 fn readHeard(i: u32) -> f32 {
-    return textureLoad(chances, vec2i(vec2u(i % 1024u, i / 1024u)), 0).x;
+    return textureLoad(chances, vec2i(vec2u(i % COLUMNS, i / COLUMNS)), 0).x;
 }
 
 @fragment

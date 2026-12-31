@@ -9,6 +9,7 @@ struct Parameters {
 @group(0) @binding(0) var<uniform> p: Parameters;
 const PI = 3.141592653589793;
 const R = 6371.393;
+const COLUMNS = 1024u; // as in chance.ts
 
 struct Ray {
     bearing: vec2f,
@@ -40,7 +41,7 @@ fn layer(q: vec2f) -> vec2f {
                mix(readLayers(i+73u), readLayers(i+74u), f.x), f.y);
 }
 
-fn dip(q: vec2f) -> f32 {
+fn modip(q: vec2f) -> f32 {
     let grid = (q + vec2f(180., 90.)) / vec2f(4., 2.);
     let base = clamp(floor(grid), vec2f(0.), vec2f(89.));
     let f = grid - base;
@@ -112,7 +113,7 @@ fn maxHop(mid: vec2f) -> f32 {
 }
 
 fn hopMuf(ion: vec2f, hop: f32) -> f32 {
-    let height = max(100., R * (cos(1500./R) + sin(1500./R) / sqrt(ion.y*ion.y - 1.) - 1.));
+    let height = R * (cos(1500./R) + sin(1500./R) / sqrt(ion.y*ion.y - 1.) - 1.);
     let a = hop / (2.*R);
     let rise = height + R*(1.-cos(a));
     return ion.x * length(vec2f(R*sin(a),rise)) / rise;
@@ -164,7 +165,8 @@ fn strongest(ray: Ray, flares: bool) -> Mode {
             let q = at(ray,(f32(i)+0.5)/f32(n));
             muf = min(muf,hopMuf(layer(q),hop));
             if best.hops > 0u && probability(muf,bounds) <= best.support { break; }
-            if storm > 0. { exposure = max(exposure,smoothstep(45.,70.,abs(dip(q)))); }
+            // Modified dip, not geomagnetic latitude.
+            if storm > 0. { exposure = max(exposure,smoothstep(45.,70.,abs(modip(q)))); }
         }
         let chance = probability(muf,bounds);
         if best.hops > 0u && chance <= best.support { continue; }
@@ -178,9 +180,9 @@ fn strongest(ray: Ray, flares: bool) -> Mode {
 }
 
 fn lookup(row: u32, x: f32) -> f32 {
-    let at = clamp(x,0.,1.) * 1023.;
-    let base = min(floor(at),1022.);
-    let i = row*1024u + u32(base);
+    let at = clamp(x,0.,1.) * f32(COLUMNS-1u);
+    let base = min(floor(at),f32(COLUMNS-2u));
+    let i = row*COLUMNS + u32(base);
     return mix(readHeard(i),readHeard(i+1u),at-base);
 }
 

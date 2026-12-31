@@ -385,7 +385,9 @@ try {
     await early.close();
   }
   const esPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  let down = true;
   await esPage.route("**/api/ion/*", (route) => {
+    if (down) return route.fulfill({ status: 503 });
     const time = Number(route.request().url().split("/").at(-1));
     return route.fulfill({
       headers: { "X-Collected": String(time) },
@@ -401,6 +403,9 @@ try {
   // The live site has real WSPR reports, which would add a line to the path.
   await esPage.route("**/api/heard/*", (route) => route.fulfill({ status: 503 }));
   await esPage.goto(`${url}#grid=JJ00&to=JJ90&band=40m`);
+  await shown(esPage);
+  // Switching the layer on asks again for what could not be downloaded.
+  down = false;
   await esPage.check("#es");
   await esPage.waitForFunction(() =>
     document.querySelector("#path").textContent.includes("Es MUF"),
@@ -409,8 +414,11 @@ try {
   const mapBox = await esPage.locator("#map").boundingBox();
   const tap = async (x, y) => {
     await esPage.click("#map", { position: { x: mapBox.width / 2 + x, y: mapBox.height / 2 + y } });
-    await esPage.waitForSelector("#path:visible");
-    return esPage.innerText("#path");
+    await shown(esPage);
+    const path = await esPage.innerText("#path");
+    // The field and the shared link name this point, not the one before.
+    assert.ok(path.includes(await esPage.inputValue("#to")), path);
+    return path;
   };
   // Beyond one hop or outside midpoint coverage, only the F2 readout and the chance remain.
   for (const x of [60, -12]) {

@@ -30,7 +30,8 @@ void ready
     report("GPU startup failed");
   });
 let abort = new AbortController();
-let previous: string;
+let previous: string | undefined;
+let withEs = false;
 // Finished drawings for the current time, place and weather: path support and the chance of being
 // heard, each for the whole map and the zoomed part.
 type Raster = {
@@ -100,6 +101,9 @@ async function drawWasm(
 async function render(job: Job, signal: AbortSignal) {
   const { time, lat, lon, mhz, pick, id } = job;
   const key = [lat, lon, time, job.aurora].join("/");
+  // Switching Sporadic E on asks again for reports that are missing.
+  if (job.es && !withEs && !conditions?.es && time <= Date.now()) previous = undefined;
+  withEs = job.es;
   if (previous !== key) {
     if (incoming?.key !== key) {
       incoming?.abort.abort();

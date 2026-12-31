@@ -10,7 +10,8 @@ import {
   oval,
   solarSeries,
 } from "./feeds.ts";
-import { fluxOutlook, kpAt, kpRows } from "./space.ts";
+import { kpAt, kpRows } from "./kp.ts";
+import { fluxOutlook } from "./outlook.ts";
 
 // `time` is when the server collected the data, `fetched` when this browser downloaded it.
 type Snapshot = { body: string; time: number; fetched?: number };

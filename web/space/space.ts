@@ -1,114 +1,20 @@
 import type { Frame } from "../engine/messages.ts";
 import { el, input, text } from "../shared/dom.ts";
 import { date, day, hour, isPast, minute, stamp, utc } from "../shared/time.ts";
-import {
-  aIndex,
-  condition,
-  type Flux,
-  fluxAt,
-  halfHours,
-  type KpRow,
-  kpAt,
-  measured,
-  peak,
-  scale,
-  storms,
-  summary,
-} from "../weather/space.ts";
+import { type KpRow, kpAt } from "../weather/kp.ts";
+import type { Flux } from "../weather/outlook.ts";
 import { space } from "../weather/weather.ts";
+import { fluxBars, kpBars } from "./bars.ts";
+import { fluxAt } from "./flux.ts";
+import { aIndex, condition, isForecast, measured, peak, storms } from "./storms.ts";
+import { draw } from "./strip.ts";
+import { summary } from "./summary.ts";
 
 type Space = { kp?: KpRow[]; flux?: Flux };
-type Bar = { from: number; value?: number; ahead?: boolean; storm?: boolean; title: string };
-
 const span = (ms: number) => {
   const hours = Math.round(ms / hour);
   return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d ${hours % 24} h`;
 };
-
-function draw(id: string, name: string, bars: Bar[], top: number, step: number, time: number) {
-  const box = el(id);
-  const known = bars.filter(({ value }) => value !== undefined);
-  box.hidden = !known.length;
-  if (!known.length) return;
-  const columns = bars.map(({ from, value, ahead, storm, title }) => {
-    const column = document.createElement("i");
-    column.title = title;
-    column.classList.toggle("ahead", Boolean(ahead));
-    column.classList.toggle("storm", Boolean(storm));
-    column.classList.toggle("selected", from <= time && time < from + step);
-    if (value !== undefined) {
-      const bar = document.createElement("b");
-      bar.style.height = `${Math.max(2, (value / top) * 100)}%`;
-      column.append(bar);
-    }
-    return column;
-  });
-  box.replaceChildren(...columns);
-  const last = known.filter(({ ahead }) => !ahead).at(-1);
-  box.setAttribute(
-    "aria-label",
-    `${name} from ${date(bars[0].from)} to ${date(bars[bars.length - 1].from)}. Last measured: ${last?.title ?? "none"}.`,
-  );
-  const labels = [bars[0].from, bars[bars.length - 1].from].map((at) => {
-    const label = document.createElement("span");
-    label.textContent = date(at);
-    return label;
-  });
-  el(`${id}Dates`).replaceChildren(...labels);
-}
-
-function kpBars(rows: KpRow[], known: number, past: boolean): Bar[] {
-  const step = 3 * hour;
-  const done = new Map(measured(rows, known).map((row) => [row.from, row]));
-  const expected = past
-    ? []
-    : rows.filter(({ observed, to, from }) => observed !== "Hp30" && to - from === step);
-  const ahead = new Map(expected.map((row) => [row.from, row]));
-  const end = Math.max(Math.ceil(known / step) * step, ...expected.map(({ to }) => to));
-  const bars: Bar[] = [];
-  for (let from = Math.floor((known - 72 * hour) / step) * step; from < end; from += step) {
-    const row = done.get(from) ?? ahead.get(from);
-    const mean = !row && from + step <= known ? halfHours(rows, from) : undefined;
-    if (mean !== undefined) {
-      const title = `${stamp(from)}: Hp30 ${mean.toFixed(2)} on average, no Kp yet`;
-      bars.push({ from, value: mean, title });
-      continue;
-    }
-    const forecast = !done.has(from);
-    const g = row && scale(row.kp);
-    const value = row
-      ? `Kp ${row.kp.toFixed(2)}${g ? ` (G${g})` : ""}${forecast ? " forecast" : ""}`
-      : "no data";
-    bars.push({
-      from,
-      value: row?.kp,
-      ahead: forecast,
-      storm: Boolean(g),
-      title: `${stamp(from)}: ${value}`,
-    });
-  }
-  return bars;
-}
-
-function fluxBars(flux: Flux, known: number, past: boolean): Bar[] {
-  const start = (time: number) => Math.floor(time / day) * day;
-  const done = new Map(
-    flux.measured.filter(({ time }) => time <= known).map((row) => [start(row.time), row.flux]),
-  );
-  const ahead = new Map(past ? [] : flux.forecast.map((row) => [row.time, row.flux]));
-  const bars: Bar[] = [];
-  for (
-    let from = start(known) - 20 * day;
-    from <= start(known) + (past ? 0 : 7) * day;
-    from += day
-  ) {
-    const forecast = !done.has(from);
-    const value = done.get(from) ?? ahead.get(from);
-    const words = value === undefined ? "no data" : `${value}${forecast ? " forecast" : ""}`;
-    bars.push({ from, value, ahead: forecast, title: `${date(from)}: ${words}` });
-  }
-  return bars;
-}
 
 function showSpace({ kp = [], flux }: Space, time: number, absorption?: string) {
   const now = Date.now();
@@ -156,9 +62,7 @@ function showSpace({ kp = [], flux }: Space, time: number, absorption?: string) 
         ? `None measured since ${date(rows[0].from)}`
         : "No data",
   );
-  const coming = past
-    ? []
-    : kp.filter((r) => r.observed !== "observed" && r.observed !== "Hp30" && r.to > now);
+  const coming = past ? [] : kp.filter((row) => isForecast(row) && row.to > now);
   const worst = coming.sort((a, b) => b.kp - a.kp || a.from - b.from)[0];
   text(
     "kpNext",
@@ -187,8 +91,8 @@ window.addEventListener("online", () => {
   loaded = 0;
 });
 let newest: Frame;
-// What the frame says about the weather, then the measurements and forecasts behind it.
-export async function showWeather(data: Frame, time: number) {
+// What the map was calculated with.
+function showUsed(data: Frame, time: number) {
   text("modelFlux", (data.flux ?? 120).toFixed(0));
   // Nobody forecasts the effective flux, so the hours ahead keep its last value.
   const effective = time > Date.now() ? "Held" : "Effective";
@@ -224,6 +128,11 @@ export async function showWeather(data: Frame, time: number) {
             ? `${data.es.cells.length} regions, ${utc(data.es.time)} UTC`
             : "No fresh reports",
   );
+}
+
+// The conditions behind a frame, then the measurements and forecasts around it.
+export async function showWeather(data: Frame, time: number) {
+  showUsed(data, time);
   newest = data;
   // The frame has just stored the same Kp series, so only the flux is downloaded.
   if (Date.now() - loaded > 4 * minute) {

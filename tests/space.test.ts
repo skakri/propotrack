@@ -1,17 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  aIndex,
-  condition,
-  fluxAt,
-  fluxOutlook,
-  halfHours,
-  kpRows,
-  peak,
-  scale,
-  storms,
-  summary,
-} from "../web/weather/space.ts";
+import { fluxAt } from "../web/space/flux.ts";
+import { aIndex, condition, halfHours, peak, scale, storms } from "../web/space/storms.ts";
+import { summary } from "../web/space/summary.ts";
+import { kpRows } from "../web/weather/kp.ts";
+import { fluxOutlook } from "../web/weather/outlook.ts";
 import { daily, monthly, noon } from "../worker/flux.ts";
 
 const at = (day: number, hours = 0) => Date.UTC(2026, 11, day, hours);

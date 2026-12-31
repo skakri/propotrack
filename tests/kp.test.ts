@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { minute } from "../web/shared/time.ts";
-import { kpAt, kpRows } from "../web/weather/space.ts";
+import { kpAt, kpRows } from "../web/weather/kp.ts";
 import { mergeKp, readings, warnings } from "../worker/kp.ts";
 
 const planetary = (text: string, time: number) => kpAt(kpRows(text), time);

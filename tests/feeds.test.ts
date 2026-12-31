@@ -4,7 +4,7 @@ import { locator, station } from "../web/shared/geo.ts";
 import { minute } from "../web/shared/time.ts";
 import { dimensions, spacing, viewport } from "../web/shared/viewport.ts";
 import { absorption, basis, held, oval, saved, solarSeries } from "../web/weather/feeds.ts";
-import { kpAt, kpRows } from "../web/weather/space.ts";
+import { kpAt, kpRows } from "../web/weather/kp.ts";
 
 const time = Date.UTC(2026, 11, 20, 6);
 test("Kp intervals use UTC and end at the next three-hour boundary", () => {

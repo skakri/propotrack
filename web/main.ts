@@ -16,12 +16,12 @@ import { pathLines } from "./page/path.ts";
 import { timeline } from "./page/timeline.ts";
 import { tuner } from "./page/tuner.ts";
 import { createRequests } from "./request.ts";
+import { showWeather } from "./space/space.ts";
 import { createState } from "./state.ts";
 import { gear } from "./ui/gear.ts";
 import { cached, demo, remembered, stationDialog } from "./ui/location.ts";
 import { reports } from "./ui/reports.ts";
 import { share } from "./ui/share.ts";
-import { showWeather } from "./ui/spacePanel.ts";
 import { basis, saved } from "./weather/feeds.ts";
 
 // Connects the parts: each tells this file what happened, and this file tells the others.

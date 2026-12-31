@@ -7,6 +7,7 @@ import test from "node:test";
 const entrances: Record<string, string[]> = {
   forecast: ["forecast"],
   map: ["map"],
+  space: ["space"],
 };
 // What the page is built on. Each may use only the folders named.
 const foundations: Record<string, string[]> = {
